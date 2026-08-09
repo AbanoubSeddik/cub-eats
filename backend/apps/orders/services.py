@@ -1,8 +1,10 @@
 from django.db import transaction
 from django.utils import timezone
 
+from apps.students.models import Student
+
 from . import realtime
-from .models import Order, OrderStatus, OrderStatusEvent
+from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent
 
 # placed -> confirmed -> out_for_delivery
 # placed -> refused
@@ -24,6 +26,40 @@ STATUS_TIMESTAMP_FIELD = {
 
 class InvalidTransitionError(Exception):
     pass
+
+
+@transaction.atomic
+def place_order(*, student_phone_number, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount):
+    """The only place an Order is created. `items` is an iterable of
+    (MenuItem, quantity) pairs — already validated (belongs to the
+    restaurant, available) by the caller.
+
+    Runs as a single transaction so the "new order" broadcast (triggered by
+    a post_save signal on Order, deferred to on_commit) only fires once both
+    the order and its items exist — a client never sees an order with an
+    empty item list.
+    """
+    student, _ = Student.objects.get_or_create(phone_number=student_phone_number)
+
+    order = Order.objects.create(
+        student=student,
+        restaurant_id=restaurant_id,
+        drop_point_id=drop_point_id,
+        payment_method=payment_method,
+        service_fee_amount=service_fee_amount,
+        stripe_payment_reference=stripe_payment_reference,
+    )
+
+    OrderItem.objects.bulk_create(
+        [
+            OrderItem(order=order, menu_item=menu_item, name=menu_item.name, price=menu_item.price, quantity=quantity)
+            for menu_item, quantity in items
+        ]
+    )
+
+    OrderStatusEvent.objects.create(order=order, from_status=None, to_status=OrderStatus.PLACED, actor=OrderActor.STUDENT)
+
+    return order
 
 
 @transaction.atomic

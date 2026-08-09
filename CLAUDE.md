@@ -72,21 +72,33 @@ close-out button — undecided which).
 
 ## Data models (current scope)
 
-- **Restaurant** — name, active menus
+- **Restaurant** — name, active menus, `dashboard_token` (UUID, regenerable from Django admin —
+  authenticates the restaurant dashboard's WebSocket connection; treat as a secret, never log full
+  WebSocket URLs containing it)
 - **MenuItem** — name, price, restaurant FK
-- **Order** — student FK, items (snapshotted name/price at order time, not live references —
-  protects historical orders from later menu/price changes), drop-off point, payment method
-  (cash/card — informational only, doesn't touch Stripe), status, service fee charged, Stripe
-  payment reference
+- **Order** — student FK, **restaurant FK**, items (snapshotted name/price at order time, not live
+  references — protects historical orders from later menu/price changes), drop-off point, payment
+  method (cash/card — informational only, doesn't touch Stripe), status, service fee charged,
+  Stripe payment reference
 - **OrderItem** — snapshot of item name/price/qty at order time
 - **OrderStatusEvent** — audit log of every status change (actor, timestamp) — source of truth;
   timestamp fields on Order itself are denormalized copies for cheap reads only
 - **Student** — phone number (SMS OTP auth), order history
-- **College** — name, mascot, color (for the location picker UI)
-- **DropPoint** — child of College, nullable block label (A/B/C or null), lat/lng
+- **College** — name, mascot, `primary_color` + `secondary_color` (nullable — most colleges have
+  one color, Nordmetall has two). Real values, not placeholders:
+  - Nordmetall: primary `#FFD100` (yellow), secondary `#6B2C91` (purple)
+  - Krupp: primary `#E63946` (red), no secondary
+  - Mercator: primary `#1E63C4` (blue), no secondary
+  - C3: primary `#2E8B57` (green), no secondary
+- **DropPoint** — child of College, nullable block label (A/B/C or null), lat/lng. Every College
+  has at least one DropPoint (single-point colleges get one implicit unlabeled row too), keeping
+  `Order.drop_point` a single uniform FK regardless of whether the college has sub-blocks.
 
 **Explicitly NOT in current scope:** `Device`, `DriverAssignment` (hardware/driver-flow models —
 paused, do not build yet).
+
+All of the above registered in Django admin as an internal ops/seeding tool (not the deferred
+restaurant/menu onboarding UI — just a free internal utility, keep it going forward).
 
 ## Location picker — no Google Maps
 
@@ -148,6 +160,44 @@ B.Sc. Software Development & Data Science, Constructor University Bremen. Intern
 (EC2-P team, Berlin) and Deloitte Innovation Hub (Cairo). Comfortable with Django, Python,
 JavaScript, Rust, Kubernetes/Docker, and embedded work (ESP32/Arduino, currently paused for this
 project). Go technical — no need to over-explain fundamentals.
+
+## Build status (update this section as work lands)
+
+**Stack, decided and built:** Django 5 + Django Channels (Redis-backed channel layer) + Postgres
+(via `psycopg` v3). Chosen over FastAPI because Channels gives WebSocket support without a separate
+framework, the ORM/migrations fit the relational, audit-heavy data model well, and it matches
+existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
+
+**Done and verified end-to-end (real Postgres + Redis via Docker, not mocked):**
+- Repo layout as described above; root `docker-compose.yml` (Postgres + Redis), root `.env`/`.env.example`
+- All 8 models (Restaurant, MenuItem, Order incl. `restaurant` FK, OrderItem, OrderStatusEvent,
+  Student, College with `primary_color`/`secondary_color`, DropPoint) + migrations
+- College/drop-point seed command with the real coordinates and real colors from this file
+- Order state machine (`transition_order_status`) — idempotent, row-locked, audit-logged; verified
+  a retry produces zero duplicate events and an invalid transition is correctly rejected
+- WebSocket channel: `RestaurantDashboardConsumer` (auth via `dashboard_token`) +
+  `OrderStatusConsumer`; verified live — order creation pushes `order.new`, a state transition
+  pushes `order.status_changed`, bad tokens are rejected
+- Dashboard token: regenerable via a Django admin action on Restaurant; a `RedactTokensFilter`
+  keeps it out of logs (verified against real `manage.py runserver` output); `daphne` is now
+  registered in `INSTALLED_APPS` (was missing — `runserver` would've silently served HTTP-only
+  with no WebSocket support without this)
+- Git repo initialized (`main` branch), baseline committed
+- HTTP layer (DRF + `stripe` packages), header-token auth (`Authorization: Bearer <dashboard_token>`,
+  not URL-based, keeping it out of logs):
+  - `POST /api/payments/create-intent/` — creates the service-fee Stripe PaymentIntent
+  - `POST /api/orders/` — verifies the PaymentIntent server-side (status + amount + currency),
+    rejects payment reuse (DB-unique `stripe_payment_reference`), creates the order atomically via
+    `place_order()` (fixed a real bug: order+items must commit together or the WS broadcast can
+    fire before items exist)
+  - `GET /api/orders/<id>/` — status polling fallback
+  - `GET /api/dashboard/queue/`, `POST /api/orders/<id>/{accept,refuse,out-for-delivery}/` —
+    restaurant-scoped (cross-restaurant access verified to 404); refuse auto-appends "Please place
+    a new order :)" per the dashboard spec above
+  - Verified against real Postgres; Stripe calls currently mocked pending real test-mode API keys
+
+**Not yet built:** student PWA, restaurant dashboard frontend, SMS OTP integration (provider not
+yet chosen).
 
 ## Go-to-market (not a build task, context only)
 

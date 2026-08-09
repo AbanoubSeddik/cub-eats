@@ -1,0 +1,160 @@
+from decimal import Decimal
+
+from django.conf import settings
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.payments.stripe_client import PaymentNotConfirmedError, create_service_fee_intent, verify_payment_succeeded
+from apps.restaurants.authentication import DashboardTokenAuthentication
+from apps.restaurants.permissions import IsDashboardRestaurant
+
+from . import services
+from .models import Order, OrderActor, OrderStatus
+from .serializers import OrderCreateSerializer, OrderDetailSerializer, OrderRefuseSerializer
+
+
+class PlaceOrderView(APIView):
+    """POST /api/orders/ — student places an order.
+
+    Requires an already-succeeded Stripe PaymentIntent for the service fee
+    (created via CreatePaymentIntentView and confirmed client-side); this
+    view re-verifies it server-side before the order is allowed to exist,
+    and the payment reference can't be reused across orders (DB-unique).
+    """
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = OrderCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if Order.objects.filter(stripe_payment_reference=data["payment_intent_id"]).exists():
+            return Response({"detail": "This payment has already been used for an order"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            verify_payment_succeeded(data["payment_intent_id"])
+        except PaymentNotConfirmedError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
+
+        items = [(serializer._menu_items_by_id[entry["menu_item_id"]], entry["quantity"]) for entry in data["items"]]
+
+        order = services.place_order(
+            student_phone_number=data["student_phone_number"],
+            restaurant_id=serializer._restaurant.id,
+            drop_point_id=data["drop_point_id"],
+            payment_method=data["payment_method"],
+            items=items,
+            stripe_payment_reference=data["payment_intent_id"],
+            service_fee_amount=Decimal(settings.SERVICE_FEE_CENTS) / 100,
+        )
+        return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
+
+
+class OrderDetailView(APIView):
+    """GET /api/orders/<id>/ — status polling fallback alongside the
+    per-order WebSocket channel (e.g. for a page reload)."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, order_id):
+        try:
+            order = Order.objects.get(pk=order_id)
+        except Order.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(OrderDetailSerializer(order).data)
+
+
+class DashboardQueueView(APIView):
+    """GET /api/dashboard/queue/ — initial queue state for the dashboard on
+    load/refresh; the WebSocket channel only pushes events after that."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        orders = Order.objects.filter(
+            restaurant=request.user,
+            status__in=[OrderStatus.PLACED, OrderStatus.CONFIRMED],
+        ).order_by("placed_at")
+        return Response(OrderDetailSerializer(orders, many=True).data)
+
+
+class _DashboardOrderActionView(APIView):
+    """Shared lookup for the three dashboard action endpoints below: scopes
+    the order to the authenticated restaurant so one restaurant can never
+    act on another's order."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get_scoped_order(self, request, order_id):
+        return Order.objects.filter(pk=order_id, restaurant=request.user).first()
+
+
+class AcceptOrderView(_DashboardOrderActionView):
+    def post(self, request, order_id):
+        order = self.get_scoped_order(request, order_id)
+        if order is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.CONFIRMED, actor=OrderActor.RESTAURANT)
+        except services.InvalidTransitionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(OrderDetailSerializer(order).data)
+
+
+class RefuseOrderView(_DashboardOrderActionView):
+    def post(self, request, order_id):
+        order = self.get_scoped_order(request, order_id)
+        if order is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        serializer = OrderRefuseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        restaurant_reason = serializer.validated_data["reason"].strip()
+
+        # Per CLAUDE.md dashboard spec: the restaurant's reason plus a fixed
+        # auto-appended message, both shown back to the student.
+        student_message = f"{restaurant_reason} Please place a new order :)".strip()
+
+        try:
+            order = services.transition_order_status(
+                order_id=order.id, to_status=OrderStatus.REFUSED, actor=OrderActor.RESTAURANT, reason=student_message,
+            )
+        except services.InvalidTransitionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(OrderDetailSerializer(order).data)
+
+
+class OutForDeliveryView(_DashboardOrderActionView):
+    def post(self, request, order_id):
+        order = self.get_scoped_order(request, order_id)
+        if order is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.OUT_FOR_DELIVERY, actor=OrderActor.RESTAURANT)
+        except services.InvalidTransitionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(OrderDetailSerializer(order).data)
+
+
+class CreatePaymentIntentView(APIView):
+    """POST /api/payments/create-intent/ — starts the service-fee Stripe
+    checkout. The frontend confirms it client-side (Stripe.js), then passes
+    the resulting PaymentIntent id to PlaceOrderView."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        intent = create_service_fee_intent()
+        return Response(
+            {
+                "client_secret": intent.client_secret,
+                "amount": settings.SERVICE_FEE_CENTS,
+                "currency": settings.SERVICE_FEE_CURRENCY,
+                "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
+            }
+        )

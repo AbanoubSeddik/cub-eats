@@ -47,8 +47,8 @@ class Order(models.Model):
         help_text="Platform service fee in EUR (~0.50-1.00). Food payment itself is cash/card to driver, unaffected.",
     )
     stripe_payment_reference = models.CharField(
-        max_length=255, blank=True, null=True,
-        help_text="Stripe PaymentIntent/session id for the service fee only",
+        max_length=255, blank=True, null=True, unique=True,
+        help_text="Stripe PaymentIntent id for the service fee only. Unique so the same payment can't be replayed onto a second order.",
     )
 
     # Denormalized copies of the matching OrderStatusEvent.created_at, for
