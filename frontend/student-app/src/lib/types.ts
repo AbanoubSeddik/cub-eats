@@ -1,0 +1,65 @@
+export interface DropPoint {
+  id: number;
+  block_label: string | null;
+  lat: string;
+  lng: string;
+}
+
+export interface College {
+  id: number;
+  name: string;
+  mascot: string;
+  primary_color: string;
+  secondary_color: string | null;
+  drop_points: DropPoint[];
+}
+
+export interface RestaurantSummary {
+  id: number;
+  name: string;
+}
+
+export interface MenuItem {
+  id: number;
+  name: string;
+  price: string;
+  is_available: boolean;
+}
+
+export interface RestaurantMenu {
+  id: number;
+  name: string;
+  menu_items: MenuItem[];
+}
+
+export type PaymentMethod = "cash" | "card";
+
+export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "refused";
+
+export interface OrderItem {
+  name: string;
+  price: string;
+  quantity: number;
+}
+
+export interface Order {
+  id: number;
+  order_number: string;
+  restaurant_id: number;
+  drop_point_id: number;
+  status: OrderStatus;
+  payment_method: PaymentMethod;
+  service_fee_amount: string;
+  items: OrderItem[];
+  placed_at: string;
+  confirmed_at: string | null;
+  out_for_delivery_at: string | null;
+  refused_at: string | null;
+}
+
+export interface CreatePaymentIntentResponse {
+  client_secret: string;
+  amount: number;
+  currency: string;
+  publishable_key: string;
+}

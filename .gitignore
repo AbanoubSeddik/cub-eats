@@ -25,6 +25,9 @@ dist/
 .idea/
 .DS_Store
 
+# Claude Code local state (machine-specific, not shared config)
+.claude/settings.local.json
+
 # Docker
 postgres_data/
 redis_data/
