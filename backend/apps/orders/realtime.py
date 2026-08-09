@@ -1,0 +1,58 @@
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+
+
+def restaurant_group_name(restaurant_id):
+    return f"restaurant_{restaurant_id}"
+
+
+def order_group_name(order_id):
+    return f"order_{order_id}"
+
+
+def _serialize_order(order):
+    return {
+        "order_number": order.order_number,
+        "restaurant_id": order.restaurant_id,
+        "status": order.status,
+        "payment_method": order.payment_method,
+        "drop_point_id": order.drop_point_id,
+        "items": [
+            {"name": item.name, "price": str(item.price), "quantity": item.quantity}
+            for item in order.items.all()
+        ],
+        "placed_at": order.placed_at.isoformat(),
+    }
+
+
+def notify_new_order(order):
+    """Push a new order card to every connected client for its restaurant."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    async_to_sync(channel_layer.group_send)(
+        restaurant_group_name(order.restaurant_id),
+        {"type": "order.new", "payload": {"event": "order.new", "order": _serialize_order(order)}},
+    )
+
+
+def notify_status_changed(order):
+    """Push a status update to the restaurant's dashboard clients (so
+    multiple staff tabs stay in sync) and to that order's own tracking
+    channel (student app)."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    payload = {
+        "event": "order.status_changed",
+        "order_number": order.order_number,
+        "status": order.status,
+    }
+    async_to_sync(channel_layer.group_send)(
+        restaurant_group_name(order.restaurant_id),
+        {"type": "order.status_changed", "payload": payload},
+    )
+    async_to_sync(channel_layer.group_send)(
+        order_group_name(order.id),
+        {"type": "order.status_changed", "payload": payload},
+    )

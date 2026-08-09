@@ -1,0 +1,102 @@
+import uuid
+
+from django.db import models
+
+from apps.locations.models import DropPoint
+from apps.restaurants.models import MenuItem, Restaurant
+from apps.students.models import Student
+
+
+class OrderStatus(models.TextChoices):
+    PLACED = "placed", "Placed"
+    CONFIRMED = "confirmed", "Confirmed"
+    OUT_FOR_DELIVERY = "out_for_delivery", "Out for delivery"
+    REFUSED = "refused", "Refused"
+
+
+class PaymentMethod(models.TextChoices):
+    CASH = "cash", "Cash"
+    CARD = "card", "Card"
+
+
+class OrderActor(models.TextChoices):
+    STUDENT = "student", "Student"
+    RESTAURANT = "restaurant", "Restaurant"
+    SYSTEM = "system", "System"
+
+
+def generate_order_number():
+    """Short human-readable code for the dashboard card ("Order #A1B2C3")."""
+    return uuid.uuid4().hex[:6].upper()
+
+
+class Order(models.Model):
+    order_number = models.CharField(max_length=6, unique=True, default=generate_order_number, editable=False)
+
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="orders")
+    # Not in CLAUDE.md's field list but required for the dashboard to know
+    # which restaurant's queue an order belongs to — flagged for confirmation.
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="orders")
+    drop_point = models.ForeignKey(DropPoint, on_delete=models.PROTECT, related_name="orders")
+
+    payment_method = models.CharField(max_length=10, choices=PaymentMethod.choices)
+    status = models.CharField(max_length=20, choices=OrderStatus.choices, default=OrderStatus.PLACED)
+
+    service_fee_amount = models.DecimalField(
+        max_digits=5, decimal_places=2,
+        help_text="Platform service fee in EUR (~0.50-1.00). Food payment itself is cash/card to driver, unaffected.",
+    )
+    stripe_payment_reference = models.CharField(
+        max_length=255, blank=True, null=True,
+        help_text="Stripe PaymentIntent/session id for the service fee only",
+    )
+
+    # Denormalized copies of the matching OrderStatusEvent.created_at, for
+    # cheap reads. OrderStatusEvent remains the source of truth (see below).
+    placed_at = models.DateTimeField(auto_now_add=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    out_for_delivery_at = models.DateTimeField(null=True, blank=True)
+    refused_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-placed_at"]
+
+    def __str__(self):
+        return f"Order #{self.order_number}"
+
+
+class OrderItem(models.Model):
+    """Snapshot of a menu item at order time — name/price/qty are copied in,
+    not live references, so later menu edits don't alter historical orders."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    menu_item = models.ForeignKey(
+        MenuItem, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="order_items", help_text="Reference only, for analytics — not authoritative",
+    )
+
+    name = models.CharField(max_length=150)
+    price = models.DecimalField(max_digits=6, decimal_places=2)
+    quantity = models.PositiveIntegerField(default=1)
+
+    def __str__(self):
+        return f"{self.quantity}x {self.name}"
+
+
+class OrderStatusEvent(models.Model):
+    """Audit log of every status change (actor, timestamp) — the source of
+    truth for order history. Order's own timestamp fields are denormalized
+    copies of these, kept only for cheap reads."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="status_events")
+    from_status = models.CharField(max_length=20, choices=OrderStatus.choices, null=True, blank=True)
+    to_status = models.CharField(max_length=20, choices=OrderStatus.choices)
+    actor = models.CharField(max_length=20, choices=OrderActor.choices)
+    reason = models.TextField(blank=True, help_text="e.g. restaurant's refusal reason")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Order #{self.order.order_number}: {self.from_status} -> {self.to_status}"

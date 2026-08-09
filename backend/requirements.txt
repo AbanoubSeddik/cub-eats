@@ -1,0 +1,12 @@
+Django>=5.0,<5.1
+django-environ>=0.11
+psycopg[binary]>=3.1
+djangorestframework>=3.15
+
+# Real-time (WebSocket) channel — Redis-backed channel layer
+channels>=4.1
+channels-redis>=4.2
+daphne>=4.1
+
+# Stripe checkout for the per-order service fee
+stripe>=10.0
