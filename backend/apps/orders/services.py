@@ -1,8 +1,6 @@
 from django.db import transaction
 from django.utils import timezone
 
-from apps.students.models import Student
-
 from . import realtime
 from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent
 
@@ -29,18 +27,17 @@ class InvalidTransitionError(Exception):
 
 
 @transaction.atomic
-def place_order(*, student_phone_number, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount):
-    """The only place an Order is created. `items` is an iterable of
-    (MenuItem, quantity) pairs — already validated (belongs to the
-    restaurant, available) by the caller.
+def place_order(*, student, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount):
+    """The only place an Order is created. `student` is the authenticated
+    Student (resolved by the view via StudentTokenAuthentication). `items`
+    is an iterable of (MenuItem, quantity) pairs — already validated
+    (belongs to the restaurant, available) by the caller.
 
     Runs as a single transaction so the "new order" broadcast (triggered by
     a post_save signal on Order, deferred to on_commit) only fires once both
     the order and its items exist — a client never sees an order with an
     empty item list.
     """
-    student, _ = Student.objects.get_or_create(phone_number=student_phone_number)
-
     order = Order.objects.create(
         student=student,
         restaurant_id=restaurant_id,

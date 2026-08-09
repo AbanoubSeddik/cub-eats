@@ -8,6 +8,15 @@ django-cors-headers>=4.4
 channels>=4.1
 channels-redis>=4.2
 daphne>=4.1
+# channels-redis 4.3.0 has no upper bound on `redis` and pulls in redis-py
+# 8.x by default, whose async client isn't validated against
+# channels-redis's blocking BRPOP receive loop — causes spurious
+# TimeoutErrors that silently kill every WebSocket connection. Pin to the
+# 5.x line channels-redis is actually tested against.
+redis<6
 
 # Stripe checkout for the per-order service fee
 stripe>=10.0
+
+# Twilio Verify for student SMS OTP auth
+twilio>=9.0

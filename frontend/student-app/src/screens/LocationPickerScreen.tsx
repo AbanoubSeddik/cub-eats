@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { computeCollegePositions, SUB_PIN_OFFSETS } from "../lib/mapLayout";
 import type { College, DropPoint } from "../lib/types";
 import { useDeliveryLocation } from "../context/LocationContext";
+import { CampusMap } from "../components/CampusMap";
 
 export function LocationPickerScreen() {
   const [colleges, setColleges] = useState<College[] | null>(null);
@@ -18,8 +18,6 @@ export function LocationPickerScreen() {
       .then(setColleges)
       .catch(() => setError("Couldn't load campus locations. Is the backend running?"));
   }, []);
-
-  const positions = useMemo(() => computeCollegePositions(colleges ?? []), [colleges]);
 
   const handlePinTap = (college: College) => {
     if (college.drop_points.length === 1) {
@@ -43,50 +41,18 @@ export function LocationPickerScreen() {
 
       {error && <p className="mx-4 mt-2 text-sm text-red-600">{error}</p>}
 
-      {/* Top half: stylized campus illustration */}
-      <div className="relative mx-4 mt-2 aspect-[4/3] rounded-2xl overflow-hidden bg-gradient-to-b from-emerald-50 to-emerald-100 border border-emerald-200">
-        <CampusIllustration />
-
-        {colleges?.map((college) => {
-          const pos = positions[college.id];
-          if (!pos) return null;
-          const isExpanded = expandedId === college.id;
-          const isMultiPoint = college.drop_points.length > 1;
-
-          return (
-            <div key={college.id}>
-              <Pin
-                label={college.name[0]}
-                color={college.primary_color}
-                xPct={pos.xPct}
-                yPct={pos.yPct}
-                selected={selected?.college.id === college.id && !isExpanded}
-                onClick={() => handlePinTap(college)}
-                title={college.name}
-              />
-
-              {isMultiPoint &&
-                isExpanded &&
-                college.drop_points.map((dp) => {
-                  const offset = dp.block_label ? SUB_PIN_OFFSETS[dp.block_label] : undefined;
-                  if (!offset) return null;
-                  return (
-                    <Pin
-                      key={dp.id}
-                      label={dp.block_label ?? "?"}
-                      color={college.primary_color}
-                      xPct={pos.xPct + offset.dx}
-                      yPct={pos.yPct + offset.dy}
-                      small
-                      selected={selected?.dropPoint.id === dp.id}
-                      onClick={() => chooseDropPoint(college, dp)}
-                      title={`${college.name} ${dp.block_label}`}
-                    />
-                  );
-                })}
-            </div>
-          );
-        })}
+      {/* Top half: real campus map (Leaflet + OpenStreetMap) */}
+      <div className="relative mx-4 mt-2 aspect-[4/3] rounded-2xl overflow-hidden border border-neutral-200">
+        {colleges && (
+          <CampusMap
+            colleges={colleges}
+            expandedId={expandedId}
+            selectedCollegeId={selected?.college.id}
+            selectedDropPointId={selected?.dropPoint.id}
+            onCollegeTap={handlePinTap}
+            onDropPointTap={chooseDropPoint}
+          />
+        )}
       </div>
 
       {/* Bottom half: mirrored list */}
@@ -145,62 +111,8 @@ export function LocationPickerScreen() {
   );
 }
 
-function Pin({
-  label,
-  color,
-  xPct,
-  yPct,
-  onClick,
-  selected,
-  small,
-  title,
-}: {
-  label: string;
-  color: string;
-  xPct: number;
-  yPct: number;
-  onClick: () => void;
-  selected?: boolean;
-  small?: boolean;
-  title: string;
-}) {
-  const size = small ? 30 : 40;
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      aria-label={title}
-      className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center text-white font-bold shadow-md transition-transform hover:scale-110"
-      style={{
-        left: `${xPct}%`,
-        top: `${yPct}%`,
-        width: size,
-        height: size,
-        fontSize: small ? 12 : 15,
-        backgroundColor: color,
-        outline: selected ? "3px solid white" : undefined,
-        boxShadow: selected ? `0 0 0 5px ${color}` : undefined,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
 function SelectedBadge() {
   return (
     <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Selected</span>
-  );
-}
-
-function CampusIllustration() {
-  return (
-    <svg viewBox="0 0 400 300" className="absolute inset-0 h-full w-full" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0,220 C80,190 140,240 220,210 C300,180 360,220 400,200 L400,300 L0,300 Z" fill="#bbf7d0" opacity="0.6" />
-      <path d="M-20,120 C60,150 120,90 220,110 C300,125 340,80 420,110" stroke="#86efac" strokeWidth="10" fill="none" opacity="0.5" strokeLinecap="round" />
-      <circle cx="60" cy="70" r="26" fill="#86efac" opacity="0.5" />
-      <circle cx="330" cy="60" r="20" fill="#86efac" opacity="0.4" />
-      <circle cx="350" cy="230" r="30" fill="#86efac" opacity="0.4" />
-    </svg>
   );
 }

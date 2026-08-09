@@ -70,11 +70,13 @@ ASGI_APPLICATION = "config.asgi.application"
 DATABASES = {
     "default": env.db_url(
         "DATABASE_URL",
-        default="postgres://cubeats:cubeats_dev_password@localhost:5432/cubeats",
+        # 127.0.0.1, not "localhost" — see .env.example for why (IPv6/::1
+        # loopback binding is unreliable with Docker Desktop on macOS).
+        default="postgres://cubeats:cubeats_dev_password@127.0.0.1:5432/cubeats",
     )
 }
 
-REDIS_URL = env("REDIS_URL", default="redis://localhost:6379/0")
+REDIS_URL = env("REDIS_URL", default="redis://127.0.0.1:6379/0")
 
 CHANNEL_LAYERS = {
     "default": {
@@ -106,10 +108,13 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
 }
 
-# Vite dev server origins for the student PWA / restaurant dashboard.
+# Vite dev server origins for the student PWA (5173) / restaurant dashboard (5174).
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS",
-    default=["http://localhost:5173", "http://127.0.0.1:5173"],
+    default=[
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:5174", "http://127.0.0.1:5174",
+    ],
 )
 
 # --- Stripe (service fee only — see CLAUDE.md Payment section) ---
@@ -119,8 +124,10 @@ STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 SERVICE_FEE_CENTS = env.int("SERVICE_FEE_CENTS", default=75)
 SERVICE_FEE_CURRENCY = env("SERVICE_FEE_CURRENCY", default="eur")
 
-# --- SMS OTP provider (interface is provider-swappable — see apps/students) ---
-SMS_PROVIDER = env("SMS_PROVIDER", default="console")
+# --- SMS OTP (Twilio Verify — see apps/students/otp_client.py) ---
+TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", default="")
+TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", default="")
+TWILIO_VERIFY_SERVICE_SID = env("TWILIO_VERIFY_SERVICE_SID", default="")
 
 # Redacts Restaurant.dashboard_token out of connection/request logs. It rides
 # in the WebSocket URL (browsers can't set custom headers on the WS

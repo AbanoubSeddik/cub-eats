@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, WS_BASE_URL } from "../lib/api";
 import type { Order, OrderStatus } from "../lib/types";
-import { useDeliveryLocation } from "../context/LocationContext";
 
 const STEPS: { status: OrderStatus; label: string }[] = [
   { status: "placed", label: "Placed" },
@@ -15,7 +14,6 @@ export function OrderStatusScreen() {
   const orderId = Number(id);
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { selected } = useDeliveryLocation();
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -107,15 +105,13 @@ export function OrderStatusScreen() {
         </ul>
       </section>
 
-      {selected && (
-        <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-3">
-          <h2 className="text-sm font-semibold text-neutral-500 mb-1">Delivering to</h2>
-          <p className="text-sm text-neutral-800">
-            {selected.college.name}
-            {selected.dropPoint.block_label ? ` — Block ${selected.dropPoint.block_label}` : ""}
-          </p>
-        </section>
-      )}
+      <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-3">
+        <h2 className="text-sm font-semibold text-neutral-500 mb-1">Delivering to</h2>
+        <p className="text-sm text-neutral-800">
+          {order.drop_point.college_name}
+          {order.drop_point.block_label ? ` — Block ${order.drop_point.block_label}` : ""}
+        </p>
+      </section>
 
       <section className="rounded-xl border border-neutral-200 bg-white p-4">
         <p className="text-sm text-neutral-600">

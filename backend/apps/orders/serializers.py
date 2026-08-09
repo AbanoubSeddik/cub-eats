@@ -12,11 +12,9 @@ class OrderItemInputSerializer(serializers.Serializer):
 
 
 class OrderCreateSerializer(serializers.Serializer):
-    # Trusts phone_number as already-OTP-verified — the SMS OTP flow isn't
-    # built yet (see CLAUDE.md Auth). Once it exists, this field goes away
-    # and the view reads request.student from the auth layer instead; the
-    # rest of place_order() doesn't need to change.
-    student_phone_number = serializers.CharField(max_length=20)
+    # No student field: the view resolves the student from the
+    # authenticated request (StudentTokenAuthentication) instead of trusting
+    # a client-supplied phone number.
     restaurant_id = serializers.IntegerField()
     drop_point_id = serializers.IntegerField()
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
@@ -59,8 +57,17 @@ class OrderItemSerializer(serializers.ModelSerializer):
         fields = ["name", "price", "quantity"]
 
 
+class DropPointSummarySerializer(serializers.ModelSerializer):
+    college_name = serializers.CharField(source="college.name")
+
+    class Meta:
+        model = DropPoint
+        fields = ["id", "college_name", "block_label"]
+
+
 class OrderDetailSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
+    drop_point = DropPointSummarySerializer(read_only=True)
 
     class Meta:
         model = Order
@@ -68,7 +75,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "id",
             "order_number",
             "restaurant_id",
-            "drop_point_id",
+            "drop_point",
             "status",
             "payment_method",
             "service_fee_amount",

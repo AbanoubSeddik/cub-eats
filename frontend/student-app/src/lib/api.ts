@@ -1,4 +1,4 @@
-import type { College, CreatePaymentIntentResponse, Order, RestaurantMenu, RestaurantSummary } from "./types";
+import type { College, CreatePaymentIntentResponse, Order, OtpVerifyResponse, RestaurantMenu, RestaurantSummary } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -40,22 +40,45 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+function authHeader(token: string): HeadersInit {
+  return { Authorization: `Bearer ${token}` };
+}
+
 export const api = {
   listColleges: () => request<College[]>("/api/colleges/"),
   listRestaurants: () => request<RestaurantSummary[]>("/api/restaurants/"),
   getRestaurantMenu: (restaurantId: number) => request<RestaurantMenu>(`/api/restaurants/${restaurantId}/menu/`),
 
+  requestOtp: (phoneNumber: string) =>
+    request<{ status: string }>("/api/auth/request-otp/", {
+      method: "POST",
+      body: JSON.stringify({ phone_number: phoneNumber }),
+    }),
+
+  verifyOtp: (phoneNumber: string, code: string) =>
+    request<OtpVerifyResponse>("/api/auth/verify-otp/", {
+      method: "POST",
+      body: JSON.stringify({ phone_number: phoneNumber, code }),
+    }),
+
   createPaymentIntent: () =>
     request<CreatePaymentIntentResponse>("/api/payments/create-intent/", { method: "POST" }),
 
-  placeOrder: (payload: {
-    student_phone_number: string;
-    restaurant_id: number;
-    drop_point_id: number;
-    payment_method: "cash" | "card";
-    payment_intent_id: string;
-    items: { menu_item_id: number; quantity: number }[];
-  }) => request<Order>("/api/orders/", { method: "POST", body: JSON.stringify(payload) }),
+  placeOrder: (
+    token: string,
+    payload: {
+      restaurant_id: number;
+      drop_point_id: number;
+      payment_method: "cash" | "card";
+      payment_intent_id: string;
+      items: { menu_item_id: number; quantity: number }[];
+    },
+  ) =>
+    request<Order>("/api/orders/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: authHeader(token),
+    }),
 
   getOrder: (orderId: number) => request<Order>(`/api/orders/${orderId}/`),
 };

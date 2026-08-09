@@ -4,17 +4,19 @@ import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { Elements } from "@stripe/react-stripe-js";
 import { useCart } from "../context/CartContext";
 import { useDeliveryLocation } from "../context/LocationContext";
+import { useAuth } from "../context/AuthContext";
 import { api, ApiError } from "../lib/api";
 import { formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
+import { OtpLogin } from "../components/OtpLogin";
 
 export function CheckoutScreen() {
   const cart = useCart();
   const { selected } = useDeliveryLocation();
+  const { auth, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [phone, setPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -29,14 +31,8 @@ export function CheckoutScreen() {
 
   if (cartEmpty || !selected) return null;
 
-  const phoneValid = /^\+\d{8,15}$/.test(phone.trim());
-
   const startPayment = async () => {
     setError(null);
-    if (!phoneValid) {
-      setError("Enter your phone number in international format, e.g. +4915123456789");
-      return;
-    }
     setLoading(true);
     try {
       const intent = await api.createPaymentIntent();
@@ -52,9 +48,8 @@ export function CheckoutScreen() {
   };
 
   const placeOrder = async (paymentIntentId: string) => {
-    if (!cart.restaurant) return;
-    const order = await api.placeOrder({
-      student_phone_number: phone.trim(),
+    if (!cart.restaurant || !auth) return;
+    const order = await api.placeOrder(auth.token, {
       restaurant_id: cart.restaurant.id,
       drop_point_id: selected.dropPoint.id,
       payment_method: paymentMethod,
@@ -95,19 +90,22 @@ export function CheckoutScreen() {
         </p>
       </section>
 
-      {!checkout && (
+      {!auth && (
+        <div className="mb-3">
+          <OtpLogin />
+        </div>
+      )}
+
+      {auth && !checkout && (
         <>
           <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-3">
-            <h2 className="text-sm font-semibold text-neutral-500 mb-2">Your phone number</h2>
-            <input
-              type="tel"
-              inputMode="tel"
-              placeholder="+4915123456789"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-            />
-            <p className="text-xs text-neutral-400 mt-1">Used so the restaurant/driver can reach you.</p>
+            <h2 className="text-sm font-semibold text-neutral-500 mb-2">Verified number</h2>
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-neutral-800">{auth.phoneNumber}</p>
+              <button onClick={logout} className="text-sm text-brand font-medium">
+                Not you?
+              </button>
+            </div>
           </section>
 
           <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-4">
@@ -139,7 +137,7 @@ export function CheckoutScreen() {
         </>
       )}
 
-      {checkout && (
+      {auth && checkout && (
         <section className="rounded-xl border border-neutral-200 bg-white p-4">
           <h2 className="text-sm font-semibold text-neutral-500 mb-3">Service fee (platform only — food isn't charged here)</h2>
           <Elements stripe={checkout.stripePromise} options={{ clientSecret: checkout.clientSecret }}>

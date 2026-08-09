@@ -12,11 +12,16 @@ def order_group_name(order_id):
 
 def _serialize_order(order):
     return {
+        "id": order.id,
         "order_number": order.order_number,
         "restaurant_id": order.restaurant_id,
         "status": order.status,
         "payment_method": order.payment_method,
-        "drop_point_id": order.drop_point_id,
+        "drop_point": {
+            "id": order.drop_point_id,
+            "college_name": order.drop_point.college.name,
+            "block_label": order.drop_point.block_label,
+        },
         "items": [
             {"name": item.name, "price": str(item.price), "quantity": item.quantity}
             for item in order.items.all()
@@ -45,6 +50,7 @@ def notify_status_changed(order):
         return
     payload = {
         "event": "order.status_changed",
+        "id": order.id,
         "order_number": order.order_number,
         "status": order.status,
     }

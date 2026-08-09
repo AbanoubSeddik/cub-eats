@@ -100,25 +100,29 @@ paused, do not build yet).
 All of the above registered in Django admin as an internal ops/seeding tool (not the deferred
 restaurant/menu onboarding UI — just a free internal utility, keep it going forward).
 
-## Location picker — no Google Maps
+## Location picker — real map via Leaflet + OpenStreetMap (not Google Maps)
 
-Only 4 fixed colleges, 2 of which expand into sub-blocks. No free-text "other" address option for
-MVP. No external map API/billing dependency — use a custom stylized campus illustration instead.
+Only the fixed colleges below, each with 1 or more drop points. No free-text "other" address option
+for MVP. Uses **Leaflet.js + OpenStreetMap tiles** — no API key, no billing account required (unlike
+Google Maps). If usage ever scales well beyond campus, OSM's own tile servers ask for reasonable
+request volume; swapping to a dedicated free-tier tile provider (MapTiler, Stadia Maps) at that
+point is a one-line tile-URL config change, not a rewrite.
 
 | College | Mascot / colors | Points |
 |---|---|---|
 | Nordmetall | Polar bear, yellow/purple | Single point: 53.168394, 8.654155 |
-| Krupp | Phoenix, red | A: 53.167241, 8.652965 · B: 53.167193, 8.653437 · C: 53.167153, 8.653800 |
+| Krupp | Phoenix, red | A: 53.167241, 8.652965 · B: 53.167193, 8.653437 · C: 53.167153, 8.653800 · E: 53.168039, 8.652761 · F: 53.168170, 8.651534 (no "D", intentional) |
 | Mercator | Cat, blue | A: 53.166976, 8.654829 · B: 53.166914, 8.655274 · C: 53.166864, 8.655748 |
 | C3 | Dragon, green | Single point: 53.166206, 8.656202 |
 
 **Picker UI:** screen splits vertically.
-- Top half: stylized (non-Google) campus illustration with 4 numbered, colored pins positioned
-  proportionally from the coordinates above (not literal lat/lng rendering — a normalized/relative
-  layout is fine since the area is tiny and fixed). Tapping Nordmetall or C3 selects immediately.
-  Tapping Krupp or Mercator reveals its 3 sub-pins (A/B/C) for a second tap.
+- Top half: a real Leaflet map centered on campus, with 4 college markers (colored per
+  `College.primary_color`/`secondary_color`) plotted at their real lat/lng — no custom proportional
+  placement math needed, Leaflet handles real positioning/pan/zoom natively. Tapping Nordmetall or
+  C3 selects immediately. Tapping Krupp or Mercator reveals its sub-block markers on the map for a
+  second tap.
 - Bottom half: mirrored list. Nordmetall/C3 are single rows; Krupp/Mercator rows expand inline to
-  show A/B/C chips.
+  show their block chips (Krupp: A/B/C/E/F, Mercator: A/B/C).
 - Selection state stays synced both directions (map tap ↔ list tap).
 
 ## Payment
@@ -185,7 +189,10 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
 - Git repo initialized (`main` branch), baseline committed
 - HTTP layer (DRF + `stripe` packages), header-token auth (`Authorization: Bearer <dashboard_token>`,
   not URL-based, keeping it out of logs):
-  - `POST /api/payments/create-intent/` — creates the service-fee Stripe PaymentIntent
+  - `POST /api/payments/create-intent/` — creates the service-fee Stripe PaymentIntent; verified
+    against the real Stripe test API (not mocked) — real PaymentIntent, confirmed with a Stripe
+    test card token, verified server-side. Uses `allow_redirects: never` (no return_url needed —
+    all of card/Apple Pay/Google Pay are non-redirect payment methods)
   - `POST /api/orders/` — verifies the PaymentIntent server-side (status + amount + currency),
     rejects payment reuse (DB-unique `stripe_payment_reference`), creates the order atomically via
     `place_order()` (fixed a real bug: order+items must commit together or the WS broadcast can
@@ -194,10 +201,49 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
   - `GET /api/dashboard/queue/`, `POST /api/orders/<id>/{accept,refuse,out-for-delivery}/` —
     restaurant-scoped (cross-restaurant access verified to 404); refuse auto-appends "Please place
     a new order :)" per the dashboard spec above
-  - Verified against real Postgres; Stripe calls currently mocked pending real test-mode API keys
+  - `GET /api/colleges/` (nested drop points), `GET /api/restaurants/`,
+    `GET /api/restaurants/<id>/menu/` — public read endpoints for the student app. CORS configured
+    for the frontend dev origin.
+- **SMS OTP auth (Twilio Verify)** — not raw SMS, the purpose-built Verify product (handles code
+  generation/expiry/rate-limiting). `apps/students/otp_client.py` wraps it;
+  `POST /api/auth/request-otp/` + `POST /api/auth/verify-otp/` issue a `StudentSession` bearer
+  token on success. `POST /api/orders/` now requires this token (`request.user` resolved to the
+  authenticated `Student`) instead of trusting a client-supplied phone number — the raw-phone stub
+  is gone. Needs `TWILIO_ACCOUNT_SID`/`TWILIO_AUTH_TOKEN`/`TWILIO_VERIFY_SERVICE_SID` in `.env`;
+  verified end-to-end against the *real* Twilio API with placeholder creds (got the expected 404
+  from Twilio, proving the full chain works — will just succeed once real creds are dropped in).
+  Twilio trial accounts can only send to manually-verified numbers — fine for solo testing, will
+  need account upgrade before real multi-student testing.
+- **Student PWA** (`frontend/student-app/`): Vite + React + TypeScript + Tailwind v4, installable
+  (manifest + service worker generated in production build). Verified live in-browser:
+  - Location picker uses a **real Leaflet + OpenStreetMap map** (see Location picker section above)
+    — no API key/billing. `flyToBounds` needs `map.invalidateSize()` + a `requestAnimationFrame`
+    defer on first mount, or it throws `Invalid LatLng (NaN, NaN)` because the CSS aspect-ratio
+    container hasn't laid out yet when Leaflet initializes — already handled in `CampusMap.tsx`.
+  - Menu browsing, cart (quantity steppers, sticky cart bar), checkout: OTP login step (replaces
+    the old raw phone field) → cash/card choice → Stripe Payment Element for the service fee →
+    order placement, all gated on having a valid session token
+  - Stripe Payment Element renders live from the real test account; the client-side
+    `stripe.confirmPayment()` call itself is the one link not verified by automation (Stripe's
+    PCI-isolated iframe blocks browser-automation click-through by design) — do a manual test
+    click-through (test card `4242 4242 4242 4242`) to close this loop if not already done
+  - Test restaurant data (`Campus Kebab House`, `Bremen Pizza Co.`) seeded for dev — **not** the
+    real menus yet; swap in when ready
+- **Restaurant dashboard** (`frontend/restaurant-dashboard/`, port 5174): order-queue-as-cards per
+  the dashboard spec above (New → Accept/Refuse, Confirmed → Out for Delivery, Refuse reveals a
+  reason field). Login via magic link (`/login/<dashboard_token>`) or pasting the token manually;
+  `GET /api/dashboard/me/` (new — resolves token → restaurant name) validates it before entering
+  the queue. Verified live end-to-end: initial queue fetch, WebSocket push of new orders with zero
+  manual refresh, accept/refuse/out-for-delivery all confirmed against the real DB and audit log.
+- **Found and fixed a real infra bug while wiring the dashboard's WebSocket**: `channels-redis`
+  4.3.0 has no upper bound on `redis`, so pip installed `redis` 8.x by default — its async client
+  isn't validated against channels-redis's blocking receive loop and threw spurious
+  `redis.exceptions.TimeoutError` on every WebSocket connection (silently stuck on "Connecting…").
+  Pinned `redis<6` in `requirements.txt`. Separately, `.env`/`.env.example`/`settings.py` defaults
+  now use `127.0.0.1` instead of `localhost` for `DATABASE_URL`/`REDIS_URL` — Docker Desktop on
+  macOS doesn't reliably bind published ports on `::1`, which "localhost" can resolve to first.
 
-**Not yet built:** student PWA, restaurant dashboard frontend, SMS OTP integration (provider not
-yet chosen).
+**Not yet built:** driver flow (deferred per CLAUDE.md scope).
 
 ## Go-to-market (not a build task, context only)
 

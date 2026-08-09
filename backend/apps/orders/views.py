@@ -9,6 +9,8 @@ from rest_framework.views import APIView
 from apps.payments.stripe_client import PaymentNotConfirmedError, create_service_fee_intent, verify_payment_succeeded
 from apps.restaurants.authentication import DashboardTokenAuthentication
 from apps.restaurants.permissions import IsDashboardRestaurant
+from apps.students.authentication import StudentTokenAuthentication
+from apps.students.permissions import IsAuthenticatedStudent
 
 from . import services
 from .models import Order, OrderActor, OrderStatus
@@ -18,13 +20,17 @@ from .serializers import OrderCreateSerializer, OrderDetailSerializer, OrderRefu
 class PlaceOrderView(APIView):
     """POST /api/orders/ — student places an order.
 
-    Requires an already-succeeded Stripe PaymentIntent for the service fee
-    (created via CreatePaymentIntentView and confirmed client-side); this
-    view re-verifies it server-side before the order is allowed to exist,
-    and the payment reference can't be reused across orders (DB-unique).
+    Requires a verified student session (Authorization: Bearer
+    <StudentSession token>, from /api/auth/verify-otp/) and an
+    already-succeeded Stripe PaymentIntent for the service fee (created via
+    CreatePaymentIntentView and confirmed client-side); this view
+    re-verifies the payment server-side before the order is allowed to
+    exist, and the payment reference can't be reused across orders
+    (DB-unique).
     """
 
-    permission_classes = [AllowAny]
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
 
     def post(self, request):
         serializer = OrderCreateSerializer(data=request.data)
@@ -42,7 +48,7 @@ class PlaceOrderView(APIView):
         items = [(serializer._menu_items_by_id[entry["menu_item_id"]], entry["quantity"]) for entry in data["items"]]
 
         order = services.place_order(
-            student_phone_number=data["student_phone_number"],
+            student=request.user,
             restaurant_id=serializer._restaurant.id,
             drop_point_id=data["drop_point_id"],
             payment_method=data["payment_method"],
@@ -78,8 +84,21 @@ class DashboardQueueView(APIView):
         orders = Order.objects.filter(
             restaurant=request.user,
             status__in=[OrderStatus.PLACED, OrderStatus.CONFIRMED],
-        ).order_by("placed_at")
+        ).select_related("drop_point__college").prefetch_related("items").order_by("placed_at")
         return Response(OrderDetailSerializer(orders, many=True).data)
+
+
+class DashboardWhoAmIView(APIView):
+    """GET /api/dashboard/me/ — resolves a dashboard_token to a restaurant
+    name, so the dashboard can show "Campus Kebab House" instead of a bare
+    token, and so a pasted/linked token can be validated before navigating
+    into the queue screen."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        return Response({"id": request.user.id, "name": request.user.name})
 
 
 class _DashboardOrderActionView(APIView):

@@ -42,11 +42,17 @@ export interface OrderItem {
   quantity: number;
 }
 
+export interface OrderDropPoint {
+  id: number;
+  college_name: string;
+  block_label: string | null;
+}
+
 export interface Order {
   id: number;
   order_number: string;
   restaurant_id: number;
-  drop_point_id: number;
+  drop_point: OrderDropPoint;
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;
@@ -62,4 +68,10 @@ export interface CreatePaymentIntentResponse {
   amount: number;
   currency: string;
   publishable_key: string;
+}
+
+export interface OtpVerifyResponse {
+  token: string;
+  student_id: number;
+  phone_number: string;
 }

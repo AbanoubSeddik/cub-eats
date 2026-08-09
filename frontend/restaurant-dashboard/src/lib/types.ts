@@ -1,0 +1,34 @@
+export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "refused";
+export type PaymentMethod = "cash" | "card";
+
+export interface OrderItem {
+  name: string;
+  price: string;
+  quantity: number;
+}
+
+export interface OrderDropPoint {
+  id: number;
+  college_name: string;
+  block_label: string | null;
+}
+
+export interface Order {
+  id: number;
+  order_number: string;
+  restaurant_id: number;
+  drop_point: OrderDropPoint;
+  status: OrderStatus;
+  payment_method: PaymentMethod;
+  service_fee_amount: string;
+  items: OrderItem[];
+  placed_at: string;
+  confirmed_at: string | null;
+  out_for_delivery_at: string | null;
+  refused_at: string | null;
+}
+
+export interface WhoAmI {
+  id: number;
+  name: string;
+}
