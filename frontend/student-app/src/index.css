@@ -1,7 +1,115 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand: #1e63c4;
+  /* --------------------------------------------------------------------
+   * Typography — "The Short Walk" design system
+   * Single variable grotesk (Inter, self-hosted via @fontsource-variable,
+   * imported in main.tsx). See @utility blocks below for the actual
+   * Display/Title/Body/Label/Price/Status classes built on these tokens.
+   * ------------------------------------------------------------------ */
+  --font-sans: "InterVariable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --text-display: 2rem; /* 32px — order number, confirmation headline */
+  --text-display--line-height: 2.25rem;
+  --text-title: 1.375rem; /* 22px — screen headers */
+  --text-title--line-height: 1.75rem;
+  --text-body: 1rem; /* 16px — default */
+  --text-body--line-height: 1.5rem;
+  --text-label: 0.75rem; /* 12px — uppercase section labels, e.g. "DELIVER TO" */
+  --text-label--line-height: 1rem;
+  --text-price: 1rem; /* 16px — tabular-nums, see @utility */
+  --text-price--line-height: 1.25rem;
+  --text-status: 0.75rem; /* 12px — status chip text */
+  --text-status--line-height: 1rem;
+
+  --tracking-label: 0.08em;
+  --tracking-status: 0.04em;
+
+  /* --------------------------------------------------------------------
+   * Color — official Constructor University tokens (CLAUDE.md "Design
+   * system — The Short Walk").
+   * ------------------------------------------------------------------ */
+  --color-navy: #00204d;
+  --color-mobility-blue: #00b2ff;
+  --color-healthy-green: #00d19e;
+  --color-diversity-red: #eb1700;
+  --color-shiny-yellow: #ffc700;
+  --color-graphene: #141414;
+  --color-light-grey: #f9f9f9;
+
+  /* --------------------------------------------------------------------
+   * Spacing — 8px base unit for section rhythm, plus a page-margin token.
+   * Additive: does NOT touch Tailwind's default numeric spacing scale
+   * (p-1, p-2, gap-4, ...), so every existing screen's current spacing
+   * renders identically. These are new, separately-named utilities:
+   * p-xs / gap-md / mx-page / etc.
+   * ------------------------------------------------------------------ */
+  --spacing-xs: 0.5rem; /* 8px  — base unit */
+  --spacing-sm: 1rem; /* 16px */
+  --spacing-md: 1.5rem; /* 24px */
+  --spacing-lg: 2rem; /* 32px */
+  --spacing-xl: 3rem; /* 48px */
+  --spacing-page: 1.25rem; /* 20px — content margin */
+
+  /* --------------------------------------------------------------------
+   * Shape — radius + elevation tokens for the shared UI primitives.
+   * ------------------------------------------------------------------ */
+  --radius-input: 0.625rem; /* 10px — smaller than the pill buttons */
+  --radius-card: 1rem; /* 16px */
+  --radius-sheet: 1.25rem; /* 20px — top corners of the bottom sheet */
+
+  --shadow-card: 0 1px 2px rgba(0, 32, 77, 0.06), 0 4px 16px rgba(0, 32, 77, 0.08);
+  --shadow-sheet: 0 -4px 24px rgba(0, 32, 77, 0.12);
+}
+
+/* --------------------------------------------------------------------
+ * Named type styles — Display / Title / Body / Label / Price / Status.
+ * Each is a single ready-to-use class (size + line-height + weight +
+ * tracking/case where relevant), rather than requiring callers to
+ * remember to compose 3-4 utilities correctly every time. Display and
+ * Price both carry tabular-nums baked in, per CLAUDE.md's typography
+ * rule for order numbers and prices.
+ * ------------------------------------------------------------------ */
+@utility text-display {
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility text-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 700;
+}
+
+@utility text-body {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 400;
+}
+
+@utility text-label {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+@utility text-price {
+  font-size: var(--text-price);
+  line-height: var(--text-price--line-height);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility text-status {
+  font-size: var(--text-status);
+  line-height: var(--text-status--line-height);
+  font-weight: 700;
+  letter-spacing: var(--tracking-status);
+  text-transform: uppercase;
 }
 
 html,
@@ -11,5 +119,6 @@ body,
 }
 
 body {
+  font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
 }

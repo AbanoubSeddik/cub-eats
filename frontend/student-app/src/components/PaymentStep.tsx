@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { ApiError } from "../lib/api";
+import { Button } from "./ui";
 
 export function PaymentStep({ onSucceeded }: { onSucceeded: (paymentIntentId: string) => Promise<void> }) {
   const stripe = useStripe();
@@ -41,14 +42,12 @@ export function PaymentStep({ onSucceeded }: { onSucceeded: (paymentIntentId: st
   return (
     <div>
       <PaymentElement />
-      {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
-      <button
-        onClick={handleSubmit}
-        disabled={!stripe || submitting}
-        className="w-full mt-4 py-3.5 rounded-full bg-brand text-white font-semibold disabled:opacity-60"
-      >
-        {submitting ? "Placing order…" : "Pay fee & place order"}
-      </button>
+      {error && <p className="text-sm text-diversity-red mt-3">{error}</p>}
+      <div className="mt-4">
+        <Button variant="primary" fullWidth onClick={handleSubmit} disabled={!stripe || submitting}>
+          {submitting ? "Placing order…" : "Pay fee & place order"}
+        </Button>
+      </div>
     </div>
   );
 }

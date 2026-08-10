@@ -139,13 +139,14 @@ parallel-track item before real launch.
 
 ## Auth
 
-Students: phone number + SMS OTP. Provider not yet finalized (Twilio or Vonage are the likely
-candidates) — build the OTP flow behind an interface/service so the provider is swappable without
-touching calling code.
+Students: phone number + SMS OTP via **Twilio Verify** (decided and built — see Build status below).
+Vonage was the other candidate; Twilio Verify won as the purpose-built product (handles code
+generation/expiry/rate-limiting) rather than raw SMS. Built behind `apps/students/otp_client.py` so
+the provider stays swappable without touching calling code.
 
-Restaurants: simple per-restaurant dashboard access (exact mechanism — token link vs.
-username/password — still open; default to something minimal, no complex account system needed for
-a handful of restaurants).
+Restaurants: simple per-restaurant dashboard access via **token link** (decided and built) —
+`Restaurant.dashboard_token`, used as the WebSocket URL token and as an `Authorization: Bearer`
+header for HTTP endpoints. No account system.
 
 ## Menu data
 
@@ -243,7 +244,168 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
   now use `127.0.0.1` instead of `localhost` for `DATABASE_URL`/`REDIS_URL` — Docker Desktop on
   macOS doesn't reliably bind published ports on `::1`, which "localhost" can resolve to first.
 
-**Not yet built:** driver flow (deferred per CLAUDE.md scope).
+- **Visual redesign Slice A — design foundations** (`frontend/student-app/src/components/ui/`,
+  `src/dev/DesignSystemDemo.tsx` at `/design-system`, `src/index.css`): self-hosted Inter variable
+  font (`@fontsource-variable/inter`, not a CDN link — the PWA's existing service worker can cache
+  it, no runtime dependency on a third-party font host); a real typographic scale as Tailwind
+  `@utility` classes (`text-display`/`title`/`body`/`label`/`price`/`status`, tabular-nums baked
+  into Display and Price); all 8 official color tokens added as CSS variables *alongside* (not
+  replacing) the pre-existing `--color-brand`, since deleting it immediately would have unstyled
+  every screen before they were retrofitted; an 8px-based spacing scale (`--spacing-xs` through
+  `--spacing-page`) additive to Tailwind's own scale, so no existing screen's spacing shifted;
+  shared primitives `Button` (primary/secondary), `Card` (real shadow elevation, not border-only),
+  `Input`, `Badge`/`StatusChip` (parametrized by the 4 real order states, with a color-darkening
+  formula so Shiny Yellow stays legible as text on its own tint), and `Sheet` (real bottom sheet,
+  slide-up + drag handle). Verified live in an isolated `/design-system` route with zero changes to
+  any real screen.
+- **Visual redesign Slice B — retrofit** (`Layout`, `RestaurantsScreen`, `RestaurantMenuScreen`,
+  `CartScreen`, `CheckoutScreen`, `OtpLogin`, `PaymentStep`, `OrderStatusScreen`): every one of those
+  swapped onto the Slice A primitives — visual/component change only, zero logic changes. Extended
+  `Button` with a `size` prop and `Card`/`Input` with a `className` passthrough once real usage
+  needed them (both backward-compatible, discovered while actually wiring the components in).
+  `OrderStatusScreen`'s 3-circle stepper keeps its exact existing *structure* (the route-fill
+  redesign is still a separate later slice) but is now recolored per real state (green =
+  passed/confirmed/out_for_delivery, yellow = current-and-placed, muted Navy = future), plus a
+  `StatusChip` next to the order number. `RestaurantMenuScreen`'s ad hoc "start new cart?" modal now
+  uses the real `Sheet`. `--color-brand` fully removed from `index.css` (grep-verified zero
+  remaining references) now that nothing needs it. One color-usage judgment call made explicit:
+  "Mobility Blue reserved for the primary CTA per screen" was read as *the one* screen-advancing
+  action — e.g. `RestaurantMenuScreen`'s sticky "View cart" bar — so per-row "Add" buttons are Navy-
+  outline secondary, not blue; flagged to the user as a real design decision, not a mechanical
+  default, in case per-row Add was meant to stay blue. Verified live end-to-end including a real
+  `placed → confirmed` transition pushed over the actual WebSocket with the stepper/StatusChip
+  updating color live, no refresh.
+  **Found, not fixed (pre-existing, predates both slices):** `CartContext.tsx`'s `addItem` reads
+  `state.restaurant` from a stale closure. When `RestaurantMenuScreen`'s cross-restaurant "start new
+  cart" flow calls `replaceRestaurant()` immediately followed by `addItem()` in the same handler,
+  the guard still sees the *old* restaurant (React hasn't re-rendered yet) and silently rejects the
+  add. Net effect: confirming "start new cart" switches the restaurant but drops the very item that
+  triggered the switch — cart ends up empty. `git diff` confirmed zero changes to that file from
+  either slice, so this bug has been live since the cart was first built, not introduced by the
+  redesign. Needs a real fix (e.g. `addItem` taking the target restaurant id as its source of truth
+  instead of reading `state` from closure) — left alone since both slices were scoped visual-only.
+
+**Not yet built:** driver flow (deferred per CLAUDE.md scope). Location picker screen
+(`LocationPickerScreen.tsx`/`CampusMap.tsx`) has not been touched by either redesign slice yet —
+still on its original ad hoc styling.
+
+## Visual redesign — slice plan
+
+Following the repository audit + creative-direction pass (see Design system section above), the
+redesign is split into bounded slices rather than one uncontrolled task:
+- **Slice A (done): design foundations** — typography (Inter, self-hosted), color tokens, shared UI
+  primitives (Button/Card/Input/Badge/StatusChip/Sheet), spacing scale. Purely additive, reviewable
+  in isolation at `/design-system`; landed with zero changes to any existing screen.
+- **Slice B (done): retrofit** — swapped the 8 pre-existing screens/components (Layout, Restaurants,
+  RestaurantMenu, Cart, Checkout, OtpLogin, PaymentStep, OrderStatus) onto the Slice A primitives.
+  Visual/component swap only, no logic changes — see Build status below for exact details, including
+  a pre-existing cart bug found (not introduced) during verification.
+- **Not yet touched:** the location picker screen (`LocationPickerScreen.tsx`/`CampusMap.tsx`) is
+  still on its original ad hoc styling — deliberately out of scope for both A and B so far.
+- **Later slices (order not yet fixed beyond A/B):** functional fixes (reorder/history screen, moving
+  auth earlier in the funnel, fee visibility on the cart screen, an order-confirmation moment),
+  checkout restructure, tracking-screen route-fill redesign (the 3-circle stepper's *structure* is
+  still unchanged — Slice B only recolored it), restaurant/menu discovery visual pass, location
+  picker visual pass, responsive/accessibility polish.
+
+## Design system — "The Short Walk"
+
+**Concept.** Everything in this product is structurally about short, known distances between fixed
+points — four colleges, a dozen-odd drop points, a handful of restaurants, all within a few hundred
+meters (this is *why* the product exists — Wolt/Uber Eats need citywide density, this campus is
+small enough that a person can just walk it). So the UI reads as a system of fixed points and short,
+legible routes between them, mirroring the real Leaflet map already at the core of the app. An order
+isn't an abstract state machine; it's a short walk from a kitchen to a named spot a student stands
+near every day. Status progression is a route filling in, not steps ticking off. Mobility Blue is
+reserved specifically for motion/routes (live tracking, the map, "in transit") — never static chrome
+— so when it appears, it means something is actually moving. This supersedes any earlier generic
+"Apple x Awwwards" reference brief; it's grounded in this product specifically, not adapted from
+unrelated references.
+
+**Typography (decided and built, see Visual redesign Slice A below).** Single variable grotesk:
+Inter, self-hosted. Defined scale: Display (order number, confirmation), Title (screen headers),
+Body, Label (small, uppercase, tracked), Price (tabular-nums, distinct weight), Status (small, bold,
+semantic-colored). Order numbers and prices carry `font-variant-numeric: tabular-nums`.
+
+**Color usage rules** (tokens per the section below):
+- Navy `#00204D` — dominant base: primary text, headers
+- Mobility Blue `#00B2FF` — reserved for the primary CTA per screen and anything genuinely "in
+  motion" (map elements, live-tracking accents, WS-connection indicator). Must NOT appear on
+  generic links, static badges, or hover states.
+- Healthy Green `#00D19E` — `confirmed`/`out_for_delivery` only
+- Diversity Red `#EB1700` — `refused` + destructive actions only
+- Shiny Yellow `#FFC700` — `placed`/pending only
+- Graphene `#141414` / Light Grey `#F9F9F9` / White — text-on-light, app background, card surfaces
+- College colors stay quarantined to the location-picker/map/drop-off-badge context only — never
+  app-wide. Known collision risk: Mercator's blue (`#1E63C4`) is close to Mobility Blue; a Mercator
+  marker and a "your order is moving" accent must stay visually distinguishable.
+
+**Layout.** Single-column mobile grid, 8px base spacing unit, 16-20px content margin, consistent
+section rhythm between stacked cards.
+
+**Shape language** (varied by role, not "everything is a rounded card"; decided and built, see
+Visual redesign Slices A/B below — currently live on 8 of the app's screens, not yet the location
+picker): full-pill buttons; restaurant/menu cards get real elevation (shadow), not border-only;
+inputs get a smaller radius than buttons; modals become real bottom sheets with a drag handle and
+slide-up transition; status chips (pill, small, semantic-colored) built as `StatusChip`; menu rows
+flatten to hairline dividers once a list is long, to avoid card fatigue (not yet done — still
+individual cards everywhere a list appears).
+
+**Motion.** Quick and low-ceremony (150-220ms, ease-out) — deliberately not cinematic, since long
+transitions fight the "faster than WhatsApp" mandate. Status changes animate as a route/line filling
+in, not a circle popping. Add-to-cart gives a brief (300-400ms) "item moves toward the cart icon"
+micro-interaction instead of a static toast. `out_for_delivery` gets real visual weight (larger,
+full-width banner) since it's the one moment a student needs to physically act — plus a system
+notification via the existing service worker if the tab isn't focused.
+
+**Three signature interactions:**
+1. Route-fill status progression on the tracking screen (low cost — CSS/SVG stroke-dashoffset)
+2. Add-to-cart "short hop" — item visually moves toward the cart icon (low-moderate cost)
+3. `out_for_delivery` high-attention takeover — full-width banner + system notification (moderate
+   cost — needs a sensibly-timed notification-permission prompt, not requested on first load)
+
+**Deliberately NOT borrowed from Apple/Awwwards-style references:** no cinematic splash/hero
+moments or long staggered entrances; no scroll-jacking/parallax/scroll-triggered reveals; no
+onboarding carousel (zero-onboarding is the whole pitch); no artificially-paced loading choreography
+(today's plain "Loading…" is honest and fast — must not regress); no hidden-affordance
+gestures (this audience is mixed-literacy, occasional users — every primary action stays
+tap-visible); no glassmorphism/heavy blur (must run smoothly on a mid-range Android on dorm wifi);
+no hover-driven patterns (100% mobile flow); no celebratory animation on every micro-success (one
+earned confirmation beat after payment, not confetti on every add-to-cart). Governing constraint:
+**must stay faster and clearer than posting in a WhatsApp group** — craft level is borrowed from the
+references, pacing and behavior are not.
+
+## Known frontend gaps (from the repository audit — address alongside or before visual redesign)
+
+Ranked by actual impact, not cosmetic severity:
+1. **BUG — cross-restaurant "start new cart" silently drops the item.** `CartContext.tsx`'s
+   `addItem` reads `state.restaurant` from a stale closure, so when `RestaurantMenuScreen`'s confirm
+   flow calls `replaceRestaurant()` immediately followed by `addItem()` in the same handler, the
+   guard still sees the old restaurant and rejects the add. The restaurant switches but the item that
+   triggered the switch never makes it into the cart. Pre-existing (confirmed via `git diff` — not
+   introduced by the visual redesign slices), found during Slice B verification, not yet fixed since
+   both slices were scoped visual-only. Needs `addItem` to stop relying on a closed-over
+   `state.restaurant` as its source of truth.
+2. **No reorder/history screen or API method** — the single highest-leverage gap; without it, a
+   repeat order is *slower* than the WhatsApp workflow it replaces, undermining the core pitch.
+3. **OTP auth is sequenced inside checkout**, right before payment — should move earlier in the
+   funnel (first open, or at "View cart"), not just visually but structurally.
+4. **Service fee is invisible until checkout** — cart screen only shows food subtotal; the fee
+   amount is fixed/known and should be visible from the first moment a cart exists.
+5. **No order-confirmation moment** — `placeOrder()` success navigates straight to tracking with no
+   "Order placed!" beat, a missed trust moment right after a first-time real payment.
+
+Additional structural gaps worth deliberate scope calls (not silently fixed): shared UI-primitive
+component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusChip/Sheet, see Visual
+redesign slices below) but is only wired into 8 of the app's screens so far, not the location picker;
+`MenuItem` has no `image_url` field; `Restaurant.is_active` exists on the backend but isn't surfaced
+in the frontend at all; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
+state); no item notes/customization (matches `OrderItem` having none — a real scope decision, not a
+bug); no safe-area-inset handling on fixed bottom bars.
+
+Restaurant dashboard should share the same design tokens/system but prioritize density, legibility,
+and instant state-recognition over cinematic pacing — restaurant staff need to act on a queue card
+in seconds during a rush, not admire a transition.
 
 ## Go-to-market (not a build task, context only)
 

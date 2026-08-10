@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import type { RestaurantSummary } from "../lib/types";
+import { Card } from "../components/ui";
 
 export function RestaurantsScreen() {
   const [restaurants, setRestaurants] = useState<RestaurantSummary[] | null>(null);
@@ -15,25 +16,23 @@ export function RestaurantsScreen() {
   }, []);
 
   return (
-    <div className="px-4 py-4">
-      <h1 className="text-xl font-bold text-neutral-900 mb-3">Restaurants near you</h1>
+    <div className="px-page py-page">
+      <h1 className="text-title text-navy mb-3">Restaurants near you</h1>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {!restaurants && !error && <p className="text-sm text-neutral-400 py-6 text-center">Loading restaurants…</p>}
-      {restaurants?.length === 0 && <p className="text-sm text-neutral-500 py-6 text-center">No restaurants available right now.</p>}
+      {error && <p className="text-sm text-diversity-red">{error}</p>}
+      {!restaurants && !error && <p className="text-sm text-navy/40 py-6 text-center">Loading restaurants…</p>}
+      {restaurants?.length === 0 && <p className="text-sm text-navy/50 py-6 text-center">No restaurants available right now.</p>}
 
-      <div className="space-y-3">
+      <div className="space-y-sm">
         {restaurants?.map((restaurant) => (
-          <Link
-            key={restaurant.id}
-            to={`/restaurants/${restaurant.id}`}
-            className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-4 hover:border-neutral-300 hover:shadow-sm transition"
-          >
-            <span className="h-11 w-11 rounded-lg bg-brand/10 text-brand flex items-center justify-center font-bold text-lg shrink-0">
-              {restaurant.name[0]}
-            </span>
-            <span className="flex-1 font-medium text-neutral-900">{restaurant.name}</span>
-            <span className="text-neutral-300">&#8250;</span>
+          <Link key={restaurant.id} to={`/restaurants/${restaurant.id}`} className="block">
+            <Card className="flex items-center gap-3 hover:shadow-[0_2px_4px_rgba(0,32,77,0.08),0_8px_20px_rgba(0,32,77,0.12)] transition-shadow duration-150">
+              <span className="h-11 w-11 rounded-lg bg-navy/8 text-navy flex items-center justify-center font-bold text-lg shrink-0">
+                {restaurant.name[0]}
+              </span>
+              <span className="flex-1 text-base font-medium text-navy">{restaurant.name}</span>
+              <span className="text-navy/25">&#8250;</span>
+            </Card>
           </Link>
         ))}
       </div>

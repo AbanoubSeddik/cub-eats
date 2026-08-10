@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
+import { Button, Card, Input } from "./ui";
 
 export function OtpLogin() {
   const { login } = useAuth();
@@ -48,50 +49,47 @@ export function OtpLogin() {
 
   if (step === "phone") {
     return (
-      <section className="rounded-xl border border-neutral-200 bg-white p-4">
-        <h2 className="text-sm font-semibold text-neutral-500 mb-2">Verify your phone number</h2>
-        <input
+      <Card>
+        <h2 className="text-label text-navy/50 mb-2">Verify your phone number</h2>
+        <Input
           type="tel"
           inputMode="tel"
           placeholder="+4915123456789"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
-          className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
         />
-        {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-        <button
-          onClick={sendCode}
-          disabled={loading}
-          className="w-full mt-3 py-3 rounded-full bg-brand text-white font-semibold disabled:opacity-60"
-        >
-          {loading ? "Sending…" : "Send code"}
-        </button>
-      </section>
+        {error && <p className="text-sm text-diversity-red mt-2">{error}</p>}
+        <div className="mt-3">
+          <Button variant="primary" fullWidth onClick={sendCode} disabled={loading}>
+            {loading ? "Sending…" : "Send code"}
+          </Button>
+        </div>
+      </Card>
     );
   }
 
   return (
-    <section className="rounded-xl border border-neutral-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-neutral-500 mb-2">Enter the code we sent to {phone}</h2>
-      <input
+    <Card>
+      <h2 className="text-label text-navy/50 mb-2">Enter the code we sent to {phone}</h2>
+      <Input
         type="text"
         inputMode="numeric"
         placeholder="123456"
         value={code}
         onChange={(e) => setCode(e.target.value)}
-        className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-brand"
+        className="tracking-widest"
       />
-      {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-      <button
-        onClick={verifyCode}
-        disabled={loading}
-        className="w-full mt-3 py-3 rounded-full bg-brand text-white font-semibold disabled:opacity-60"
-      >
-        {loading ? "Verifying…" : "Verify & continue"}
-      </button>
-      <button onClick={() => setStep("phone")} className="w-full mt-2 py-2 text-sm text-neutral-500">
-        Use a different number
-      </button>
-    </section>
+      {error && <p className="text-sm text-diversity-red mt-2">{error}</p>}
+      <div className="mt-3">
+        <Button variant="primary" fullWidth onClick={verifyCode} disabled={loading}>
+          {loading ? "Verifying…" : "Verify & continue"}
+        </Button>
+      </div>
+      <div className="mt-2">
+        <Button variant="secondary" fullWidth onClick={() => setStep("phone")}>
+          Use a different number
+        </Button>
+      </div>
+    </Card>
   );
 }

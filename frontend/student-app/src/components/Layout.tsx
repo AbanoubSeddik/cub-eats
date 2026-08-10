@@ -8,16 +8,16 @@ export function Layout() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen flex flex-col bg-neutral-50">
-      <header className="sticky top-0 z-20 bg-white border-b border-neutral-200">
-        <div className="mx-auto max-w-2xl flex items-center justify-between px-4 py-3">
-          <Link to="/restaurants" className="font-extrabold text-lg tracking-tight text-brand">
+    <div className="min-h-screen flex flex-col bg-light-grey">
+      <header className="sticky top-0 z-20 bg-white border-b border-navy/10">
+        <div className="mx-auto max-w-2xl flex items-center justify-between px-page py-3">
+          <Link to="/restaurants" className="font-extrabold text-lg tracking-tight text-navy">
             CUB Eats
           </Link>
 
           <button
             onClick={() => navigate("/")}
-            className="flex items-center gap-1.5 text-sm text-neutral-600 hover:text-neutral-900 max-w-[45%] truncate"
+            className="flex items-center gap-1.5 text-sm text-navy/60 hover:text-navy max-w-[45%] truncate"
           >
             {selected ? (
               <>
@@ -37,12 +37,12 @@ export function Layout() {
 
           <Link
             to="/cart"
-            className="relative flex items-center justify-center h-10 w-10 rounded-full hover:bg-neutral-100"
+            className="relative flex items-center justify-center h-10 w-10 rounded-full hover:bg-navy/5"
             aria-label="Cart"
           >
             <CartIcon />
             {itemCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[11px] leading-[18px] text-center font-semibold">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-navy text-white text-[11px] leading-[18px] text-center font-semibold">
                 {itemCount}
               </span>
             )}

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import type { MenuItem, RestaurantMenu } from "../lib/types";
 import { useCart } from "../context/CartContext";
+import { Button, Card, Sheet } from "../components/ui";
 
 export function RestaurantMenuScreen() {
   const { id } = useParams<{ id: string }>();
@@ -38,89 +39,81 @@ export function RestaurantMenuScreen() {
   };
 
   return (
-    <div className="px-4 py-4 pb-28">
-      <button onClick={() => navigate("/restaurants")} className="text-sm text-neutral-500 mb-2">
+    <div className="px-page py-page pb-28">
+      <button onClick={() => navigate("/restaurants")} className="text-sm text-navy/60 mb-2">
         &larr; All restaurants
       </button>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {!menu && !error && <p className="text-sm text-neutral-400 py-6 text-center">Loading menu…</p>}
+      {error && <p className="text-sm text-diversity-red">{error}</p>}
+      {!menu && !error && <p className="text-sm text-navy/40 py-6 text-center">Loading menu…</p>}
 
       {menu && (
         <>
-          <h1 className="text-xl font-bold text-neutral-900 mb-4">{menu.name}</h1>
+          <h1 className="text-title text-navy mb-4">{menu.name}</h1>
 
-          {menu.menu_items.length === 0 && <p className="text-sm text-neutral-500">No items available right now.</p>}
+          {menu.menu_items.length === 0 && <p className="text-sm text-navy/50">No items available right now.</p>}
 
-          <div className="space-y-3">
+          <div className="space-y-sm">
             {menu.menu_items.map((item) => {
               const quantity = quantityFor(item.id);
               return (
-                <div key={item.id} className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white px-4 py-3">
+                <Card key={item.id} className="flex items-center justify-between">
                   <div>
-                    <p className="font-medium text-neutral-900">{item.name}</p>
-                    <p className="text-sm text-neutral-500">&euro;{item.price}</p>
+                    <p className="text-base font-medium text-navy">{item.name}</p>
+                    <p className="text-price text-navy/70">&euro;{item.price}</p>
                   </div>
 
                   {quantity === 0 ? (
-                    <button
-                      onClick={() => handleAdd(item)}
-                      className="px-3 py-1.5 rounded-full text-sm font-semibold bg-brand text-white hover:opacity-90"
-                    >
+                    <Button variant="secondary" size="sm" onClick={() => handleAdd(item)}>
                       Add
-                    </button>
+                    </Button>
                   ) : (
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => cart.updateQuantity(item.id, quantity - 1)}
-                        className="h-8 w-8 rounded-full border border-neutral-300 text-neutral-600 flex items-center justify-center hover:bg-neutral-100"
+                        className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
                         aria-label="Decrease quantity"
                       >
                         −
                       </button>
-                      <span className="w-4 text-center font-medium">{quantity}</span>
+                      <span className="w-4 text-center font-medium text-navy">{quantity}</span>
                       <button
                         onClick={() => handleAdd(item)}
-                        className="h-8 w-8 rounded-full border border-neutral-300 text-neutral-600 flex items-center justify-center hover:bg-neutral-100"
+                        className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
                         aria-label="Increase quantity"
                       >
                         +
                       </button>
                     </div>
                   )}
-                </div>
+                </Card>
               );
             })}
           </div>
         </>
       )}
 
-      {pendingItem && (
-        <div className="fixed inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5">
-            <p className="font-semibold text-neutral-900 mb-1">Start a new cart?</p>
-            <p className="text-sm text-neutral-600 mb-4">
-              Your cart has items from {cart.restaurant?.name}. Adding from {menu?.name} will clear it.
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setPendingItem(null)}
-                className="flex-1 py-2 rounded-full border border-neutral-300 font-medium text-neutral-700"
-              >
-                Cancel
-              </button>
-              <button onClick={confirmReplace} className="flex-1 py-2 rounded-full bg-brand text-white font-medium">
-                Start new cart
-              </button>
-            </div>
-          </div>
+      <Sheet open={!!pendingItem} onClose={() => setPendingItem(null)} title="Start a new cart?">
+        <p className="text-body text-navy/70 mb-4">
+          Your cart has items from {cart.restaurant?.name}. Adding from {menu?.name} will clear it.
+        </p>
+        <div className="flex gap-2">
+          <Button variant="secondary" fullWidth onClick={() => setPendingItem(null)}>
+            Cancel
+          </Button>
+          <Button variant="primary" fullWidth onClick={confirmReplace}>
+            Start new cart
+          </Button>
         </div>
-      )}
+      </Sheet>
 
+      {/* Distinct two-column layout (label left, "View cart" right) doesn't
+          fit Button's centered-content signature, so it stays hand-styled —
+          but retinted to the same Mobility Blue token as the primitive. */}
       {cart.itemCount > 0 && cart.restaurant?.id === restaurantId && (
         <button
           onClick={() => navigate("/cart")}
-          className="fixed bottom-4 left-4 right-4 mx-auto max-w-2xl bg-brand text-white rounded-full py-3.5 font-semibold shadow-lg flex items-center justify-between px-6"
+          className="fixed bottom-4 left-4 right-4 mx-auto max-w-2xl bg-mobility-blue text-white rounded-full py-3.5 font-semibold shadow-lg flex items-center justify-between px-6"
         >
           <span>
             {cart.itemCount} item{cart.itemCount > 1 ? "s" : ""}

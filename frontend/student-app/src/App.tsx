@@ -7,10 +7,16 @@ import { RestaurantMenuScreen } from "./screens/RestaurantMenuScreen";
 import { CartScreen } from "./screens/CartScreen";
 import { CheckoutScreen } from "./screens/CheckoutScreen";
 import { OrderStatusScreen } from "./screens/OrderStatusScreen";
+import { DesignSystemDemo } from "./dev/DesignSystemDemo";
 
 function App() {
   return (
     <Routes>
+      {/* Slice A: isolated review of the design-foundations primitives.
+          Standalone on purpose — no Layout, no app state dependency — so
+          it can be reviewed without touching the real flow below. */}
+      <Route path="/design-system" element={<DesignSystemDemo />} />
+
       <Route element={<Layout />}>
         <Route path="/" element={<LocationPickerScreen />} />
 

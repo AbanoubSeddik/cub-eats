@@ -10,6 +10,7 @@ import { formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
 import { OtpLogin } from "../components/OtpLogin";
+import { Button, Card } from "../components/ui";
 
 export function CheckoutScreen() {
   const cart = useCart();
@@ -61,12 +62,12 @@ export function CheckoutScreen() {
   };
 
   return (
-    <div className="px-4 py-4 pb-8">
-      <h1 className="text-xl font-bold text-neutral-900 mb-4">Checkout</h1>
+    <div className="px-page py-page pb-8">
+      <h1 className="text-title text-navy mb-4">Checkout</h1>
 
-      <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-3">
-        <h2 className="text-sm font-semibold text-neutral-500 mb-2">Order</h2>
-        <ul className="text-sm text-neutral-700 space-y-1 mb-2">
+      <Card className="mb-sm">
+        <h2 className="text-label text-navy/50 mb-2">Order</h2>
+        <ul className="text-sm text-navy/80 space-y-1 mb-2">
           {cart.lines.map((line) => (
             <li key={line.menuItem.id} className="flex justify-between">
               <span>
@@ -76,74 +77,70 @@ export function CheckoutScreen() {
             </li>
           ))}
         </ul>
-        <div className="flex justify-between text-sm font-medium text-neutral-900 border-t border-neutral-100 pt-2">
+        <div className="flex justify-between text-sm font-medium text-navy border-t border-navy/10 pt-2">
           <span>Food subtotal (pay {paymentMethod} on delivery)</span>
-          <span>&euro;{formatCents(cart.totalCents)}</span>
+          <span className="text-price">&euro;{formatCents(cart.totalCents)}</span>
         </div>
-      </section>
+      </Card>
 
-      <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-3">
-        <h2 className="text-sm font-semibold text-neutral-500 mb-2">Deliver to</h2>
-        <p className="text-sm text-neutral-800">
+      <Card className="mb-sm">
+        <h2 className="text-label text-navy/50 mb-2">Deliver to</h2>
+        <p className="text-sm text-navy/80">
           {selected.college.name}
           {selected.dropPoint.block_label ? ` — Block ${selected.dropPoint.block_label}` : ""}
         </p>
-      </section>
+      </Card>
 
       {!auth && (
-        <div className="mb-3">
+        <div className="mb-sm">
           <OtpLogin />
         </div>
       )}
 
       {auth && !checkout && (
         <>
-          <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-3">
-            <h2 className="text-sm font-semibold text-neutral-500 mb-2">Verified number</h2>
+          <Card className="mb-sm">
+            <h2 className="text-label text-navy/50 mb-2">Verified number</h2>
             <div className="flex items-center justify-between">
-              <p className="text-sm text-neutral-800">{auth.phoneNumber}</p>
-              <button onClick={logout} className="text-sm text-brand font-medium">
+              <p className="text-sm text-navy/80">{auth.phoneNumber}</p>
+              <button onClick={logout} className="text-sm text-navy font-medium">
                 Not you?
               </button>
             </div>
-          </section>
+          </Card>
 
-          <section className="rounded-xl border border-neutral-200 bg-white p-4 mb-4">
-            <h2 className="text-sm font-semibold text-neutral-500 mb-2">Pay the restaurant/driver with</h2>
+          <Card className="mb-md">
+            <h2 className="text-label text-navy/50 mb-2">Pay the restaurant/driver with</h2>
             <div className="flex gap-2">
               {(["cash", "card"] as PaymentMethod[]).map((method) => (
                 <button
                   key={method}
                   onClick={() => setPaymentMethod(method)}
-                  className={`flex-1 py-2 rounded-full text-sm font-medium border capitalize ${
-                    paymentMethod === method ? "bg-brand text-white border-transparent" : "text-neutral-700 border-neutral-300"
+                  className={`flex-1 py-2 rounded-full text-sm font-medium border capitalize transition-colors duration-150 ${
+                    paymentMethod === method ? "bg-navy text-white border-transparent" : "text-navy/70 border-navy/20"
                   }`}
                 >
                   {method}
                 </button>
               ))}
             </div>
-          </section>
+          </Card>
 
-          {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+          {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
 
-          <button
-            onClick={startPayment}
-            disabled={loading}
-            className="w-full py-3.5 rounded-full bg-brand text-white font-semibold disabled:opacity-60"
-          >
+          <Button variant="primary" fullWidth onClick={startPayment} disabled={loading}>
             {loading ? "Starting payment…" : "Continue to service fee payment"}
-          </button>
+          </Button>
         </>
       )}
 
       {auth && checkout && (
-        <section className="rounded-xl border border-neutral-200 bg-white p-4">
-          <h2 className="text-sm font-semibold text-neutral-500 mb-3">Service fee (platform only — food isn't charged here)</h2>
+        <Card>
+          <h2 className="text-label text-navy/50 mb-3">Service fee (platform only — food isn't charged here)</h2>
           <Elements stripe={checkout.stripePromise} options={{ clientSecret: checkout.clientSecret }}>
             <PaymentStep onSucceeded={placeOrder} />
           </Elements>
-        </section>
+        </Card>
       )}
     </div>
   );
