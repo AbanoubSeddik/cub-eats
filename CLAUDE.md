@@ -285,9 +285,33 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
   redesign. Needs a real fix (e.g. `addItem` taking the target restaurant id as its source of truth
   instead of reading `state` from closure) — left alone since both slices were scoped visual-only.
 
+- **Slice C (done): tracking redesign + imagery strategy + fly-to-cart.**
+  - **Tracking screen** (`RouteProgress.tsx`, `OutForDeliveryBanner.tsx`, rewritten
+    `OrderStatusScreen.tsx`): replaced the 3-circle stepper with a route-fill (2 segments, 3
+    waypoints — Placed/Confirmed/Out for delivery). Pure-CSS `scaleX(0)→scaleX(1)` transform per
+    segment — animates only on a real state change (CSS transitions don't fire on first paint), so
+    no extra JS orchestration needed. `out_for_delivery` triggers a full-width Healthy Green banner
+    with personalized copy pulling the real drop point (e.g. "Head to Krupp — Block A now"), plus a
+    service-worker notification if the tab is hidden (permission requested at the `confirmed`
+    transition, not on load). `refused` keeps its separate red terminal card, untouched.
+  - **Restaurant/menu identity system** (no real photos exist yet — AI/stock images explicitly
+    rejected as misrepresentative): added nullable `image_url` to `Restaurant` and `MenuItem`
+    (migrated), wired into all serializers/types. New `lib/identity.ts` derives a deterministic
+    hue/gradient from the restaurant name; `RestaurantAvatar.tsx` renders the real photo if
+    `image_url` is set, else the gradient-tinted identity treatment. Menu screen hero header is now
+    Display-scale typography over the same accent. Menu item thumbnail slot renders only when a
+    real `image_url` is present — no placeholder box (avoids reading as a broken image).
+  - **Add-to-cart "short hop"** (`lib/flyToCart.ts`): a Mobility Blue dot animates from the tapped
+    button to the cart icon (360ms) on both the Add button and the quantity-stepper "+".
+  - All three signature interactions from the Design System section are now built and verified live
+    (route-fill via real WebSocket transitions, banner, fly-to-cart via DOM inspection).
+  - Verified: `tsc -b` + `npm run build` clean, no regressions to cart/checkout/OTP (untouched
+    files). The pre-existing `CartContext` stale-closure bug remains unfixed, still out of scope.
+  - Not yet committed — do this in the next session.
+
 **Not yet built:** driver flow (deferred per CLAUDE.md scope). Location picker screen
-(`LocationPickerScreen.tsx`/`CampusMap.tsx`) has not been touched by either redesign slice yet —
-still on its original ad hoc styling.
+(`LocationPickerScreen.tsx`/`CampusMap.tsx`) has not been touched by any redesign slice yet — still
+on its original ad hoc styling.
 
 ## Visual redesign — slice plan
 
@@ -300,13 +324,19 @@ redesign is split into bounded slices rather than one uncontrolled task:
   RestaurantMenu, Cart, Checkout, OtpLogin, PaymentStep, OrderStatus) onto the Slice A primitives.
   Visual/component swap only, no logic changes — see Build status below for exact details, including
   a pre-existing cart bug found (not introduced) during verification.
+- **Slice C (done): tracking redesign + imagery strategy.** Route-fill status progression +
+  out_for_delivery high-attention takeover on OrderStatusScreen; add-to-cart "short hop" on
+  RestaurantMenuScreen; a non-photographic (deliberately, since no real restaurant photos exist yet
+  — AI/stock images were explicitly rejected as misrepresentative) typographic/color identity system
+  for restaurants and menu items, plus a nullable `image_url` field added to `Restaurant` and
+  `MenuItem` so real photos can be dropped in later without a redesign. All three signature
+  interactions are now live. See Build status for full details.
 - **Not yet touched:** the location picker screen (`LocationPickerScreen.tsx`/`CampusMap.tsx`) is
-  still on its original ad hoc styling — deliberately out of scope for both A and B so far.
-- **Later slices (order not yet fixed beyond A/B):** functional fixes (reorder/history screen, moving
-  auth earlier in the funnel, fee visibility on the cart screen, an order-confirmation moment),
-  checkout restructure, tracking-screen route-fill redesign (the 3-circle stepper's *structure* is
-  still unchanged — Slice B only recolored it), restaurant/menu discovery visual pass, location
-  picker visual pass, responsive/accessibility polish.
+  still on its original ad hoc styling — deliberately out of scope for A/B/C so far.
+- **Later slices (order not yet fixed beyond A/B/C):** functional fixes (reorder/history screen,
+  moving auth earlier in the funnel, fee visibility on the cart screen, an order-confirmation
+  moment), checkout restructure, restaurant/menu discovery visual pass, location picker visual pass,
+  responsive/accessibility polish.
 
 ## Design system — "The Short Walk"
 

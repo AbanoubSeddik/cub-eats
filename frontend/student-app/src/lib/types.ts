@@ -17,6 +17,7 @@ export interface College {
 export interface RestaurantSummary {
   id: number;
   name: string;
+  image_url: string | null;
 }
 
 export interface MenuItem {
@@ -24,11 +25,13 @@ export interface MenuItem {
   name: string;
   price: string;
   is_available: boolean;
+  image_url: string | null;
 }
 
 export interface RestaurantMenu {
   id: number;
   name: string;
+  image_url: string | null;
   menu_items: MenuItem[];
 }
 

@@ -36,6 +36,7 @@ export function Layout() {
           </button>
 
           <Link
+            id="cart-icon"
             to="/cart"
             className="relative flex items-center justify-center h-10 w-10 rounded-full hover:bg-navy/5"
             aria-label="Cart"

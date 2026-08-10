@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import type { MenuItem, RestaurantMenu } from "../lib/types";
 import { useCart } from "../context/CartContext";
 import { Button, Card, Sheet } from "../components/ui";
+import { restaurantAccent } from "../lib/identity";
+import { flyToCart } from "../lib/flyToCart";
 
 export function RestaurantMenuScreen() {
   const { id } = useParams<{ id: string }>();
@@ -22,19 +24,26 @@ export function RestaurantMenuScreen() {
       .catch(() => setError("Couldn't load this menu."));
   }, [restaurantId]);
 
+  const accent = useMemo(() => (menu ? restaurantAccent(menu.name) : null), [menu]);
+
   const quantityFor = (menuItemId: number) =>
     cart.restaurant?.id === restaurantId ? cart.lines.find((l) => l.menuItem.id === menuItemId)?.quantity ?? 0 : 0;
 
-  const handleAdd = (menuItem: MenuItem) => {
+  const handleAdd = (menuItem: MenuItem, event: MouseEvent<HTMLButtonElement>) => {
     if (!menu) return;
-    const ok = cart.addItem({ id: menu.id, name: menu.name }, menuItem);
-    if (!ok) setPendingItem(menuItem);
+    const ok = cart.addItem({ id: menu.id, name: menu.name, image_url: menu.image_url }, menuItem);
+    if (!ok) {
+      setPendingItem(menuItem);
+      return;
+    }
+    flyToCart(event.currentTarget);
   };
 
   const confirmReplace = () => {
     if (!menu || !pendingItem) return;
-    cart.replaceRestaurant({ id: menu.id, name: menu.name });
-    cart.addItem({ id: menu.id, name: menu.name }, pendingItem);
+    const restaurant = { id: menu.id, name: menu.name, image_url: menu.image_url };
+    cart.replaceRestaurant(restaurant);
+    cart.addItem(restaurant, pendingItem);
     setPendingItem(null);
   };
 
@@ -47,9 +56,24 @@ export function RestaurantMenuScreen() {
       {error && <p className="text-sm text-diversity-red">{error}</p>}
       {!menu && !error && <p className="text-sm text-navy/40 py-6 text-center">Loading menu…</p>}
 
-      {menu && (
+      {menu && accent && (
         <>
-          <h1 className="text-title text-navy mb-4">{menu.name}</h1>
+          {/* Identity hero: real photo when one exists, otherwise the same
+              typographic-plus-accent treatment as RestaurantAvatar, scaled
+              up to Display size. No fake images per CLAUDE.md. */}
+          {menu.image_url ? (
+            <div className="relative mb-4 h-40 rounded-card overflow-hidden shadow-card">
+              <img src={menu.image_url} alt={menu.name} className="absolute inset-0 h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-t from-graphene/70 to-transparent" />
+              <h1 className="absolute bottom-3 left-4 right-4 text-display text-white">{menu.name}</h1>
+            </div>
+          ) : (
+            <div className="mb-4 rounded-card px-5 py-7 shadow-card" style={{ background: `linear-gradient(155deg, ${accent.tint}, white)` }}>
+              <h1 className="text-display" style={{ color: accent.deep }}>
+                {menu.name}
+              </h1>
+            </div>
+          )}
 
           {menu.menu_items.length === 0 && <p className="text-sm text-navy/50">No items available right now.</p>}
 
@@ -57,14 +81,20 @@ export function RestaurantMenuScreen() {
             {menu.menu_items.map((item) => {
               const quantity = quantityFor(item.id);
               return (
-                <Card key={item.id} className="flex items-center justify-between">
-                  <div>
+                <Card key={item.id} className="flex items-center justify-between gap-3">
+                  {/* Item rows stay type-forward (no fake placeholder box) —
+                      a thumbnail only ever appears once image_url is real,
+                      so nothing looks broken today. */}
+                  {item.image_url && (
+                    <img src={item.image_url} alt={item.name} className="h-12 w-12 rounded-lg object-cover shrink-0" />
+                  )}
+                  <div className="flex-1">
                     <p className="text-base font-medium text-navy">{item.name}</p>
                     <p className="text-price text-navy/70">&euro;{item.price}</p>
                   </div>
 
                   {quantity === 0 ? (
-                    <Button variant="secondary" size="sm" onClick={() => handleAdd(item)}>
+                    <Button variant="secondary" size="sm" onClick={(e) => handleAdd(item, e)}>
                       Add
                     </Button>
                   ) : (
@@ -78,7 +108,7 @@ export function RestaurantMenuScreen() {
                       </button>
                       <span className="w-4 text-center font-medium text-navy">{quantity}</span>
                       <button
-                        onClick={() => handleAdd(item)}
+                        onClick={(e) => handleAdd(item, e)}
                         className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
                         aria-label="Increase quantity"
                       >

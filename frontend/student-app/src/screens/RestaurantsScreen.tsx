@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import type { RestaurantSummary } from "../lib/types";
 import { Card } from "../components/ui";
+import { RestaurantAvatar } from "../components/RestaurantAvatar";
 
 export function RestaurantsScreen() {
   const [restaurants, setRestaurants] = useState<RestaurantSummary[] | null>(null);
@@ -27,9 +28,7 @@ export function RestaurantsScreen() {
         {restaurants?.map((restaurant) => (
           <Link key={restaurant.id} to={`/restaurants/${restaurant.id}`} className="block">
             <Card className="flex items-center gap-3 hover:shadow-[0_2px_4px_rgba(0,32,77,0.08),0_8px_20px_rgba(0,32,77,0.12)] transition-shadow duration-150">
-              <span className="h-11 w-11 rounded-lg bg-navy/8 text-navy flex items-center justify-center font-bold text-lg shrink-0">
-                {restaurant.name[0]}
-              </span>
+              <RestaurantAvatar name={restaurant.name} imageUrl={restaurant.image_url} size={56} />
               <span className="flex-1 text-base font-medium text-navy">{restaurant.name}</span>
               <span className="text-navy/25">&#8250;</span>
             </Card>

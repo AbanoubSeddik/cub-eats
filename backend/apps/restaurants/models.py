@@ -6,6 +6,10 @@ from django.db import models
 class Restaurant(models.Model):
     name = models.CharField(max_length=150, unique=True)
     is_active = models.BooleanField(default=True, help_text="Whether the restaurant is currently accepting orders")
+    # Forward-compatibility only — nothing populates this yet (see CLAUDE.md:
+    # no AI-generated/stock photography, real photos or nothing). When null,
+    # the frontend renders a typographic identity treatment instead.
+    image_url = models.URLField(max_length=500, null=True, blank=True)
 
     # Minimal dashboard access per CLAUDE.md Auth section (token link, no
     # account system). Used both as the WebSocket URL token (browsers can't
@@ -29,6 +33,8 @@ class MenuItem(models.Model):
     name = models.CharField(max_length=150)
     price = models.DecimalField(max_digits=6, decimal_places=2)
     is_available = models.BooleanField(default=True)
+    # Same forward-compatibility note as Restaurant.image_url above.
+    image_url = models.URLField(max_length=500, null=True, blank=True)
 
     def __str__(self):
         return f"{self.name} ({self.restaurant.name})"
