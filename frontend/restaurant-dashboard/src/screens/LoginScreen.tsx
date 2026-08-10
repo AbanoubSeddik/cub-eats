@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
+import { Button, Card, Input } from "../components/ui";
 
 export function LoginScreen() {
   const { token: tokenFromUrl } = useParams<{ token?: string }>();
@@ -33,29 +34,31 @@ export function LoginScreen() {
   }, [tokenFromUrl]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-4">
-      <div className="w-full max-w-sm">
-        <h1 className="text-2xl font-extrabold text-center text-brand mb-1">CUB Eats</h1>
-        <p className="text-center text-neutral-500 text-sm mb-6">Restaurant dashboard</p>
+    <div className="min-h-screen flex items-center justify-center bg-light-grey px-4">
+      {/* max-w-[24rem], not max-w-sm: Tailwind v4's named max-w-* scale
+          resolves through the same --spacing-* theme namespace our custom
+          xs/sm/md/lg/xl tokens use, so max-w-sm silently picked up our
+          --spacing-sm (1rem) instead of Tailwind's own 24rem. Arbitrary
+          value sidesteps the shadowed theme key entirely. */}
+      <div className="w-full max-w-[24rem]">
+        <h1 className="text-title text-navy text-center mb-1">CUB Eats</h1>
+        <p className="text-center text-body text-navy/60 mb-6">Restaurant dashboard</p>
 
-        <div className="rounded-xl border border-neutral-200 bg-white p-5">
-          <label className="block text-sm font-semibold text-neutral-500 mb-2">Dashboard link/token</label>
-          <input
+        <Card>
+          <label className="block text-label text-navy/50 mb-2">Dashboard link/token</label>
+          <Input
             type="text"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder="Paste your dashboard token"
-            className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
           />
-          {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-          <button
-            onClick={() => attemptLogin(token.trim())}
-            disabled={loading || !token.trim()}
-            className="w-full mt-3 py-3 rounded-full bg-brand text-white font-semibold disabled:opacity-60"
-          >
-            {loading ? "Checking…" : "Open dashboard"}
-          </button>
-        </div>
+          {error && <p className="text-sm text-diversity-red mt-2">{error}</p>}
+          <div className="mt-3">
+            <Button variant="primary" fullWidth onClick={() => attemptLogin(token.trim())} disabled={loading || !token.trim()}>
+              {loading ? "Checking…" : "Open dashboard"}
+            </Button>
+          </div>
+        </Card>
       </div>
     </div>
   );

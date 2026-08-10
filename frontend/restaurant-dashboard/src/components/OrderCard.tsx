@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
+import { Button, Card, StatusChip } from "./ui";
 
 export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpdated: (order: Order) => void; onRemoved: (orderId: number) => void }) {
   const { auth } = useAuth();
@@ -43,28 +44,34 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
     : order.drop_point.college_name;
 
   return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-lg font-bold text-neutral-900">Order #{order.order_number}</h3>
-        <StatusBadge status={order.status} />
+    <Card className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        {/* text-lg, not the text-title scale step (22px) — these cards run
+            3-up at ~320px wide, and Title-size headings collided with the
+            two-word "OUT FOR DELIVERY" chip and wrapped. Density wins over
+            using the biggest scale step here. */}
+        <h3 className="text-lg font-bold text-navy">Order #{order.order_number}</h3>
+        <div className="shrink-0">
+          <StatusChip status={order.status} />
+        </div>
       </div>
 
-      <p className="text-sm text-neutral-500 mb-3">
+      <p className="text-sm text-navy/60">
         {dropOffLabel} &middot; pay {order.payment_method} on delivery
       </p>
 
-      <ul className="text-sm text-neutral-800 space-y-1 mb-4">
+      <ul className="text-sm text-navy/80 space-y-1 mb-1">
         {order.items.map((item, i) => (
           <li key={i} className="flex justify-between">
             <span>
               {item.quantity}&times; {item.name}
             </span>
-            <span className="text-neutral-500">&euro;{item.price}</span>
+            <span className="text-navy/60">&euro;{item.price}</span>
           </li>
         ))}
       </ul>
 
-      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+      {error && <p className="text-sm text-diversity-red">{error}</p>}
 
       {refusing ? (
         <div>
@@ -73,72 +80,36 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason (optional) — e.g. out of stock"
             rows={2}
-            className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm mb-1 focus:outline-none focus:ring-2 focus:ring-red-400"
+            className="w-full rounded-input border border-navy/15 px-3.5 py-2.5 text-sm mb-1 focus:outline-none focus:ring-2 focus:ring-diversity-red/40 focus:border-diversity-red/40"
           />
-          <p className="text-xs text-neutral-400 mb-3">
+          <p className="text-xs text-navy/40 mb-3">
             Student will see: "{`${reason.trim()} Please place a new order :)`.trim()}"
           </p>
           <div className="flex gap-2">
-            <button
-              onClick={() => setRefusing(false)}
-              disabled={loading}
-              className="flex-1 py-2.5 rounded-full border border-neutral-300 font-medium text-neutral-700"
-            >
+            <Button variant="secondary" fullWidth onClick={() => setRefusing(false)} disabled={loading}>
               Cancel
-            </button>
-            <button
-              onClick={confirmRefuse}
-              disabled={loading}
-              className="flex-1 py-2.5 rounded-full bg-red-600 text-white font-semibold disabled:opacity-60"
-            >
+            </Button>
+            <Button variant="danger" fullWidth onClick={confirmRefuse} disabled={loading}>
               {loading ? "Refusing…" : "Confirm refuse"}
-            </button>
+            </Button>
           </div>
         </div>
       ) : order.status === "placed" ? (
         <div className="flex gap-2">
-          <button
-            onClick={() => setRefusing(true)}
-            disabled={loading}
-            className="flex-1 py-2.5 rounded-full border border-red-300 text-red-600 font-semibold disabled:opacity-60"
-          >
+          <Button variant="danger" fullWidth onClick={() => setRefusing(true)} disabled={loading}>
             Refuse
-          </button>
-          <button
-            onClick={() => runAction(() => api.acceptOrder(token, order.id))}
-            disabled={loading}
-            className="flex-1 py-2.5 rounded-full bg-brand text-white font-semibold disabled:opacity-60"
-          >
+          </Button>
+          <Button variant="primary" fullWidth onClick={() => runAction(() => api.acceptOrder(token, order.id))} disabled={loading}>
             {loading ? "Accepting…" : "Accept"}
-          </button>
+          </Button>
         </div>
       ) : order.status === "confirmed" ? (
-        <button
-          onClick={() => runAction(() => api.outForDelivery(token, order.id))}
-          disabled={loading}
-          className="w-full py-2.5 rounded-full bg-brand text-white font-semibold disabled:opacity-60"
-        >
+        <Button variant="primary" fullWidth onClick={() => runAction(() => api.outForDelivery(token, order.id))} disabled={loading}>
           {loading ? "Updating…" : "Out for Delivery"}
-        </button>
+        </Button>
       ) : (
-        <p className="text-sm text-center text-neutral-400 py-1">No further action needed.</p>
+        <p className="text-sm text-center text-navy/40 py-1">No further action needed.</p>
       )}
-    </div>
+    </Card>
   );
-}
-
-function StatusBadge({ status }: { status: Order["status"] }) {
-  const styles: Record<Order["status"], string> = {
-    placed: "bg-amber-100 text-amber-800",
-    confirmed: "bg-blue-100 text-blue-800",
-    out_for_delivery: "bg-emerald-100 text-emerald-800",
-    refused: "bg-neutral-200 text-neutral-600",
-  };
-  const labels: Record<Order["status"], string> = {
-    placed: "New",
-    confirmed: "Confirmed",
-    out_for_delivery: "Out for delivery",
-    refused: "Refused",
-  };
-  return <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${styles[status]}`}>{labels[status]}</span>;
 }

@@ -57,30 +57,30 @@ export function QueueScreen() {
   const sortedOrders = [...orders].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.placed_at.localeCompare(b.placed_at));
 
   return (
-    <div className="min-h-screen bg-neutral-50">
-      <header className="sticky top-0 z-10 bg-white border-b border-neutral-200">
+    <div className="min-h-screen bg-light-grey">
+      <header className="sticky top-0 z-10 bg-white border-b border-navy/10">
         <div className="mx-auto max-w-5xl flex items-center justify-between px-4 py-3">
           <div>
-            <h1 className="font-extrabold text-lg text-brand">{auth?.restaurantName ?? "CUB Eats"}</h1>
-            <p className="text-xs text-neutral-400 flex items-center gap-1.5">
-              <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-neutral-300"}`} />
+            <h1 className="text-title text-navy">{auth?.restaurantName ?? "CUB Eats"}</h1>
+            <p className="text-xs text-navy/40 flex items-center gap-1.5">
+              <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-healthy-green" : "bg-navy/20"}`} />
               {connected ? "Live" : "Connecting…"}
             </p>
           </div>
-          <button onClick={logout} className="text-sm text-neutral-500">
+          <button onClick={logout} className="text-sm text-navy/60">
             Log out
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6">
-        {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      <main className="mx-auto max-w-5xl px-4 py-4">
+        {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
 
         {sortedOrders.length === 0 && !error && (
-          <p className="text-center text-neutral-400 py-16">No active orders right now.</p>
+          <p className="text-center text-navy/40 py-16">No active orders right now.</p>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {sortedOrders.map((order) => (
             <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
           ))}
