@@ -8,6 +8,10 @@ class PaymentNotConfirmedError(Exception):
     pass
 
 
+class PaymentIntentCreationError(Exception):
+    pass
+
+
 def create_service_fee_intent(*, metadata=None):
     """Creates a Stripe PaymentIntent for the platform service fee only —
     food payment stays cash/card to the driver, untouched by Stripe (see
@@ -19,12 +23,15 @@ def create_service_fee_intent(*, metadata=None):
     Without it, Stripe requires a return_url for methods that might redirect
     off-page, which we have no page built for.
     """
-    return stripe.PaymentIntent.create(
-        amount=settings.SERVICE_FEE_CENTS,
-        currency=settings.SERVICE_FEE_CURRENCY,
-        automatic_payment_methods={"enabled": True, "allow_redirects": "never"},
-        metadata=metadata or {},
-    )
+    try:
+        return stripe.PaymentIntent.create(
+            amount=settings.SERVICE_FEE_CENTS,
+            currency=settings.SERVICE_FEE_CURRENCY,
+            automatic_payment_methods={"enabled": True, "allow_redirects": "never"},
+            metadata=metadata or {},
+        )
+    except stripe.error.StripeError as exc:
+        raise PaymentIntentCreationError(f"Could not start payment: {exc}") from exc
 
 
 def verify_payment_succeeded(payment_intent_id):

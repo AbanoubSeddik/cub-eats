@@ -38,13 +38,32 @@ function FitBounds({ colleges, expandedId }: { colleges: College[]; expandedId: 
 
     // The map can initialize before its CSS aspect-ratio container has a
     // real laid-out pixel size, which makes Leaflet's bounds->zoom math
-    // produce NaN. invalidateSize() forces a re-measure, and the RAF defers
-    // the fly-to until after that layout settles.
-    map.invalidateSize();
-    const frame = requestAnimationFrame(() => {
+    // produce NaN. A single deferred RAF isn't always enough — the layout
+    // pass can still land after that first frame — so poll frame-by-frame
+    // until the container genuinely reports a nonzero size, then measure
+    // and fly. Capped so a container that's legitimately hidden (e.g. a
+    // display:none tab) doesn't spin forever.
+    let cancelled = false;
+    let frame = 0;
+    let attempts = 0;
+
+    const tryFly = () => {
+      if (cancelled) return;
+      const container = map.getContainer();
+      if ((container.offsetWidth === 0 || container.offsetHeight === 0) && attempts < 30) {
+        attempts += 1;
+        frame = requestAnimationFrame(tryFly);
+        return;
+      }
+      map.invalidateSize();
       map.flyToBounds(bounds, { padding: [48, 48], maxZoom: expandedCollege ? 19 : 17, duration: 0.5 });
-    });
-    return () => cancelAnimationFrame(frame);
+    };
+
+    frame = requestAnimationFrame(tryFly);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
   }, [colleges, expandedId, map]);
 
   return null;

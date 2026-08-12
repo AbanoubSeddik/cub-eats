@@ -1,5 +1,6 @@
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
+from django.core.exceptions import ValidationError
 
 from apps.restaurants.models import Restaurant
 
@@ -34,7 +35,15 @@ class RestaurantDashboardConsumer(AsyncJsonWebsocketConsumer):
 
     @database_sync_to_async
     def _get_restaurant(self, token):
-        return Restaurant.objects.filter(dashboard_token=token, is_active=True).first()
+        # The URL regex only constrains the token to 36 hex/dash characters,
+        # not real UUID grouping (e.g. dashes in the wrong places still
+        # match) — Postgres/psycopg reject that as an invalid UUID literal,
+        # which Django surfaces as ValidationError. Treat that the same as
+        # "no such token" rather than letting it crash the connection.
+        try:
+            return Restaurant.objects.filter(dashboard_token=token, is_active=True).first()
+        except ValidationError:
+            return None
 
     # Dispatched from realtime.py via channel_layer.group_send(..., {"type": "order.new", ...})
     async def order_new(self, event):

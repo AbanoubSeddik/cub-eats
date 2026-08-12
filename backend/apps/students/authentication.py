@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
@@ -21,7 +22,10 @@ class StudentTokenAuthentication(BaseAuthentication):
         token = auth_header[len(self.keyword) + 1 :].strip()
         try:
             session = StudentSession.objects.select_related("student").get(token=token)
-        except (StudentSession.DoesNotExist, ValueError):
+        except (StudentSession.DoesNotExist, ValueError, ValidationError):
+            # token is a UUIDField: a syntactically-invalid UUID raises
+            # Django's ValidationError, not ValueError — same fix as
+            # DashboardTokenAuthentication, see the comment there.
             raise AuthenticationFailed("Invalid session token")
 
         return (session.student, session)

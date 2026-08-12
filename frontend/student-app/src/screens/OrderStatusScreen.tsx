@@ -11,6 +11,7 @@ export function OrderStatusScreen() {
   const orderId = Number(id);
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "reconnecting">("connecting");
   const wsRef = useRef<WebSocket | null>(null);
   const permissionRequestedRef = useRef(false);
   const notifiedRef = useRef(false);
@@ -22,16 +23,51 @@ export function OrderStatusScreen() {
       .catch(() => setError("Couldn't load this order."));
   }, [orderId]);
 
+  // No reconnect meant a dropped connection (phone locks, wifi blip) left
+  // tracking silently stalled with no way to recover short of a manual
+  // reload. Reconnects with capped exponential backoff and re-fetches the
+  // order on each reconnect, since a status change that arrived while
+  // disconnected would otherwise never be reflected.
   useEffect(() => {
-    const ws = new WebSocket(`${WS_BASE_URL}/ws/orders/${orderId}/`);
-    wsRef.current = ws;
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
-      if (msg.event === "order.status_changed") {
-        setOrder((prev) => (prev ? { ...prev, status: msg.status } : prev));
-      }
+    let active = true;
+    let socket: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    const connect = () => {
+      if (!active) return;
+      socket = new WebSocket(`${WS_BASE_URL}/ws/orders/${orderId}/`);
+      wsRef.current = socket;
+
+      socket.onopen = () => {
+        attempt = 0;
+        setWsStatus("connected");
+        api.getOrder(orderId).then(setOrder).catch(() => {});
+      };
+
+      socket.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.event === "order.status_changed") {
+          setOrder((prev) => (prev ? { ...prev, status: msg.status } : prev));
+        }
+      };
+
+      socket.onclose = () => {
+        if (!active) return;
+        setWsStatus("reconnecting");
+        const delay = Math.min(1000 * 2 ** attempt, 15000);
+        attempt += 1;
+        reconnectTimer = setTimeout(connect, delay);
+      };
     };
-    return () => ws.close();
+
+    connect();
+
+    return () => {
+      active = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      socket?.close();
+    };
   }, [orderId]);
 
   // Ask for notification permission at a sensible moment — right when the
@@ -106,6 +142,10 @@ export function OrderStatusScreen() {
       </div>
 
       <RouteProgress status={order.status} />
+
+      {wsStatus === "reconnecting" && (
+        <p className="text-xs text-navy/40 mb-2">Reconnecting to live updates&hellip;</p>
+      )}
 
       {order.status === "out_for_delivery" && <OutForDeliveryBanner dropOffLabel={dropOffLabel} />}
 

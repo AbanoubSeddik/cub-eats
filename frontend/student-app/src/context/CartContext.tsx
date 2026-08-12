@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MenuItem, RestaurantSummary } from "../lib/types";
 
 export interface CartLine {
@@ -39,40 +39,51 @@ function loadInitialState(): CartState {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CartState>(loadInitialState);
+  // Mirrors `state`, but updated synchronously on every write (see commit()
+  // below) instead of waiting for the next render. RestaurantMenuScreen's
+  // "start new cart" confirm calls replaceRestaurant() immediately followed
+  // by addItem() in the same handler; both functions are recreated each
+  // render and close over that render's `state`, so without this ref
+  // addItem's mismatch guard would still see the pre-replace restaurant and
+  // silently reject the very item that triggered the switch.
+  const stateRef = useRef(state);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
 
+  const commit = (next: CartState) => {
+    stateRef.current = next;
+    setState(next);
+  };
+
   const addItem = (restaurant: RestaurantSummary, menuItem: MenuItem) => {
-    if (state.restaurant && state.restaurant.id !== restaurant.id) {
+    const current = stateRef.current;
+    if (current.restaurant && current.restaurant.id !== restaurant.id) {
       return false;
     }
-    setState((prev) => {
-      const existing = prev.lines.find((line) => line.menuItem.id === menuItem.id);
-      const lines = existing
-        ? prev.lines.map((line) => (line.menuItem.id === menuItem.id ? { ...line, quantity: line.quantity + 1 } : line))
-        : [...prev.lines, { menuItem, quantity: 1 }];
-      return { restaurant, lines };
-    });
+    const existing = current.lines.find((line) => line.menuItem.id === menuItem.id);
+    const lines = existing
+      ? current.lines.map((line) => (line.menuItem.id === menuItem.id ? { ...line, quantity: line.quantity + 1 } : line))
+      : [...current.lines, { menuItem, quantity: 1 }];
+    commit({ restaurant, lines });
     return true;
   };
 
   const updateQuantity = (menuItemId: number, quantity: number) => {
-    setState((prev) => {
-      const lines =
-        quantity <= 0
-          ? prev.lines.filter((line) => line.menuItem.id !== menuItemId)
-          : prev.lines.map((line) => (line.menuItem.id === menuItemId ? { ...line, quantity } : line));
-      return { restaurant: lines.length > 0 ? prev.restaurant : null, lines };
-    });
+    const current = stateRef.current;
+    const lines =
+      quantity <= 0
+        ? current.lines.filter((line) => line.menuItem.id !== menuItemId)
+        : current.lines.map((line) => (line.menuItem.id === menuItemId ? { ...line, quantity } : line));
+    commit({ restaurant: lines.length > 0 ? current.restaurant : null, lines });
   };
 
   const replaceRestaurant = (restaurant: RestaurantSummary) => {
-    setState({ restaurant, lines: [] });
+    commit({ restaurant, lines: [] });
   };
 
-  const clear = () => setState({ restaurant: null, lines: [] });
+  const clear = () => commit({ restaurant: null, lines: [] });
 
   const totalCents = useMemo(
     () => state.lines.reduce((sum, line) => sum + Math.round(parseFloat(line.menuItem.price) * 100) * line.quantity, 0),

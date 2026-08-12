@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
@@ -23,7 +24,11 @@ class DashboardTokenAuthentication(BaseAuthentication):
         token = auth_header[len(self.keyword) + 1 :].strip()
         try:
             restaurant = Restaurant.objects.get(dashboard_token=token, is_active=True)
-        except (Restaurant.DoesNotExist, ValueError):
+        except (Restaurant.DoesNotExist, ValueError, ValidationError):
+            # dashboard_token is a UUIDField: a syntactically-invalid UUID
+            # (e.g. a mistyped paste) raises Django's ValidationError, not
+            # ValueError — must be caught the same way as "no such token" or
+            # it escapes as an unhandled 500 instead of a clean 401.
             raise AuthenticationFailed("Invalid dashboard token")
 
         return (restaurant, None)

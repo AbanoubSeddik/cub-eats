@@ -6,7 +6,12 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.payments.stripe_client import PaymentNotConfirmedError, create_service_fee_intent, verify_payment_succeeded
+from apps.payments.stripe_client import (
+    PaymentIntentCreationError,
+    PaymentNotConfirmedError,
+    create_service_fee_intent,
+    verify_payment_succeeded,
+)
 from apps.restaurants.authentication import DashboardTokenAuthentication
 from apps.restaurants.permissions import IsDashboardRestaurant
 from apps.students.authentication import StudentTokenAuthentication
@@ -168,7 +173,10 @@ class CreatePaymentIntentView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        intent = create_service_fee_intent()
+        try:
+            intent = create_service_fee_intent()
+        except PaymentIntentCreationError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
         return Response(
             {
                 "client_secret": intent.client_secret,
