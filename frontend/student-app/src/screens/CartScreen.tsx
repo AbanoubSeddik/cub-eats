@@ -1,11 +1,21 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { useAuth } from "../context/AuthContext";
+import { api } from "../lib/api";
 import { formatCents } from "../lib/money";
 import { Button, Card } from "../components/ui";
+import { OtpLogin } from "../components/OtpLogin";
 
 export function CartScreen() {
   const cart = useCart();
+  const { auth, logout } = useAuth();
   const navigate = useNavigate();
+  const [feeCents, setFeeCents] = useState<number | null>(null);
+
+  useEffect(() => {
+    api.getPaymentConfig().then((config) => setFeeCents(config.amount)).catch(() => {});
+  }, []);
 
   if (cart.lines.length === 0) {
     return (
@@ -51,18 +61,42 @@ export function CartScreen() {
         ))}
       </div>
 
+      {/* Auth lives here now, not inside checkout — this is the first
+          moment there's a real commitment signal (a non-empty cart), so
+          it's a natural ask rather than a wall before browsing. */}
+      {!auth && (
+        <div className="mt-sm">
+          <OtpLogin />
+        </div>
+      )}
+
       {/* Anchored full-width bar, not a floating Card — shadow points up
           instead of using Card's all-around elevation, since it's attached
           to the viewport edge, not sitting in open space. */}
       <div className="fixed bottom-0 left-0 right-0 bg-white px-page py-4 shadow-[0_-4px_16px_rgba(0,32,77,0.08)]">
         <div className="mx-auto max-w-2xl">
-          <div className="flex justify-between text-sm text-navy/60 mb-3">
+          <div className="flex justify-between text-sm text-navy/60 mb-1">
             <span>Subtotal (food, paid on delivery)</span>
             <span className="text-price text-navy">&euro;{formatCents(cart.totalCents)}</span>
           </div>
-          <Button variant="primary" fullWidth onClick={() => navigate("/checkout")}>
-            Checkout
-          </Button>
+          <div className="flex justify-between text-sm text-navy/60 mb-3">
+            <span>Service fee (paid now)</span>
+            <span className="text-price text-navy">{feeCents !== null ? `€${formatCents(feeCents)}` : "…"}</span>
+          </div>
+
+          {auth && (
+            <>
+              <div className="flex items-center justify-between text-xs text-navy/40 mb-2">
+                <span>Logged in as {auth.phoneNumber}</span>
+                <button onClick={logout} className="text-navy/60 font-medium">
+                  Log out
+                </button>
+              </div>
+              <Button variant="primary" fullWidth onClick={() => navigate("/checkout")}>
+                Checkout
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>

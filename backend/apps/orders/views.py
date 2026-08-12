@@ -177,3 +177,14 @@ class CreatePaymentIntentView(APIView):
                 "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
             }
         )
+
+
+class PaymentConfigView(APIView):
+    """GET /api/payments/config/ — the fee amount/currency only, no Stripe
+    call. Lets the cart screen show the fee before checkout without
+    creating a throwaway PaymentIntent just to read its amount back."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"amount": settings.SERVICE_FEE_CENTS, "currency": settings.SERVICE_FEE_CURRENCY})

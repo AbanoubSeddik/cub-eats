@@ -1,4 +1,12 @@
-import type { College, CreatePaymentIntentResponse, Order, OtpVerifyResponse, RestaurantMenu, RestaurantSummary } from "./types";
+import type {
+  College,
+  CreatePaymentIntentResponse,
+  Order,
+  OtpVerifyResponse,
+  PaymentConfigResponse,
+  RestaurantMenu,
+  RestaurantSummary,
+} from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -63,6 +71,8 @@ export const api = {
 
   createPaymentIntent: () =>
     request<CreatePaymentIntentResponse>("/api/payments/create-intent/", { method: "POST" }),
+
+  getPaymentConfig: () => request<PaymentConfigResponse>("/api/payments/config/"),
 
   placeOrder: (
     token: string,

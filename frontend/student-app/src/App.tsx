@@ -6,6 +6,7 @@ import { RestaurantsScreen } from "./screens/RestaurantsScreen";
 import { RestaurantMenuScreen } from "./screens/RestaurantMenuScreen";
 import { CartScreen } from "./screens/CartScreen";
 import { CheckoutScreen } from "./screens/CheckoutScreen";
+import { OrderConfirmedScreen } from "./screens/OrderConfirmedScreen";
 import { OrderStatusScreen } from "./screens/OrderStatusScreen";
 import { DesignSystemDemo } from "./dev/DesignSystemDemo";
 
@@ -25,6 +26,7 @@ function App() {
           <Route path="/restaurants/:id" element={<RestaurantMenuScreen />} />
           <Route path="/cart" element={<CartScreen />} />
           <Route path="/checkout" element={<CheckoutScreen />} />
+          <Route path="/orders/:id/confirmed" element={<OrderConfirmedScreen />} />
           <Route path="/orders/:id" element={<OrderStatusScreen />} />
         </Route>
       </Route>

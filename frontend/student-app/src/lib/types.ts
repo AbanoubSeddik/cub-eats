@@ -73,6 +73,11 @@ export interface CreatePaymentIntentResponse {
   publishable_key: string;
 }
 
+export interface PaymentConfigResponse {
+  amount: number;
+  currency: string;
+}
+
 export interface OtpVerifyResponse {
   token: string;
   student_id: number;
