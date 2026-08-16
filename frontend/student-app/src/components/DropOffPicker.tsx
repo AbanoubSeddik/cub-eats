@@ -46,7 +46,7 @@ export function DropOffPicker({ onSelected }: { onSelected: () => void }) {
           <Card key={college.id} padded={false} className="overflow-hidden">
             <button
               onClick={() => handleTap(college)}
-              className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-light-grey transition-colors duration-150"
+              className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-navy/5 transition-colors duration-150"
             >
               <span
                 className="h-8 w-8 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0"

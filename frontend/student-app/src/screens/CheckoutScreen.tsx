@@ -12,11 +12,13 @@ import { PaymentStep } from "../components/PaymentStep";
 import { StepProgress } from "../components/StepProgress";
 import { DropOffPicker } from "../components/DropOffPicker";
 import { Button, Card, Sheet } from "../components/ui";
+import { useTheme } from "../context/ThemeContext";
 
 const STEP_LABELS = ["Confirm drop-off", "Payment method", "Service fee"];
 
 export function CheckoutScreen() {
   const cart = useCart();
+  const { theme } = useTheme();
   const { selected } = useDeliveryLocation();
   const { auth } = useAuth();
   const navigate = useNavigate();
@@ -159,7 +161,7 @@ export function CheckoutScreen() {
                     key={method}
                     onClick={() => setPaymentMethod(method)}
                     className={`flex-1 py-2 rounded-full text-sm font-medium border capitalize transition-colors duration-150 ${
-                      paymentMethod === method ? "bg-navy text-white border-transparent" : "text-navy/70 border-navy/20"
+                      paymentMethod === method ? "bg-navy-solid text-white border-transparent" : "text-navy/70 border-navy/20"
                     }`}
                   >
                     {method}
@@ -184,7 +186,15 @@ export function CheckoutScreen() {
               {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
               {loading && !checkout && <p className="text-sm text-navy/40 py-4 text-center">Starting payment…</p>}
               {checkout && (
-                <Elements stripe={checkout.stripePromise} options={{ clientSecret: checkout.clientSecret }}>
+                // Stripe Elements ships its own default (light) appearance —
+                // without this, the card/wallet inputs would render as a
+                // plain white box regardless of app theme. "night" is
+                // Stripe's own dark preset, not a hand-tuned one.
+                <Elements
+                  key={theme}
+                  stripe={checkout.stripePromise}
+                  options={{ clientSecret: checkout.clientSecret, appearance: { theme: theme === "dark" ? "night" : "stripe" } }}
+                >
                   <PaymentStep onSucceeded={placeOrder} />
                 </Elements>
               )}

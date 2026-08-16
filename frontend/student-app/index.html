@@ -4,8 +4,22 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1e63c4" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1e63c4" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141414" />
     <title>CUB Eats</title>
+    <!-- Applies the dark class before first paint (stored choice, else
+         system preference) so there's no flash of the wrong theme while
+         React is still mounting. Kept in sync with context/ThemeContext.tsx
+         — same storage key, same resolution order. -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("cubeats.theme");
+          var dark = stored ? stored === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+          if (dark) document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

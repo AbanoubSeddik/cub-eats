@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Class-based dark mode (not just @media prefers-color-scheme): lets a
+ * manual toggle override system preference. The .dark class itself is
+ * applied by context/ThemeContext.tsx (and, on first paint, by the inline
+ * script in index.html so there's no flash of the wrong theme before React
+ * mounts) — system preference is only the *default* when no explicit
+ * choice has been stored. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   /* --------------------------------------------------------------------
    * Typography — "The Short Walk" design system
@@ -37,6 +45,20 @@
   --color-graphene: #141414;
   --color-light-grey: #f9f9f9;
 
+  /* Elevated-surface color (cards, sheets, the header bar) — was just
+   * literal `bg-white` everywhere until dark mode needed a second value.
+   * Light default here; overridden under .dark below. */
+  --color-surface: #ffffff;
+
+  /* Fixed navy, deliberately never overridden under .dark — for the
+   * handful of spots where Navy is a *solid fill* (a chip/badge), not
+   * text-on-a-surface. --color-navy itself flips to a light tint in dark
+   * mode (see below), which is correct for text/borders but would make a
+   * navy-filled badge unreadable, so those specific spots use this
+   * instead. See Layout's cart item-count badge / CheckoutScreen's
+   * selected payment-method chip. */
+  --color-navy-solid: #00204d;
+
   /* --------------------------------------------------------------------
    * Spacing — 8px base unit for section rhythm, plus a page-margin token.
    * Additive: does NOT touch Tailwind's default numeric spacing scale
@@ -60,6 +82,52 @@
 
   --shadow-card: 0 1px 2px rgba(0, 32, 77, 0.06), 0 4px 16px rgba(0, 32, 77, 0.08);
   --shadow-sheet: 0 -4px 24px rgba(0, 32, 77, 0.12);
+}
+
+/* --------------------------------------------------------------------
+ * Dark mode — neutral token overrides only. Semantic status colors
+ * (Mobility Blue, Healthy Green, Diversity Red, Shiny Yellow) and
+ * college colors are deliberately absent here and stay identical in both
+ * modes (CLAUDE.md). Graphene and --color-navy-solid are also absent on
+ * purpose — see their definitions above for why they must not flip.
+ *
+ * Because every existing screen already consumes these as CSS variables
+ * (text-navy, bg-light-grey, bg-surface, shadow-card, ...) rather than
+ * literal colors, overriding the variables here is enough to re-theme the
+ * whole app — no per-component `dark:` classes needed except at the small
+ * number of spots noted inline elsewhere that use a literal color instead
+ * of a token (bg-white, hover:bg-light-grey as a hover-surface, a couple
+ * of arbitrary-value shadows).
+ * ------------------------------------------------------------------ */
+.dark {
+  /* Primary text: Navy's own lighter tint, not plain white — keeps a
+   * whisper of the brand hue instead of going sterile, while still
+   * landing at ~14:1+ contrast against both the page background and card
+   * surfaces below. */
+  --color-navy: #e7ecf5;
+
+  /* App background: Graphene itself, per the brief. */
+  --color-light-grey: #141414;
+
+  /* Card/elevated surface: one visible step lighter than the page
+   * background — not pure black, needs real elevation. */
+  --color-surface: #1e1e1e;
+
+  /* Navy-tinted shadows read as nearly invisible against a dark
+   * background (their whole visible weight comes from being darker than
+   * a *light* surface) — black-based shadows at higher opacity instead,
+   * since elevation here is carried mostly by the surface/background
+   * color step and the shadow is just adding depth on top of that. */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.5);
+  --shadow-sheet: 0 -4px 24px rgba(0, 0, 0, 0.6);
+}
+
+body {
+  /* Set directly (not just inherited from Layout's root div) so the
+   * correct theme's background paints the instant CSS loads, before
+   * React has mounted anything — avoids a flash of the wrong background
+   * behind/around the app shell. */
+  background-color: var(--color-light-grey);
 }
 
 /* --------------------------------------------------------------------

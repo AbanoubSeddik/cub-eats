@@ -1,6 +1,7 @@
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useDeliveryLocation } from "../context/LocationContext";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function Layout() {
   const { itemCount } = useCart();
@@ -9,7 +10,7 @@ export function Layout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-light-grey">
-      <header className="sticky top-0 z-20 bg-white border-b border-navy/10">
+      <header className="sticky top-0 z-20 bg-surface border-b border-navy/10">
         <div className="mx-auto max-w-2xl flex items-center justify-between px-page py-3">
           <Link to="/restaurants" className="font-extrabold text-lg tracking-tight text-navy">
             CUB Eats
@@ -35,27 +36,31 @@ export function Layout() {
             )}
           </button>
 
-          <Link
-            to="/history"
-            className="flex items-center justify-center h-10 w-10 rounded-full hover:bg-navy/5"
-            aria-label="Order history"
-          >
-            <HistoryIcon />
-          </Link>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <ThemeToggle />
 
-          <Link
-            id="cart-icon"
-            to="/cart"
-            className="relative flex items-center justify-center h-10 w-10 rounded-full hover:bg-navy/5"
-            aria-label="Cart"
-          >
-            <CartIcon />
-            {itemCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-navy text-white text-[11px] leading-[18px] text-center font-semibold">
-                {itemCount}
-              </span>
-            )}
-          </Link>
+            <Link
+              to="/history"
+              className="flex items-center justify-center h-10 w-10 rounded-full text-navy hover:bg-navy/5"
+              aria-label="Order history"
+            >
+              <HistoryIcon />
+            </Link>
+
+            <Link
+              id="cart-icon"
+              to="/cart"
+              className="relative flex items-center justify-center h-10 w-10 rounded-full text-navy hover:bg-navy/5"
+              aria-label="Cart"
+            >
+              <CartIcon />
+              {itemCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-navy-solid text-white text-[11px] leading-[18px] text-center font-semibold">
+                  {itemCount}
+                </span>
+              )}
+            </Link>
+          </div>
         </div>
       </header>
 

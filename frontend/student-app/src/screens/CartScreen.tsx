@@ -73,7 +73,7 @@ export function CartScreen() {
       {/* Anchored full-width bar, not a floating Card — shadow points up
           instead of using Card's all-around elevation, since it's attached
           to the viewport edge, not sitting in open space. */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white px-page py-4 shadow-[0_-4px_16px_rgba(0,32,77,0.08)]">
+      <div className="fixed bottom-0 left-0 right-0 bg-surface px-page py-4 shadow-[0_-4px_16px_rgba(0,32,77,0.08)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.5)]">
         <div className="mx-auto max-w-2xl">
           <div className="flex justify-between text-sm text-navy/60 mb-1">
             <span>Subtotal (food, paid on delivery)</span>

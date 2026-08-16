@@ -41,7 +41,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       <div
         role="dialog"
         aria-modal="true"
-        className={`absolute inset-x-0 bottom-0 rounded-t-sheet bg-white shadow-sheet transition-transform ease-out ${entered ? "translate-y-0" : "translate-y-full"}`}
+        className={`absolute inset-x-0 bottom-0 rounded-t-sheet bg-surface shadow-sheet transition-transform ease-out ${entered ? "translate-y-0" : "translate-y-full"}`}
         style={{ transitionDuration: `${TRANSITION_MS}ms` }}
       >
         <div className="flex justify-center pt-2.5 pb-1">

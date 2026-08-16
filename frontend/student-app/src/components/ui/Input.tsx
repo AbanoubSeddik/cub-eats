@@ -11,7 +11,7 @@ export function Input({ className = "", ...props }: InputProps) {
   return (
     <input
       {...props}
-      className={`w-full rounded-input border border-navy/15 px-3.5 py-3 text-base text-graphene placeholder:text-graphene/40 focus:outline-none focus:ring-2 focus:ring-navy/30 focus:border-navy/30 ${className}`}
+      className={`w-full rounded-input border border-navy/15 px-3.5 py-3 text-base text-navy placeholder:text-navy/40 focus:outline-none focus:ring-2 focus:ring-navy/30 focus:border-navy/30 ${className}`}
     />
   );
 }

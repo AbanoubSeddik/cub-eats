@@ -6,6 +6,7 @@ import { useCart } from "../context/CartContext";
 import { Button, Card, Sheet } from "../components/ui";
 import { restaurantAccent } from "../lib/identity";
 import { flyToCart } from "../lib/flyToCart";
+import { useTheme } from "../context/ThemeContext";
 
 export function RestaurantMenuScreen() {
   const { id } = useParams<{ id: string }>();
@@ -24,7 +25,8 @@ export function RestaurantMenuScreen() {
       .catch(() => setError("Couldn't load this menu."));
   }, [restaurantId]);
 
-  const accent = useMemo(() => (menu ? restaurantAccent(menu.name) : null), [menu]);
+  const { theme } = useTheme();
+  const accent = useMemo(() => (menu ? restaurantAccent(menu.name, theme === "dark") : null), [menu, theme]);
 
   const quantityFor = (menuItemId: number) =>
     cart.restaurant?.id === restaurantId ? cart.lines.find((l) => l.menuItem.id === menuItemId)?.quantity ?? 0 : 0;
@@ -68,7 +70,7 @@ export function RestaurantMenuScreen() {
               <h1 className="absolute bottom-3 left-4 right-4 text-display text-white">{menu.name}</h1>
             </div>
           ) : (
-            <div className="mb-4 rounded-card px-5 py-7 shadow-card" style={{ background: `linear-gradient(155deg, ${accent.tint}, white)` }}>
+            <div className="mb-4 rounded-card px-5 py-7 shadow-card" style={{ background: `linear-gradient(155deg, ${accent.tint}, var(--color-surface))` }}>
               <h1 className="text-display" style={{ color: accent.deep }}>
                 {menu.name}
               </h1>

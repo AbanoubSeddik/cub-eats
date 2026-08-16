@@ -49,7 +49,7 @@ export function DesignSystemDemo() {
                 <p className="text-label text-navy/40">Title — screen headers</p>
               </div>
               <div>
-                <p className="text-body text-graphene">1&times; Chicken Doner, extra fries on the side.</p>
+                <p className="text-body text-navy">1&times; Chicken Doner, extra fries on the side.</p>
                 <p className="text-label text-navy/40">Body — default text</p>
               </div>
               <div>

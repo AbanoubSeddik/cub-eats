@@ -23,8 +23,23 @@ function hashHue(input: string): number {
   return hash < 0 ? hash + 360 : hash;
 }
 
-export function restaurantAccent(name: string): RestaurantAccent {
+/** `dark` picks a distinct tint/deep pair rather than reusing the light
+ * one: the light pair is a pale pastel tint with dark text, which is the
+ * right shape for a card sitting on a light page — but gradient-faded
+ * into a dark surface (see RestaurantAvatar/RestaurantMenuScreen) it would
+ * either wash out the dark theme with a bright corner, or (if the text
+ * color stayed the same dark `deep`) go illegible wherever it happened to
+ * sit over the dark end of the gradient. Dark mode instead gets a muted,
+ * saturated *dark* tint with light text — reads as a proper dark-UI
+ * accent card, not just an inverted light one. */
+export function restaurantAccent(name: string, dark: boolean): RestaurantAccent {
   const hue = hashHue(name);
+  if (dark) {
+    return {
+      tint: `hsl(${hue}, 38%, 20%)`,
+      deep: `hsl(${hue}, 65%, 82%)`,
+    };
+  }
   return {
     tint: `hsl(${hue}, 62%, 94%)`,
     deep: `hsl(${hue}, 55%, 30%)`,
