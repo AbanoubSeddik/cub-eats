@@ -25,6 +25,13 @@ class OrderActor(models.TextChoices):
     SYSTEM = "system", "System"
 
 
+class RefundStatus(models.TextChoices):
+    NOT_APPLICABLE = "not_applicable", "Not applicable"
+    PENDING = "pending", "Pending"
+    SUCCEEDED = "succeeded", "Succeeded"
+    FAILED = "failed", "Failed"
+
+
 def generate_order_number():
     """Short human-readable code for the dashboard card ("Order #A1B2C3")."""
     return uuid.uuid4().hex[:6].upper()
@@ -49,6 +56,17 @@ class Order(models.Model):
     stripe_payment_reference = models.CharField(
         max_length=255, blank=True, null=True, unique=True,
         help_text="Stripe PaymentIntent id for the service fee only. Unique so the same payment can't be replayed onto a second order.",
+    )
+
+    # Set on refusal: transition_order_status() flips this to PENDING in the
+    # same atomic update as the status change, then attempts the actual
+    # Stripe refund immediately after (see services.py) and updates these to
+    # their final state. A refund failure never blocks or rolls back the
+    # refusal itself — see services.py for why.
+    refund_status = models.CharField(max_length=20, choices=RefundStatus.choices, default=RefundStatus.NOT_APPLICABLE)
+    stripe_refund_reference = models.CharField(
+        max_length=255, blank=True, null=True,
+        help_text="Stripe Refund id for the service fee, once one has been successfully issued.",
     )
 
     # Denormalized copies of the matching OrderStatusEvent.created_at, for

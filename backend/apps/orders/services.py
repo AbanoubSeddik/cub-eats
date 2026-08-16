@@ -1,8 +1,14 @@
+import logging
+
 from django.db import transaction
 from django.utils import timezone
 
+from apps.payments import stripe_client
+
 from . import realtime
-from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent
+from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent, RefundStatus
+
+logger = logging.getLogger(__name__)
 
 # placed -> confirmed -> out_for_delivery
 # placed -> refused
@@ -59,18 +65,34 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
     return order
 
 
-@transaction.atomic
 def transition_order_status(*, order_id, to_status, actor, reason=""):
     """The only place an Order's status is ever changed.
 
-    Locks the order row, validates the transition against
+    The DB transition itself (_apply_transition) is atomic and always
+    completes or rolls back as a unit. A refusal's refund attempt
+    deliberately happens *after* that transaction has already committed —
+    see _attempt_refund — so a Stripe outage can never block or roll back
+    the refusal itself; the restaurant's refuse action always succeeds.
+    """
+    order = _apply_transition(order_id=order_id, to_status=to_status, actor=actor, reason=reason)
+
+    if to_status == OrderStatus.REFUSED and order.refund_status == RefundStatus.PENDING:
+        _attempt_refund(order)
+
+    return order
+
+
+@transaction.atomic
+def _apply_transition(*, order_id, to_status, actor, reason):
+    """Locks the order row, validates the transition against
     ALLOWED_TRANSITIONS, updates Order.status (+ its denormalized timestamp
-    field), and writes an OrderStatusEvent audit record — all atomically.
+    field, + refund_status when refusing), and writes an OrderStatusEvent
+    audit record — all atomically.
 
     Idempotent: if the order is already in `to_status`, this is a no-op that
-    returns the order as-is without writing a duplicate event. Safe to retry
-    (e.g. a dashboard double-tap on [Accept] or a client resending after a
-    dropped response).
+    returns the order as-is without writing a duplicate event or re-queuing
+    a refund attempt. Safe to retry (e.g. a dashboard double-tap on
+    [Accept]/[Refuse] or a client resending after a dropped response).
     """
     order = Order.objects.select_for_update().get(pk=order_id)
 
@@ -92,6 +114,14 @@ def transition_order_status(*, order_id, to_status, actor, reason=""):
         setattr(order, timestamp_field, timezone.now())
         update_fields.append(timestamp_field)
 
+    if to_status == OrderStatus.REFUSED:
+        # PENDING (not SUCCEEDED) here — the actual Stripe call happens in
+        # _attempt_refund, after this transaction commits. NOT_APPLICABLE
+        # only if there's genuinely nothing to refund (shouldn't happen for
+        # a real order, but place_order doesn't hard-require the reference).
+        order.refund_status = RefundStatus.PENDING if order.stripe_payment_reference else RefundStatus.NOT_APPLICABLE
+        update_fields.append("refund_status")
+
     order.save(update_fields=update_fields)
 
     OrderStatusEvent.objects.create(
@@ -107,3 +137,30 @@ def transition_order_status(*, order_id, to_status, actor, reason=""):
     transaction.on_commit(lambda order=order: realtime.notify_status_changed(order))
 
     return order
+
+
+def _attempt_refund(order):
+    """Best-effort, run only after the refusal has already committed (see
+    transition_order_status) — a Stripe failure here can never block or
+    undo the refusal. Not a silent swallow: logged at ERROR with the order
+    and payment reference, and recorded as refund_status=FAILED so it's
+    visible/filterable in the Django admin — someone still needs to issue
+    the refund manually if this happens. On success, pushes a second
+    WebSocket update so the student's tracking screen reflects the refund
+    without needing a reload.
+    """
+    try:
+        refund = stripe_client.refund_service_fee(order.stripe_payment_reference)
+    except stripe_client.RefundCreationError:
+        logger.error(
+            "Service fee refund failed for order #%s (PaymentIntent %s)",
+            order.order_number, order.stripe_payment_reference, exc_info=True,
+        )
+        order.refund_status = RefundStatus.FAILED
+        order.save(update_fields=["refund_status"])
+    else:
+        order.refund_status = RefundStatus.SUCCEEDED
+        order.stripe_refund_reference = refund.id
+        order.save(update_fields=["refund_status", "stripe_refund_reference"])
+
+    realtime.notify_status_changed(order)

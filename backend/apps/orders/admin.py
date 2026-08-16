@@ -21,8 +21,14 @@ class OrderStatusEventInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("order_number", "restaurant", "student", "status", "payment_method", "placed_at")
-    list_filter = ("status", "restaurant", "payment_method")
+    list_display = ("order_number", "restaurant", "student", "status", "payment_method", "refund_status", "placed_at")
+    # refund_status here is the whole point: a failed auto-refund (Stripe
+    # outage, etc.) needs to be findable so it can be issued manually — see
+    # apps/orders/services.py's _attempt_refund.
+    list_filter = ("status", "refund_status", "restaurant", "payment_method")
     search_fields = ("order_number", "student__phone_number")
-    readonly_fields = ("order_number", "placed_at", "confirmed_at", "out_for_delivery_at", "refused_at")
+    readonly_fields = (
+        "order_number", "placed_at", "confirmed_at", "out_for_delivery_at", "refused_at",
+        "refund_status", "stripe_refund_reference",
+    )
     inlines = [OrderItemInline, OrderStatusEventInline]

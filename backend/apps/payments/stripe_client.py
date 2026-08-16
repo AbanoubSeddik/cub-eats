@@ -12,6 +12,10 @@ class PaymentIntentCreationError(Exception):
     pass
 
 
+class RefundCreationError(Exception):
+    pass
+
+
 def create_service_fee_intent(*, metadata=None):
     """Creates a Stripe PaymentIntent for the platform service fee only —
     food payment stays cash/card to the driver, untouched by Stripe (see
@@ -50,3 +54,15 @@ def verify_payment_succeeded(payment_intent_id):
         raise PaymentNotConfirmedError("Payment amount/currency does not match the service fee")
 
     return intent
+
+
+def refund_service_fee(payment_intent_id):
+    """Full refund of the service fee PaymentIntent — the only amount ever
+    charged online (see CLAUDE.md Payment section; food itself is cash/card
+    to the driver, never touched by Stripe, so there's nothing else to
+    refund). Called when an order is refused.
+    """
+    try:
+        return stripe.Refund.create(payment_intent=payment_intent_id)
+    except stripe.error.StripeError as exc:
+        raise RefundCreationError(f"Could not refund service fee: {exc}") from exc

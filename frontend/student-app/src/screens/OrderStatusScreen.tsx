@@ -48,7 +48,11 @@ export function OrderStatusScreen() {
       socket.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.event === "order.status_changed") {
-          setOrder((prev) => (prev ? { ...prev, status: msg.status } : prev));
+          // Also carries refund_status: refusing an order triggers an
+          // auto-refund attempt right after the status itself changes (see
+          // backend services.py), so a second push often follows within a
+          // second or two once that attempt resolves.
+          setOrder((prev) => (prev ? { ...prev, status: msg.status, refund_status: msg.refund_status } : prev));
         }
       };
 
@@ -121,7 +125,13 @@ export function OrderStatusScreen() {
     return (
       <div className="px-page py-10 text-center">
         <p className="text-title text-diversity-red mb-2">Order #{order.order_number} was declined</p>
-        <p className="text-sm text-navy/60 mb-6">The restaurant couldn't take this order.</p>
+        <p className="text-sm text-navy/60 mb-1">The restaurant couldn't take this order.</p>
+        <p className="text-sm text-navy/60 mb-6">
+          {order.refund_status === "succeeded" && `Your €${order.service_fee_amount} service fee has been refunded.`}
+          {order.refund_status === "pending" && `Your €${order.service_fee_amount} service fee refund is being processed.`}
+          {order.refund_status === "failed" &&
+            `We couldn't process your €${order.service_fee_amount} service fee refund automatically — we're on it, and it'll be refunded shortly.`}
+        </p>
         <Link to="/restaurants">
           <Button variant="primary">Place a new order</Button>
         </Link>

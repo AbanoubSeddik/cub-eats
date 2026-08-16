@@ -39,6 +39,8 @@ export type PaymentMethod = "cash" | "card";
 
 export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "refused";
 
+export type RefundStatus = "not_applicable" | "pending" | "succeeded" | "failed";
+
 export interface OrderItem {
   name: string;
   price: string;
@@ -59,6 +61,7 @@ export interface Order {
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;
+  refund_status: RefundStatus;
   items: OrderItem[];
   placed_at: string;
   confirmed_at: string | null;

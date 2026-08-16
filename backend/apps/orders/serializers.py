@@ -79,6 +79,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "status",
             "payment_method",
             "service_fee_amount",
+            "refund_status",
             "items",
             "placed_at",
             "confirmed_at",

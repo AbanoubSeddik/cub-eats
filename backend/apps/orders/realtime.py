@@ -54,6 +54,7 @@ def notify_status_changed(order):
         "id": order.id,
         "order_number": order.order_number,
         "status": order.status,
+        "refund_status": order.refund_status,
     }
     async_to_sync(channel_layer.group_send)(
         restaurant_group_name(order.restaurant_id),
