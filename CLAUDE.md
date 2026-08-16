@@ -35,6 +35,7 @@ analytics dashboard yet. Restaurant and menu data will be seeded directly for th
 restaurants.
 
 **Current focus, in priority order:**
+
 1. Student-facing app (PWA) — top priority, should feel as visually/UX polished as Uber Eats
 2. Restaurant web dashboard — minimal, order-queue-as-cards interface
 3. Backend: data models, order state machine, real-time channel, Stripe checkout, SMS OTP auth
@@ -56,12 +57,13 @@ originally-designed 6-state machine.
 
 ## Order state machine (current MVP scope)
 
-```
+```d2
 placed → confirmed → out_for_delivery   (end of current scope)
 placed → refused
 ```
 
 Design principles carried over from the original (hardware-oriented) design, still valid:
+
 - One function/service is the only place status ever changes (idempotent — safe to retry)
 - Every transition is logged as an audit event (actor, timestamp), not just a denormalized status
   field on the Order row
@@ -109,13 +111,14 @@ request volume; swapping to a dedicated free-tier tile provider (MapTiler, Stadi
 point is a one-line tile-URL config change, not a rewrite.
 
 | College | Mascot / colors | Points |
-|---|---|---|
+| --- | --- | --- |
 | Nordmetall | Polar bear, yellow/purple | Single point: 53.168394, 8.654155 |
 | Krupp | Phoenix, red | A: 53.167241, 8.652965 · B: 53.167193, 8.653437 · C: 53.167153, 8.653800 · E: 53.168039, 8.652761 · F: 53.168170, 8.651534 (no "D", intentional) |
 | Mercator | Cat, blue | A: 53.166976, 8.654829 · B: 53.166914, 8.655274 · C: 53.166864, 8.655748 |
 | C3 | Dragon, green | Single point: 53.166206, 8.656202 |
 
 **Picker UI:** screen splits vertically.
+
 - Top half: a real Leaflet map centered on campus, with 4 college markers (colored per
   `College.primary_color`/`secondary_color`) plotted at their real lat/lng — no custom proportional
   placement math needed, Leaflet handles real positioning/pan/zoom natively. Tapping Nordmetall or
@@ -174,6 +177,7 @@ framework, the ORM/migrations fit the relational, audit-heavy data model well, a
 existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
 
 **Done and verified end-to-end (real Postgres + Redis via Docker, not mocked):**
+
 - Repo layout as described above; root `docker-compose.yml` (Postgres + Redis), root `.env`/`.env.example`
 - All 8 models (Restaurant, MenuItem, Order incl. `restaurant` FK, OrderItem, OrderStatusEvent,
   Student, College with `primary_color`/`secondary_color`, DropPoint) + migrations
@@ -317,6 +321,7 @@ on its original ad hoc styling.
 
 Following the repository audit + creative-direction pass (see Design system section above), the
 redesign is split into bounded slices rather than one uncontrolled task:
+
 - **Slice A (done): design foundations** — typography (Inter, self-hosted), color tokens, shared UI
   primitives (Button/Card/Input/Badge/StatusChip/Sheet), spacing scale. Purely additive, reviewable
   in isolation at `/design-system`; landed with zero changes to any existing screen.
@@ -358,6 +363,7 @@ Body, Label (small, uppercase, tracked), Price (tabular-nums, distinct weight), 
 semantic-colored). Order numbers and prices carry `font-variant-numeric: tabular-nums`.
 
 **Color usage rules** (tokens per the section below):
+
 - Navy `#00204D` — dominant base: primary text, headers
 - Mobility Blue `#00B2FF` — reserved for the primary CTA per screen and anything genuinely "in
   motion" (map elements, live-tracking accents, WS-connection indicator). Must NOT appear on
@@ -389,6 +395,7 @@ full-width banner) since it's the one moment a student needs to physically act �
 notification via the existing service worker if the tab isn't focused.
 
 **Three signature interactions:**
+
 1. Route-fill status progression on the tracking screen (low cost — CSS/SVG stroke-dashoffset)
 2. Add-to-cart "short hop" — item visually moves toward the cart icon (low-moderate cost)
 3. `out_for_delivery` high-attention takeover — full-width banner + system notification (moderate
@@ -408,6 +415,7 @@ references, pacing and behavior are not.
 ## Known frontend gaps (from the repository audit — address alongside or before visual redesign)
 
 Ranked by actual impact, not cosmetic severity:
+
 1. **BUG — cross-restaurant "start new cart" silently drops the item.** `CartContext.tsx`'s
    `addItem` reads `state.restaurant` from a stale closure, so when `RestaurantMenuScreen`'s confirm
    flow calls `replaceRestaurant()` immediately followed by `addItem()` in the same handler, the
