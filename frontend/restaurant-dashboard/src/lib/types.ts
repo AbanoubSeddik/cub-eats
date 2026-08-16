@@ -26,6 +26,7 @@ export interface Order {
   confirmed_at: string | null;
   out_for_delivery_at: string | null;
   refused_at: string | null;
+  student_phone_number: string;
 }
 
 export interface WhoAmI {

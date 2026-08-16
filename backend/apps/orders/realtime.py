@@ -17,6 +17,7 @@ def _serialize_order(order):
         "restaurant_id": order.restaurant_id,
         "status": order.status,
         "payment_method": order.payment_method,
+        "student_phone_number": order.student.phone_number,
         "drop_point": {
             "id": order.drop_point_id,
             "college_name": order.drop_point.college.name,

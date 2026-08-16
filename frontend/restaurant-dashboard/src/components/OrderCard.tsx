@@ -59,6 +59,9 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
       <p className="text-sm text-navy/60">
         {dropOffLabel} &middot; pay {order.payment_method} on delivery
       </p>
+      <a href={`tel:${order.student_phone_number}`} className="text-sm text-mobility-blue font-medium">
+        {order.student_phone_number}
+      </a>
 
       <ul className="text-sm text-navy/80 space-y-1 mb-1">
         {order.items.map((item, i) => (

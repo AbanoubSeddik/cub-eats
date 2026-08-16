@@ -19,7 +19,13 @@ from apps.students.permissions import IsAuthenticatedStudent
 
 from . import services
 from .models import Order, OrderActor, OrderStatus
-from .serializers import OrderCreateSerializer, OrderDetailSerializer, OrderRefuseSerializer
+from .serializers import (
+    OrderCreateSerializer,
+    OrderDashboardSerializer,
+    OrderDetailSerializer,
+    OrderHistorySerializer,
+    OrderRefuseSerializer,
+)
 
 
 class PlaceOrderView(APIView):
@@ -78,6 +84,22 @@ class OrderDetailView(APIView):
         return Response(OrderDetailSerializer(order).data)
 
 
+class OrderHistoryView(APIView):
+    """GET /api/orders/mine/ — the authenticated student's own past orders,
+    most recent first, for the history/reorder screen."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
+
+    def get(self, request):
+        orders = (
+            Order.objects.filter(student=request.user)
+            .select_related("restaurant", "drop_point__college")
+            .prefetch_related("items")
+        )
+        return Response(OrderHistorySerializer(orders, many=True).data)
+
+
 class DashboardQueueView(APIView):
     """GET /api/dashboard/queue/ — initial queue state for the dashboard on
     load/refresh; the WebSocket channel only pushes events after that."""
@@ -89,8 +111,8 @@ class DashboardQueueView(APIView):
         orders = Order.objects.filter(
             restaurant=request.user,
             status__in=[OrderStatus.PLACED, OrderStatus.CONFIRMED],
-        ).select_related("drop_point__college").prefetch_related("items").order_by("placed_at")
-        return Response(OrderDetailSerializer(orders, many=True).data)
+        ).select_related("drop_point__college", "student").prefetch_related("items").order_by("placed_at")
+        return Response(OrderDashboardSerializer(orders, many=True).data)
 
 
 class DashboardWhoAmIView(APIView):
@@ -115,7 +137,7 @@ class _DashboardOrderActionView(APIView):
     permission_classes = [IsDashboardRestaurant]
 
     def get_scoped_order(self, request, order_id):
-        return Order.objects.filter(pk=order_id, restaurant=request.user).first()
+        return Order.objects.filter(pk=order_id, restaurant=request.user).select_related("student").first()
 
 
 class AcceptOrderView(_DashboardOrderActionView):
@@ -127,7 +149,7 @@ class AcceptOrderView(_DashboardOrderActionView):
             order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.CONFIRMED, actor=OrderActor.RESTAURANT)
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(OrderDetailSerializer(order).data)
+        return Response(OrderDashboardSerializer(order).data)
 
 
 class RefuseOrderView(_DashboardOrderActionView):
@@ -150,7 +172,7 @@ class RefuseOrderView(_DashboardOrderActionView):
             )
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(OrderDetailSerializer(order).data)
+        return Response(OrderDashboardSerializer(order).data)
 
 
 class OutForDeliveryView(_DashboardOrderActionView):
@@ -162,7 +184,7 @@ class OutForDeliveryView(_DashboardOrderActionView):
             order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.OUT_FOR_DELIVERY, actor=OrderActor.RESTAURANT)
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(OrderDetailSerializer(order).data)
+        return Response(OrderDashboardSerializer(order).data)
 
 
 class CreatePaymentIntentView(APIView):

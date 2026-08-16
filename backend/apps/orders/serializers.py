@@ -85,3 +85,63 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "out_for_delivery_at",
             "refused_at",
         ]
+
+
+class OrderHistoryItemSerializer(serializers.ModelSerializer):
+    # The raw FK column (not a traversal into the related MenuItem), so this
+    # is always present even when SET_NULL has cleared the relation — the
+    # reorder flow uses it to look up the item in the restaurant's *current*
+    # menu, since name/price/quantity here are the historical snapshot, not
+    # live data.
+    menu_item_id = serializers.IntegerField(allow_null=True)
+
+    class Meta:
+        model = OrderItem
+        fields = ["menu_item_id", "name", "price", "quantity"]
+
+
+class OrderHistorySerializer(serializers.ModelSerializer):
+    """GET /api/orders/mine/ — a student's own past orders, for the
+    history/reorder screen. Includes restaurant identity (name/image/
+    is_active) since the history list needs to render and offer reorder
+    without a second round-trip per order."""
+
+    items = OrderHistoryItemSerializer(many=True, read_only=True)
+    drop_point = DropPointSummarySerializer(read_only=True)
+    restaurant_name = serializers.CharField(source="restaurant.name", read_only=True)
+    restaurant_image_url = serializers.CharField(source="restaurant.image_url", read_only=True, allow_null=True)
+    restaurant_is_active = serializers.BooleanField(source="restaurant.is_active", read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id",
+            "order_number",
+            "restaurant_id",
+            "restaurant_name",
+            "restaurant_image_url",
+            "restaurant_is_active",
+            "drop_point",
+            "status",
+            "payment_method",
+            "service_fee_amount",
+            "items",
+            "placed_at",
+        ]
+
+
+class OrderDashboardSerializer(OrderDetailSerializer):
+    """Adds the student's phone number for restaurant staff to call on
+    arrival — the same "driver calls the student" step from the original
+    WhatsApp flow (see CLAUDE.md background). Deliberately a separate
+    serializer from OrderDetailSerializer rather than adding the field
+    there: OrderDetailView (GET /api/orders/<id>/) is AllowAny with no
+    ownership check, used for the student's own polling fallback — adding
+    the phone number to that shared serializer would leak it to anyone who
+    guesses a (sequential, easily-enumerable) order id. Only the
+    dashboard-token-authenticated views below use this one."""
+
+    student_phone_number = serializers.CharField(source="student.phone_number", read_only=True)
+
+    class Meta(OrderDetailSerializer.Meta):
+        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number"]

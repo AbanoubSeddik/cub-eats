@@ -36,6 +36,14 @@ export function Layout() {
           </button>
 
           <Link
+            to="/history"
+            className="flex items-center justify-center h-10 w-10 rounded-full hover:bg-navy/5"
+            aria-label="Order history"
+          >
+            <HistoryIcon />
+          </Link>
+
+          <Link
             id="cart-icon"
             to="/cart"
             className="relative flex items-center justify-center h-10 w-10 rounded-full hover:bg-navy/5"
@@ -55,6 +63,16 @@ export function Layout() {
         <Outlet />
       </main>
     </div>
+  );
+}
+
+function HistoryIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l4 2" />
+    </svg>
   );
 }
 

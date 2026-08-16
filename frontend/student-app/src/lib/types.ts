@@ -66,6 +66,28 @@ export interface Order {
   refused_at: string | null;
 }
 
+export interface OrderHistoryItem {
+  menu_item_id: number | null;
+  name: string;
+  price: string;
+  quantity: number;
+}
+
+export interface OrderHistoryEntry {
+  id: number;
+  order_number: string;
+  restaurant_id: number;
+  restaurant_name: string;
+  restaurant_image_url: string | null;
+  restaurant_is_active: boolean;
+  drop_point: OrderDropPoint;
+  status: OrderStatus;
+  payment_method: PaymentMethod;
+  service_fee_amount: string;
+  items: OrderHistoryItem[];
+  placed_at: string;
+}
+
 export interface CreatePaymentIntentResponse {
   client_secret: string;
   amount: number;

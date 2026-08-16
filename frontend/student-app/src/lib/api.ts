@@ -2,6 +2,7 @@ import type {
   College,
   CreatePaymentIntentResponse,
   Order,
+  OrderHistoryEntry,
   OtpVerifyResponse,
   PaymentConfigResponse,
   RestaurantMenu,
@@ -91,4 +92,6 @@ export const api = {
     }),
 
   getOrder: (orderId: number) => request<Order>(`/api/orders/${orderId}/`),
+
+  getOrderHistory: (token: string) => request<OrderHistoryEntry[]>("/api/orders/mine/", { headers: authHeader(token) }),
 };
