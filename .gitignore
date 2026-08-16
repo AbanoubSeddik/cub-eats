@@ -1,6 +1,7 @@
 # Env
 .env
 .env.local
+token.txt
 
 # Python
 __pycache__/
