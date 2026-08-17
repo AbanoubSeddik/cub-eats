@@ -32,4 +32,5 @@ export interface Order {
 export interface WhoAmI {
   id: number;
   name: string;
+  is_active: boolean;
 }

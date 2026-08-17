@@ -32,7 +32,7 @@ export function RestaurantMenuScreen() {
     cart.restaurant?.id === restaurantId ? cart.lines.find((l) => l.menuItem.id === menuItemId)?.quantity ?? 0 : 0;
 
   const handleAdd = (menuItem: MenuItem, event: MouseEvent<HTMLButtonElement>) => {
-    if (!menu) return;
+    if (!menu || !menu.is_active) return;
     const ok = cart.addItem({ id: menu.id, name: menu.name, image_url: menu.image_url }, menuItem);
     if (!ok) {
       setPendingItem(menuItem);
@@ -77,13 +77,19 @@ export function RestaurantMenuScreen() {
             </div>
           )}
 
+          {!menu.is_active && (
+            <div className="mb-4 rounded-card bg-diversity-red/10 px-4 py-3 text-center">
+              <p className="text-sm font-medium text-diversity-red">This restaurant is closed right now — ordering is unavailable.</p>
+            </div>
+          )}
+
           {menu.menu_items.length === 0 && <p className="text-sm text-navy/50">No items available right now.</p>}
 
           <div className="space-y-sm">
             {menu.menu_items.map((item) => {
               const quantity = quantityFor(item.id);
               return (
-                <Card key={item.id} className="flex items-center justify-between gap-3">
+                <Card key={item.id} className={`flex items-center justify-between gap-3 ${menu.is_active ? "" : "opacity-60"}`}>
                   {/* Item rows stay type-forward (no fake placeholder box) —
                       a thumbnail only ever appears once image_url is real,
                       so nothing looks broken today. */}
@@ -95,7 +101,7 @@ export function RestaurantMenuScreen() {
                     <p className="text-price text-navy/70">&euro;{item.price}</p>
                   </div>
 
-                  {quantity === 0 ? (
+                  {!menu.is_active ? null : quantity === 0 ? (
                     <Button variant="secondary" size="sm" onClick={(e) => handleAdd(item, e)}>
                       Add
                     </Button>
@@ -145,7 +151,11 @@ export function RestaurantMenuScreen() {
       {cart.itemCount > 0 && cart.restaurant?.id === restaurantId && (
         <button
           onClick={() => navigate("/cart")}
-          className="fixed bottom-4 left-4 right-4 mx-auto max-w-2xl bg-mobility-blue text-white rounded-full py-3.5 font-semibold shadow-lg flex items-center justify-between px-6"
+          // bottom-4 alone (16px) doesn't clear the home-indicator safe
+          // area on notch/Dynamic-Island iPhones (~34pt) once the app owns
+          // the full native screen — pad up to whichever is larger.
+          style={{ bottom: "max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem))" }}
+          className="fixed left-4 right-4 mx-auto max-w-2xl bg-mobility-blue text-white rounded-full py-3.5 font-semibold shadow-lg flex items-center justify-between px-6"
         >
           <span>
             {cart.itemCount} item{cart.itemCount > 1 ? "s" : ""}

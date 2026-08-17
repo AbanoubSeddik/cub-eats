@@ -41,7 +41,10 @@ class RestaurantDashboardConsumer(AsyncJsonWebsocketConsumer):
         # which Django surfaces as ValidationError. Treat that the same as
         # "no such token" rather than letting it crash the connection.
         try:
-            return Restaurant.objects.filter(dashboard_token=token, is_active=True).first()
+            # Not filtered by is_active — see DashboardTokenAuthentication's
+            # matching comment: a closed restaurant's dashboard connection
+            # must keep working so it can reopen itself.
+            return Restaurant.objects.filter(dashboard_token=token).first()
         except ValidationError:
             return None
 

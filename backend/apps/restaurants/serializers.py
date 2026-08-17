@@ -12,7 +12,7 @@ class MenuItemSerializer(serializers.ModelSerializer):
 class RestaurantListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url"]
+        fields = ["id", "name", "image_url", "is_active"]
 
 
 class RestaurantMenuSerializer(serializers.ModelSerializer):
@@ -20,7 +20,7 @@ class RestaurantMenuSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "menu_items"]
+        fields = ["id", "name", "image_url", "is_active", "menu_items"]
 
     def get_menu_items(self, restaurant):
         available = restaurant.menu_items.filter(is_available=True)

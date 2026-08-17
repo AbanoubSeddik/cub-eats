@@ -119,13 +119,33 @@ class DashboardWhoAmIView(APIView):
     """GET /api/dashboard/me/ — resolves a dashboard_token to a restaurant
     name, so the dashboard can show "Campus Kebab House" instead of a bare
     token, and so a pasted/linked token can be validated before navigating
-    into the queue screen."""
+    into the queue screen. Also returns is_active so the queue screen's
+    open/closed toggle can render its initial state without a second call."""
 
     authentication_classes = [DashboardTokenAuthentication]
     permission_classes = [IsDashboardRestaurant]
 
     def get(self, request):
-        return Response({"id": request.user.id, "name": request.user.name})
+        return Response({"id": request.user.id, "name": request.user.name, "is_active": request.user.is_active})
+
+
+class DashboardSetActiveView(APIView):
+    """PATCH /api/dashboard/status/ — lets a restaurant self-manage its
+    open/closed status from the dashboard, instead of needing Django admin
+    for something as routine as closing early. Deliberately reachable even
+    while already closed (DashboardTokenAuthentication doesn't filter by
+    is_active) so a restaurant can always reopen itself."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def patch(self, request):
+        is_active = request.data.get("is_active")
+        if not isinstance(is_active, bool):
+            return Response({"detail": "is_active must be a boolean"}, status=status.HTTP_400_BAD_REQUEST)
+        request.user.is_active = is_active
+        request.user.save(update_fields=["is_active"])
+        return Response({"is_active": request.user.is_active})
 
 
 class _DashboardOrderActionView(APIView):

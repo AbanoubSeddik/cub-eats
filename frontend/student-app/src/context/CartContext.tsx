@@ -6,8 +6,15 @@ export interface CartLine {
   quantity: number;
 }
 
+// Just the identity fields the cart actually needs to snapshot (rendered
+// in CartScreen's header, matched by id against RestaurantMenuScreen) —
+// deliberately not the full RestaurantSummary, so is_active (only ever
+// relevant live, not as a stored snapshot that could go stale) doesn't
+// need to be threaded through every call site that builds one of these.
+export type CartRestaurant = Pick<RestaurantSummary, "id" | "name" | "image_url">;
+
 interface CartState {
-  restaurant: RestaurantSummary | null;
+  restaurant: CartRestaurant | null;
   lines: CartLine[];
 }
 
@@ -17,9 +24,9 @@ interface CartContextValue extends CartState {
   /** Adds one unit of menuItem. Returns false (no-op) if the cart already
    * holds items from a different restaurant — the caller should confirm
    * with the user and call replaceRestaurant() first. */
-  addItem: (restaurant: RestaurantSummary, menuItem: MenuItem) => boolean;
+  addItem: (restaurant: CartRestaurant, menuItem: MenuItem) => boolean;
   updateQuantity: (menuItemId: number, quantity: number) => void;
-  replaceRestaurant: (restaurant: RestaurantSummary) => void;
+  replaceRestaurant: (restaurant: CartRestaurant) => void;
   clear: () => void;
 }
 
@@ -57,7 +64,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setState(next);
   };
 
-  const addItem = (restaurant: RestaurantSummary, menuItem: MenuItem) => {
+  const addItem = (restaurant: CartRestaurant, menuItem: MenuItem) => {
     const current = stateRef.current;
     if (current.restaurant && current.restaurant.id !== restaurant.id) {
       return false;
@@ -79,7 +86,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     commit({ restaurant: lines.length > 0 ? current.restaurant : null, lines });
   };
 
-  const replaceRestaurant = (restaurant: RestaurantSummary) => {
+  const replaceRestaurant = (restaurant: CartRestaurant) => {
     commit({ restaurant, lines: [] });
   };
 

@@ -53,4 +53,9 @@ export const api = {
     }),
   outForDelivery: (token: string, orderId: number) =>
     request<Order>(token, `/api/orders/${orderId}/out-for-delivery/`, { method: "POST" }),
+  setActive: (token: string, isActive: boolean) =>
+    request<{ is_active: boolean }>(token, "/api/dashboard/status/", {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: isActive }),
+    }),
 };

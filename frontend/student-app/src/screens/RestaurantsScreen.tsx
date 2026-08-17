@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import type { RestaurantSummary } from "../lib/types";
-import { Card } from "../components/ui";
+import { Badge, Card } from "../components/ui";
 import { RestaurantAvatar } from "../components/RestaurantAvatar";
 
 export function RestaurantsScreen() {
@@ -26,10 +26,19 @@ export function RestaurantsScreen() {
 
       <div className="space-y-sm">
         {restaurants?.map((restaurant) => (
+          // Closed restaurants stay in the list (not filtered out) — just
+          // badged and slightly dimmed — so a student can still see what's
+          // on the menu; ordering itself is what's blocked (see
+          // RestaurantMenuScreen + server-side enforcement).
           <Link key={restaurant.id} to={`/restaurants/${restaurant.id}`} className="block">
-            <Card className="flex items-center gap-3 hover:shadow-[0_2px_4px_rgba(0,32,77,0.08),0_8px_20px_rgba(0,32,77,0.12)] dark:hover:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_8px_20px_rgba(0,0,0,0.4)] transition-shadow duration-150">
+            <Card
+              className={`flex items-center gap-3 hover:shadow-[0_2px_4px_rgba(0,32,77,0.08),0_8px_20px_rgba(0,32,77,0.12)] dark:hover:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_8px_20px_rgba(0,0,0,0.4)] transition-shadow duration-150 ${
+                restaurant.is_active ? "" : "opacity-60"
+              }`}
+            >
               <RestaurantAvatar name={restaurant.name} imageUrl={restaurant.image_url} size={56} />
               <span className="flex-1 text-base font-medium text-navy">{restaurant.name}</span>
+              {!restaurant.is_active && <Badge color="var(--color-navy-solid)">Closed</Badge>}
               <span className="text-navy/25">&#8250;</span>
             </Card>
           </Link>

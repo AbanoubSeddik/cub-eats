@@ -23,7 +23,12 @@ class DashboardTokenAuthentication(BaseAuthentication):
 
         token = auth_header[len(self.keyword) + 1 :].strip()
         try:
-            restaurant = Restaurant.objects.get(dashboard_token=token, is_active=True)
+            # Deliberately not filtered by is_active: a closed restaurant
+            # must still be able to reach its own dashboard, or self-service
+            # reopening (see the toggle-active endpoint) would be
+            # impossible — is_active is enforced only where it actually
+            # matters (student-facing browsing/ordering).
+            restaurant = Restaurant.objects.get(dashboard_token=token)
         except (Restaurant.DoesNotExist, ValueError, ValidationError):
             # dashboard_token is a UUIDField: a syntactically-invalid UUID
             # (e.g. a mistyped paste) raises Django's ValidationError, not

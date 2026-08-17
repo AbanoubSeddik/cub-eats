@@ -18,6 +18,7 @@ export interface RestaurantSummary {
   id: number;
   name: string;
   image_url: string | null;
+  is_active: boolean;
 }
 
 export interface MenuItem {
@@ -32,6 +33,7 @@ export interface RestaurantMenu {
   id: number;
   name: string;
   image_url: string | null;
+  is_active: boolean;
   menu_items: MenuItem[];
 }
 
