@@ -48,7 +48,12 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
           <div className="h-1.5 w-10 rounded-full bg-navy/15" />
         </div>
         {title && <h2 className="text-title text-navy px-page pt-2">{title}</h2>}
-        <div className="px-page pb-page pt-3">{children}</div>
+        {/* Sheet content sits flush with the bottom of the viewport (no
+            further chrome below it), so it needs the same home-indicator
+            clearance as the fixed bars above. */}
+        <div className="px-page pt-3" style={{ paddingBottom: "max(var(--spacing-page), env(safe-area-inset-bottom))" }}>
+          {children}
+        </div>
       </div>
     </div>
   );

@@ -10,14 +10,19 @@ export function Layout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-light-grey">
-      <header className="sticky top-0 z-20 bg-surface border-b border-navy/10">
+      {/* pt-[env(safe-area-inset-top)] on the header itself (not the inner
+          content div) so the bg-surface fill extends under the status
+          bar/Dynamic Island in the Capacitor native shell instead of
+          leaving a gap above the colored bar. Falls back to 0 in a browser
+          tab, where the env() var is unset. */}
+      <header className="sticky top-0 z-20 bg-surface border-b border-navy/10 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto max-w-2xl flex items-center justify-between px-page py-3">
           <Link to="/restaurants" className="font-extrabold text-lg tracking-tight text-navy">
             CUB Eats
           </Link>
 
           <button
-            onClick={() => navigate("/")}
+            onClick={() => navigate("/drop-off")}
             className="flex items-center gap-1.5 text-sm text-navy/60 hover:text-navy max-w-[45%] truncate"
           >
             {selected ? (

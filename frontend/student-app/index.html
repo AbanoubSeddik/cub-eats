@@ -3,7 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: required for env(safe-area-inset-*) to resolve
+         to anything but 0px, in both mobile Safari and Capacitor's WKWebView
+         — without it the app never draws under the notch/home-indicator
+         areas, so the safe-area padding added to Layout's header and the
+         fixed bottom bars/sheets would silently be a no-op. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1e63c4" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141414" />
     <title>CUB Eats</title>
