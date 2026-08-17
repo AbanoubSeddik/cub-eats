@@ -30,11 +30,20 @@ export function LocationPickerScreen() {
 
   const chooseDropPoint = (college: College, dropPoint: DropPoint) => {
     select(college, dropPoint);
-    navigate("/restaurants");
+    // Always continues to checkout — this screen is reached both from the
+    // cart (mid-order, a real cart is waiting) and from the header's
+    // "change drop-off" affordance from anywhere in the app. Checkout's own
+    // cartEmpty guard bounces back to /restaurants in the latter case, so
+    // there's no wrong destination to special-case here.
+    navigate("/checkout");
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-57px)]">
+    // -env(safe-area-inset-top): Layout's header grew by that amount to
+    // clear the status bar/Dynamic Island (see Layout.tsx), so this
+    // screen's own "fill the rest of the viewport" calc needs to shrink by
+    // the same amount or it overshoots the bottom of the screen.
+    <div className="flex flex-col h-[calc(100vh-57px-env(safe-area-inset-top))]">
       <div className="px-page pt-page pb-2">
         <h1 className="text-title text-navy">Where should we drop off?</h1>
         <p className="text-body text-navy/60 mt-1">Pick your college — tap Krupp or Mercator for a specific block.</p>

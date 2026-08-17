@@ -6,7 +6,6 @@ import { api, ApiError } from "../lib/api";
 import type { MenuItem, OrderHistoryEntry } from "../lib/types";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
 import { RestaurantAvatar } from "../components/RestaurantAvatar";
-import { OtpLogin } from "../components/OtpLogin";
 
 interface ReorderPreview {
   order: OrderHistoryEntry;
@@ -36,14 +35,9 @@ export function OrderHistoryScreen() {
       .catch((err) => setError(err instanceof ApiError ? err.detail : "Couldn't load your order history."));
   }, [auth]);
 
-  if (!auth) {
-    return (
-      <div className="px-page py-page">
-        <h1 className="text-title text-navy mb-4">Your orders</h1>
-        <OtpLogin />
-      </div>
-    );
-  }
+  // RequireAuth guarantees `auth` is set for every route this screen is
+  // reachable from — this narrows the type for auth.token above/below.
+  if (!auth) return null;
 
   const startReorder = async (order: OrderHistoryEntry) => {
     setRowError(null);

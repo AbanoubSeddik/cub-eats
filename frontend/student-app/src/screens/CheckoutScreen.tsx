@@ -10,11 +10,10 @@ import { formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
 import { StepProgress } from "../components/StepProgress";
-import { DropOffPicker } from "../components/DropOffPicker";
-import { Button, Card, Sheet } from "../components/ui";
+import { Button, Card } from "../components/ui";
 import { useTheme } from "../context/ThemeContext";
 
-const STEP_LABELS = ["Confirm drop-off", "Payment method", "Service fee"];
+const STEP_LABELS = ["Payment method", "Service fee"];
 
 export function CheckoutScreen() {
   const cart = useCart();
@@ -25,26 +24,24 @@ export function CheckoutScreen() {
 
   const [step, setStep] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkout, setCheckout] = useState<{ clientSecret: string; stripePromise: Promise<Stripe | null> } | null>(null);
 
   const cartEmpty = cart.lines.length === 0 || !cart.restaurant;
 
-  // Auth now happens at the cart screen, not here — a direct/deep link to
-  // /checkout while unauthenticated just bounces back to where the OTP
-  // prompt actually lives, same pattern as the existing cartEmpty/selected
-  // guards below.
+  // Drop-off is now chosen at its own dedicated step before checkout (see
+  // CLAUDE.md's Login -> Restaurant -> Drop off -> Checkout flow) — a
+  // direct/deep link to /checkout with no drop-off chosen yet bounces there
+  // instead of into an editable step within checkout itself.
   useEffect(() => {
     if (cartEmpty) navigate("/restaurants", { replace: true });
-    else if (!selected) navigate("/", { replace: true });
-    else if (!auth) navigate("/cart", { replace: true });
-  }, [cartEmpty, selected, auth, navigate]);
+    else if (!selected) navigate("/drop-off", { replace: true });
+  }, [cartEmpty, selected, navigate]);
 
-  // Step 3 (index 2) starts the Stripe PaymentIntent as soon as it's
-  // reached, instead of behind its own extra "continue to payment" tap —
-  // arriving at the step IS the action now.
+  // Step 2 (index 1, the last step) starts the Stripe PaymentIntent as soon
+  // as it's reached, instead of behind its own extra "continue to payment"
+  // tap — arriving at the step IS the action now.
   useEffect(() => {
     // Guard only checks `checkout`, not `loading`: under StrictMode's dev
     // double-invoke, the first effect instance's cleanup fires almost
@@ -54,7 +51,7 @@ export function CheckoutScreen() {
     // already true from the first's now-abandoned setLoading(true) and
     // never fire its own request, permanently wedging the screen on
     // "Starting payment…" with no request left to resolve it.
-    if (step !== 2 || checkout) return;
+    if (step !== 1 || checkout) return;
     let cancelled = false;
     setError(null);
     setLoading(true);
@@ -76,6 +73,9 @@ export function CheckoutScreen() {
     };
   }, [step, checkout]);
 
+  // RequireAuth already guarantees `auth` is set for every route this
+  // screen can be reached from — this is a type-narrowing check for
+  // `auth.token` below, not a real redirect path.
   if (cartEmpty || !selected || !auth) return null;
 
   const placeOrder = async (paymentIntentId: string) => {
@@ -103,56 +103,55 @@ export function CheckoutScreen() {
     <div className="px-page py-page pb-8">
       <h1 className="text-title text-navy mb-3">Checkout</h1>
 
+      {/* Order + drop-off are context now, not steps — both were already
+          decided (drop-off at its own dedicated screen, items back in the
+          cart), so they're shown for confirmation only. "Change" on
+          drop-off routes back to that dedicated screen instead of
+          reopening an inline editor here. */}
+      <Card className="mb-sm">
+        <h2 className="text-label text-navy/50 mb-2">Order</h2>
+        <ul className="text-sm text-navy/80 space-y-1 mb-2">
+          {cart.lines.map((line) => (
+            <li key={line.menuItem.id} className="flex justify-between">
+              <span>
+                {line.quantity}&times; {line.menuItem.name}
+              </span>
+              <span>&euro;{(parseFloat(line.menuItem.price) * line.quantity).toFixed(2)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-between text-sm font-medium text-navy border-t border-navy/10 pt-2">
+          <span>Food subtotal (pay on delivery)</span>
+          <span className="text-price">&euro;{formatCents(cart.totalCents)}</span>
+        </div>
+      </Card>
+
+      <Card className="mb-md">
+        <h2 className="text-label text-navy/50 mb-2">Deliver to</h2>
+        <button
+          onClick={() => navigate("/drop-off")}
+          className="w-full flex items-center gap-2 rounded-full border border-navy/20 pl-1.5 pr-4 py-1.5 hover:bg-navy/5 transition-colors duration-150"
+        >
+          <span className="h-6 w-6 rounded-full shrink-0" style={{ backgroundColor: selected.college.primary_color }} />
+          <span className="text-sm font-medium text-navy flex-1 text-left">{dropOffLabel}</span>
+          <span className="text-sm text-mobility-blue font-medium">Change</span>
+        </button>
+      </Card>
+
       <div className="mb-5">
-        <StepProgress currentStep={step} totalSteps={3} />
+        <StepProgress currentStep={step} totalSteps={2} />
         <p className="text-label text-navy/40 mt-1.5">
-          Step {step + 1} of 3 — {STEP_LABELS[step]}
+          Step {step + 1} of 2 — {STEP_LABELS[step]}
         </p>
       </div>
 
-      {/* Horizontal slide between steps: all 3 panels sit side by side in
-          a nowrap flex row (each panel is the full width of this
+      {/* Horizontal slide between steps: both panels sit side by side in a
+          nowrap flex row (each panel is the full width of this
           overflow-hidden viewport), and the row translates by one panel-
           width per step. */}
       <div className="overflow-hidden">
         <div className="flex transition-transform duration-[280ms] ease-out" style={{ transform: `translateX(-${step * 100}%)` }}>
           <div className="w-full shrink-0 pr-px">
-            <Card className="mb-sm">
-              <h2 className="text-label text-navy/50 mb-2">Order</h2>
-              <ul className="text-sm text-navy/80 space-y-1 mb-2">
-                {cart.lines.map((line) => (
-                  <li key={line.menuItem.id} className="flex justify-between">
-                    <span>
-                      {line.quantity}&times; {line.menuItem.name}
-                    </span>
-                    <span>&euro;{(parseFloat(line.menuItem.price) * line.quantity).toFixed(2)}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex justify-between text-sm font-medium text-navy border-t border-navy/10 pt-2">
-                <span>Food subtotal (pay on delivery)</span>
-                <span className="text-price">&euro;{formatCents(cart.totalCents)}</span>
-              </div>
-            </Card>
-
-            <Card className="mb-md">
-              <h2 className="text-label text-navy/50 mb-2">Deliver to</h2>
-              <button
-                onClick={() => setPickerOpen(true)}
-                className="w-full flex items-center gap-2 rounded-full border border-navy/20 pl-1.5 pr-4 py-1.5 hover:bg-navy/5 transition-colors duration-150"
-              >
-                <span className="h-6 w-6 rounded-full shrink-0" style={{ backgroundColor: selected.college.primary_color }} />
-                <span className="text-sm font-medium text-navy flex-1 text-left">{dropOffLabel}</span>
-                <span className="text-sm text-mobility-blue font-medium">Change</span>
-              </button>
-            </Card>
-
-            <Button variant="primary" fullWidth onClick={() => setStep(1)}>
-              Continue
-            </Button>
-          </div>
-
-          <div className="w-full shrink-0 px-px">
             <Card className="mb-md">
               <h2 className="text-label text-navy/50 mb-2">Pay the restaurant/driver with</h2>
               <div className="flex gap-2">
@@ -170,14 +169,9 @@ export function CheckoutScreen() {
               </div>
             </Card>
 
-            <div className="flex gap-2">
-              <Button variant="secondary" fullWidth onClick={() => setStep(0)}>
-                Back
-              </Button>
-              <Button variant="primary" fullWidth onClick={() => setStep(2)}>
-                Continue
-              </Button>
-            </div>
+            <Button variant="primary" fullWidth onClick={() => setStep(1)}>
+              Continue
+            </Button>
           </div>
 
           <div className="w-full shrink-0 pl-px">
@@ -200,16 +194,12 @@ export function CheckoutScreen() {
               )}
             </Card>
 
-            <Button variant="secondary" fullWidth onClick={() => setStep(1)}>
+            <Button variant="secondary" fullWidth onClick={() => setStep(0)}>
               Back
             </Button>
           </div>
         </div>
       </div>
-
-      <Sheet open={pickerOpen} onClose={() => setPickerOpen(false)} title="Change drop-off">
-        <DropOffPicker onSelected={() => setPickerOpen(false)} />
-      </Sheet>
     </div>
   );
 }

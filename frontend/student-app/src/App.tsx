@@ -1,6 +1,7 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
-import { RequireLocation } from "./components/RequireLocation";
+import { RequireAuth } from "./components/RequireAuth";
+import { LoginScreen } from "./screens/LoginScreen";
 import { LocationPickerScreen } from "./screens/LocationPickerScreen";
 import { RestaurantsScreen } from "./screens/RestaurantsScreen";
 import { RestaurantMenuScreen } from "./screens/RestaurantMenuScreen";
@@ -19,13 +20,26 @@ function App() {
           it can be reviewed without touching the real flow below. */}
       <Route path="/design-system" element={<DesignSystemDemo />} />
 
-      <Route element={<Layout />}>
-        <Route path="/" element={<LocationPickerScreen />} />
+      {/* Auth is the first gate on the whole app now — nothing below,
+          including restaurant browsing, is reachable while logged out. */}
+      <Route path="/login" element={<LoginScreen />} />
 
-        <Route element={<RequireLocation />}>
+      <Route element={<RequireAuth />}>
+        <Route element={<Layout />}>
+          <Route path="/" element={<Navigate to="/restaurants" replace />} />
+
+          {/* Restaurant discovery is the new post-login home — no drop-off
+              prerequisite to browse (the old RequireLocation gate is gone).
+              Drop-off is chosen later, once there's actually a cart to
+              deliver. */}
           <Route path="/restaurants" element={<RestaurantsScreen />} />
           <Route path="/restaurants/:id" element={<RestaurantMenuScreen />} />
           <Route path="/cart" element={<CartScreen />} />
+
+          {/* Relocated from "/" — now a dedicated step between cart and
+              checkout instead of the app's entry point. */}
+          <Route path="/drop-off" element={<LocationPickerScreen />} />
+
           <Route path="/checkout" element={<CheckoutScreen />} />
           <Route path="/history" element={<OrderHistoryScreen />} />
           <Route path="/orders/:id/confirmed" element={<OrderConfirmedScreen />} />
