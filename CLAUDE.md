@@ -581,9 +581,7 @@ accidental broad `git add .` later.
 With every original functional gap closed, a review of what a real pilot would expose surfaced
 further items:
 
-- **In progress: restaurant open/closed status**, surfaced to students (badge + order-blocking
-  banner on a closed restaurant, server-side enforcement) and self-managed by the restaurant via a
-  new dashboard toggle (not just Django admin) — this is what makes it usable day-to-day.
+- ~~Restaurant open/closed status~~ — **done**, see Build status below.
 - **Not yet addressed — refund handling on refusal.** When a restaurant refuses an order, the
   student has already paid the service fee. No refund policy/mechanism exists yet. Real trust risk
   for first real users; needs a decision (auto-refund via Stripe is the clean default) before pilot.
@@ -600,8 +598,7 @@ further items:
 Additional structural gaps worth deliberate scope calls (not silently fixed): shared UI-primitive
 component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusChip/Sheet, see Visual
 redesign slices below) but is only wired into 8 of the app's screens so far, not the location picker;
-`MenuItem` has no `image_url` field; `Restaurant.is_active` exists on the backend but isn't surfaced
-in the frontend at all; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
+`MenuItem` has no `image_url` field; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
 state); no item notes/customization (matches `OrderItem` having none — a real scope decision, not a
 bug); no safe-area-inset handling on fixed bottom bars.
 
@@ -669,6 +666,47 @@ this work.
 **Also still open, unchanged by this decision:** the tunnel-based real-phone testing (Cloudflare
 Tunnel/ngrok) requested earlier remains the right way to test on real devices *before* any of this
 Capacitor work, and is a useful sanity check even after it's built.
+
+**Safe-area-inset fix — done, committed `994dbcf`.** The Capacitor Stage 1 finding above
+(header rendering partly under the status bar/Dynamic Island) is fixed: `viewport-fit=cover` added
+to the viewport meta tag (without it `env(safe-area-inset-*)` always resolves to `0px` in both
+mobile Safari and Capacitor's WKWebView — the real fix, everything else was inert without it),
+`padding-top: env(safe-area-inset-top)` on `Layout`'s header itself (not its inner content div, so
+the `bg-surface` fill extends under the notch), matching `padding-bottom` on `Sheet`'s bottom panel
+and the fixed bars in `CartScreen`/`RestaurantMenuScreen`. Verified live in the iOS Simulator (real
+`xcodebuild` + `simctl`, not browser devtools, which doesn't simulate real safe-area insets) — header
+now clears the Dynamic Island with no gap, the cart's sticky bottom bar clears the home indicator;
+confirmed a true no-op in a browser tab.
+
+**Restaurant open/closed status — done, committed `701293f`.** `Restaurant.is_active` (already
+existed) is now surfaced instead of used as a list filter: `RestaurantListView`/`RestaurantMenuView`
+show closed restaurants too, serializers expose `is_active`, order-placement enforcement was already
+in place at `OrderCreateSerializer`. New `PATCH /api/dashboard/status/` lets a restaurant flip its
+own status; `DashboardWhoAmIView` returns it too for the dashboard's initial toggle state. **Real bug
+found and fixed**: `DashboardTokenAuthentication` and `RestaurantDashboardConsumer` both filtered
+their token lookup by `is_active=True` — a restaurant that closed itself would have been locked out
+of its own dashboard, unable to ever reopen without Django admin, defeating the entire point of a
+self-service toggle. `is_active` is no longer part of dashboard auth. Student app: closed restaurants
+get a neutral "Closed" badge (not Diversity Red — routine, not destructive) and stay in the list;
+the menu screen blocks ordering with a banner. Restaurant dashboard: a pill toggle in the header.
+Verified live end-to-end including the auth-lockout fix specifically: toggled closed, then toggled
+back open again from the (still-closed) dashboard.
+
+**Student app flow restructure — done, committed `0a77970`.** Auth is now the first gate on the
+whole app (`RequireAuth`, mirroring the restaurant dashboard's own), restaurant discovery is the
+post-login home (`RequireLocation` deleted), and `LocationPickerScreen` relocated from `"/"` to
+`/drop-off`, its own dedicated step between cart and checkout. `CheckoutScreen` dropped from 3 steps
+to 2 (payment method, service fee) — drop-off is read-only context there now (a "Change" link routes
+back to `/drop-off`) instead of an inline `Sheet`-editable step; the now-unused `DropOffPicker` was
+deleted. `CartScreen`'s primary button adapts ("Choose drop-off" vs "Checkout") based on whether
+`LocationContext` already has a selection — this also covers the "stale cart from before this
+change" case for free, since a persisted drop-off just resolves straight to "Checkout." Judgment
+calls: drop-off selection always continues to `/checkout` regardless of entry point (safe because of
+Checkout's existing empty-cart guard); a deep link to `/checkout` with no drop-off chosen redirects
+to `/drop-off` instead of `"/"`, which no longer hosts the picker. Verified live end-to-end:
+unauthenticated redirect to login, pre-drop-off browsing, cart's dynamic button, drop-off landing on
+the 2-step checkout, PaymentIntent auto-start (Stripe's PCI-isolated iframe remains the one link
+automation can't click through, same documented limitation as every prior checkout slice).
 
 ## Go-to-market (not a build task, context only)
 
