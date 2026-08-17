@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CUB Eats</string>
+    <string name="title_activity_main">CUB Eats</string>
+    <string name="package_name">com.cubeats.student</string>
+    <string name="custom_url_scheme">com.cubeats.student</string>
+</resources>

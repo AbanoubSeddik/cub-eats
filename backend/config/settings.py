@@ -12,7 +12,13 @@ if env_file.exists():
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-secret-key-change-me")
 DEBUG = env.bool("DJANGO_DEBUG", default=True)
-ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+# 10.0.2.2 is the Android emulator's alias for the host machine's localhost
+# (its own loopback address maps to the emulator itself, not the host) — the
+# student app running inside the Capacitor Android emulator hits the backend
+# at http://10.0.2.2:8000, so the Host header it sends needs to be allowed
+# here. No iOS equivalent needed: the iOS Simulator shares the host's
+# network stack, so plain "localhost" already covers it.
+ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1", "10.0.2.2"])
 
 INSTALLED_APPS = [
     # Must precede django.contrib.staticfiles so `manage.py runserver` uses
@@ -108,12 +114,18 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
 }
 
-# Vite dev server origins for the student PWA (5173) / restaurant dashboard (5174).
+# Vite dev server origins for the student PWA (5173) / restaurant dashboard
+# (5174), plus the two origins the student app's Capacitor WebView sends
+# once it's running as a native shell instead of a browser tab:
+# capacitor://localhost on iOS, http://localhost (no port — it's a virtual
+# server, not a real one) on Android. The restaurant dashboard stays
+# web-only (see CLAUDE.md), so it never needs either of these.
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS",
     default=[
         "http://localhost:5173", "http://127.0.0.1:5173",
         "http://localhost:5174", "http://127.0.0.1:5174",
+        "capacitor://localhost", "http://localhost",
     ],
 )
 

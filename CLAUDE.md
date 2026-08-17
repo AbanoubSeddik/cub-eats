@@ -218,7 +218,12 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
   verified end-to-end against the *real* Twilio API with placeholder creds (got the expected 404
   from Twilio, proving the full chain works — will just succeed once real creds are dropped in).
   Twilio trial accounts can only send to manually-verified numbers — fine for solo testing, will
-  need account upgrade before real multi-student testing.
+  need account upgrade before real multi-student testing. **Confirmed blocker as of testing:**
+  Twilio requires paid account credit before it will actually send OTP SMS (401 "no requested
+  permission" on trial with insufficient/no funds) — this is a real, non-code blocker; needs the
+  Twilio account topped up before end-to-end OTP can be tested with real SMS delivery. Parallel
+  track item, same category as the Stripe business-verification note above — doesn't block further
+  development, blocks real testing/launch.
 - **Student PWA** (`frontend/student-app/`): Vite + React + TypeScript + Tailwind v4, installable
   (manifest + service worker generated in production build). Verified live in-browser:
   - Location picker uses a **real Leaflet + OpenStreetMap map** (see Location picker section above)
@@ -313,6 +318,41 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
     files). The pre-existing `CartContext` stale-closure bug remains unfixed, still out of scope.
   - Not yet committed — do this in the next session.
 
+**Bug-fixing pass (post-Slice-C):** Slice C committed as `064a9e4`. Then:
+
+- **Fixed — CartContext stale-closure bug** (the one documented above): `addItem` now reads from a
+  `stateRef` updated synchronously on every write (`commit()`), instead of a closed-over `state`
+  value — fixes the root cause for any future chained cart calls, not just this one call site.
+  Verified live: cross-restaurant switch now correctly lands the triggering item.
+- **Fixed — Leaflet `Invalid LatLng (NaN, NaN)`** (`CampusMap.tsx`), reproducible on every location-
+  picker load (~8 uncaught errors/load) — a single `requestAnimationFrame` wasn't always enough for
+  the CSS aspect-ratio container to lay out. Replaced with a poll-until-sized loop (capped at 30
+  frames).
+- **Fixed — no WebSocket reconnect** (`OrderStatusScreen.tsx`) — a dropped connection silently
+  stalled tracking forever. Added reconnect with capped exponential backoff, an order re-fetch on
+  every reconnect (catches up on any status change missed while disconnected), and a minimal
+  "Reconnecting to live updates…" indicator. Verified by killing the backend mid-session and
+  confirming auto-recovery + catch-up.
+- **Fixed — TypeScript `strict` mode was never enabled** (`tsconfig.app.json`) — enabled it, zero
+  new errors surfaced, kept as a free safety win.
+- **Fixed — Stripe `create_service_fee_intent()` had no error handling** (`stripe_client.py`),
+  unlike every other external-API call site in the codebase — a Stripe outage/bad key raised an
+  unhandled `StripeError` → raw 500. Now returns a graceful 502 JSON error, matching the existing
+  Twilio-failure pattern.
+- **Fixed — malformed dashboard/student tokens crashed with a raw 500** (WebSocket consumer +
+  both HTTP authentication classes) — a token matching the URL regex's shape but not valid UUID
+  grouping raised an uncaught `ValidationError`. **Security-relevant**: this leaked a full Django
+  debug traceback to the client. Most reachable via the dashboard's manual-token-paste login. All
+  three sites now return the same clean 403/close(4004) used for "token not found." Verified live
+  with valid tokens still working.
+- **Audited, no bug found**: `AuthContext`/`LocationContext` (neither has the stale-closure
+  bug's two preconditions), React key warnings (none), `any` usage (none), Twilio OTP failure
+  handling (already solid), malformed-request validation on order endpoints (solid), the state
+  machine itself (no gaps).
+- **Explicitly not touched** (per scope): reorder/history, auth placement in checkout, cart fee
+  visibility, location picker's visual styling (the NaN fix above is a bug fix, not a visual pass).
+- Not yet committed as of this report — commit before the next slice.
+
 **Not yet built:** driver flow (deferred per CLAUDE.md scope). Location picker screen
 (`LocationPickerScreen.tsx`/`CampusMap.tsx`) has not been touched by any redesign slice yet — still
 on its original ad hoc styling.
@@ -338,10 +378,64 @@ redesign is split into bounded slices rather than one uncontrolled task:
   interactions are now live. See Build status for full details.
 - **Not yet touched:** the location picker screen (`LocationPickerScreen.tsx`/`CampusMap.tsx`) is
   still on its original ad hoc styling — deliberately out of scope for A/B/C so far.
-- **Later slices (order not yet fixed beyond A/B/C):** functional fixes (reorder/history screen,
-  moving auth earlier in the funnel, fee visibility on the cart screen, an order-confirmation
-  moment), checkout restructure, restaurant/menu discovery visual pass, location picker visual pass,
-  responsive/accessibility polish.
+- **Slice D (done): location picker visual pass.** Last student-app screen retrofitted onto the
+  design system — `LocationPickerScreen.tsx` now uses `Card` elevation for the map container and
+  college rows, `text-title`/`text-body` typography, and the real `Badge` component for the
+  "Selected" pill (was hand-rolled, untouched by A/B — verified this by checking, not assuming).
+  College colors correctly stay quarantined here (Badge tints with the college's own
+  `primary_color`, not Healthy Green). `CampusMap.tsx` needed zero changes — markers already used
+  college-quarantined colors correctly. Zero functional/logic changes; map pan/zoom/select/expand
+  verified identical. Committed `b1c8f79`.
+- **Slice E (done): restaurant dashboard visual pass.** Ported the full design system (typography,
+  color tokens, spacing, `Card`/`Badge`/`Input`/`StatusChip`, self-hosted Inter) to
+  `frontend/restaurant-dashboard/` — a separate Vite app untouched until now. `Button` ported with
+  an added `danger` variant (Diversity Red) for Refuse. Tuned for density per the existing
+  dashboard-tempo note: tighter grid gap, solid-filled (not outline) Accept/Refuse at full size for
+  instant glanceability, StatusChip colors now actually follow the real semantic rule (previous ad
+  hoc badge had `confirmed` as blue and `refused` as grey — neither matched the yellow/green/red
+  rule). Two real bugs introduced by the port, caught and fixed before committing: (1) `text-title`
+  (22px) card heading collided with the status chip and wrapped at the real ~320px card width in
+  the 3-column grid — dropped to `text-lg`; (2) `max-w-sm` silently resolved to 16px instead of
+  Tailwind's 24rem default, because the ported theme's custom `--spacing-sm: 1rem` shares the same
+  theme namespace Tailwind's `max-w-*` scale reads from — fixed with `max-w-[24rem]` (arbitrary
+  value bypasses the collision); confirmed the student app has no instance of this same collision.
+  No dashboard logic touched (WebSocket, the three action endpoints, token auth). Verified live
+  end-to-end: magic-link login, bad-token error, a live WS-pushed new order, Accept→Confirmed→Out
+  for Delivery, and Refuse-with-reason (DB-audit-confirmed the exact composed message). Committed
+  `daf5a46`.
+- **Slice F (done): checkout restructure — closes all 3 ranked functional gaps at once.**
+  - 3 visible steps in `CheckoutScreen.tsx`: (1) confirm drop-off — compact college-colored chip,
+    editable inline via a new `Sheet`-based `DropOffPicker` (deliberately not sharing a component
+    with `LocationPickerScreen` to avoid touching that already-verified Slice D); (2) payment method
+    (unchanged logic); (3) service fee — Stripe `PaymentIntent` now auto-starts on arrival at this
+    step. New `StepProgress` component: a single filling line (Mobility Blue), not dots, per the
+    route-fill motif. Horizontal `translateX` slide between steps.
+  - **Gap 1 closed** — OTP auth moved out of checkout entirely, now shown inline on `CartScreen` in
+    place of the Checkout button when unauthenticated ("Logged in as X · Log out" once
+    authenticated); `CheckoutScreen` redirects to `/cart` if reached unauthenticated.
+  - **Gap 2 closed** — service fee now visible on `CartScreen` from the moment a cart exists, via a
+    new `GET /api/payments/config/` endpoint that exposes the fee without creating a throwaway
+    Stripe `PaymentIntent` just to read it.
+  - **Gap 3 closed** — new `OrderConfirmedScreen` (`/orders/:id/confirmed`): order number in Display
+    type, "Sent to {restaurant}," auto-advances into tracking after 1.5s or one tap; a direct visit
+    with no router state steps straight through to tracking instead of showing an empty confirmation
+    (verified live).
+  - **Real bug found and fixed**: Step 3 wedged permanently on "Starting payment…" — a React
+    StrictMode double-effect interaction where the guard checked `loading` alongside `checkout`, so
+    the first (StrictMode-simulated) effect instance's abandoned `setLoading(true)` blocked the
+    second, surviving instance from ever firing its real request. Fixed by dropping `loading` from
+    the guard/dependency array. Verified fixed across a fresh reload and repeat run-through.
+  - Verified live through Stripe Element rendering (Card/MB WAY/Satispay) at step 3; the actual
+    `stripe.confirmPayment()` click-through remains the one link automation can't verify (Stripe's
+    PCI-isolated iframe, documented since the original Stripe integration) — **do another manual
+    click-through**, since the checkout flow changed structurally since the last one.
+  - Committed `fe2572d`, isolated cleanly from the still-uncommitted bug-fixing-pass changes despite
+    both touching `orders/views.py`/`orders/urls.py`.
+
+**Bug-fixing pass — committed as `b01a874`** (CartContext fix, WebSocket reconnect, CampusMap NaN
+fix, TS strict mode, 3 backend error-handling fixes incl. the security-relevant malformed-token
+crash). Working tree is now fully clean — every prior slice (A through F) and this pass are all
+committed.
 
 ## Design system — "The Short Walk"
 
@@ -414,24 +508,94 @@ references, pacing and behavior are not.
 
 ## Known frontend gaps (from the repository audit — address alongside or before visual redesign)
 
-Ranked by actual impact, not cosmetic severity:
+**All ranked functional gaps are now CLOSED.** Kept here for the historical record:
 
-1. **BUG — cross-restaurant "start new cart" silently drops the item.** `CartContext.tsx`'s
-   `addItem` reads `state.restaurant` from a stale closure, so when `RestaurantMenuScreen`'s confirm
-   flow calls `replaceRestaurant()` immediately followed by `addItem()` in the same handler, the
-   guard still sees the old restaurant and rejects the add. The restaurant switches but the item that
-   triggered the switch never makes it into the cart. Pre-existing (confirmed via `git diff` — not
-   introduced by the visual redesign slices), found during Slice B verification, not yet fixed since
-   both slices were scoped visual-only. Needs `addItem` to stop relying on a closed-over
-   `state.restaurant` as its source of truth.
-2. **No reorder/history screen or API method** — the single highest-leverage gap; without it, a
-   repeat order is *slower* than the WhatsApp workflow it replaces, undermining the core pitch.
-3. **OTP auth is sequenced inside checkout**, right before payment — should move earlier in the
-   funnel (first open, or at "View cart"), not just visually but structurally.
-4. **Service fee is invisible until checkout** — cart screen only shows food subtotal; the fee
-   amount is fixed/known and should be visible from the first moment a cart exists.
-5. **No order-confirmation moment** — `placeOrder()` success navigates straight to tracking with no
-   "Order placed!" beat, a missed trust moment right after a first-time real payment.
+1. ~~BUG — cross-restaurant "start new cart" silently drops the item~~ — **FIXED**, bug-fixing pass.
+2. ~~No reorder/history screen or API method~~ — **CLOSED**. New `GET /api/orders/mine/` +
+   `HistoryScreen`/`/history` route, reachable via a header icon. Reorder cross-references the
+   *current* live menu (skips items no longer available) and shows a Sheet-based confirmation —
+   with an explicit warning when it would replace a different restaurant's items already in the
+   cart — before repopulating the cart. Verified live: same-restaurant reorder, cross-restaurant
+   reorder-with-replace-warning, correct quantities landing in cart.
+3. ~~OTP auth is sequenced inside checkout~~ — **CLOSED (Slice F)**.
+4. ~~Service fee is invisible until checkout~~ — **CLOSED (Slice F)**.
+5. ~~No order-confirmation moment~~ — **CLOSED (Slice F)**.
+
+**New gap identified during end-to-end testing, now CLOSED: student phone number on the restaurant
+dashboard.** Added a new `OrderDashboardSerializer` (dashboard-only — deliberately kept separate
+from the public student-polling `OrderDetailView`, so phone numbers can never leak via a guessable
+order ID on the public endpoint) wired into the queue, all three action responses
+(accept/refuse/out-for-delivery), and the live WebSocket `order.new` push. Renders as a tap-to-call
+link on each dashboard order card. Verified both via REST and the real-time push, and confirmed it
+persists correctly through the Accept response.
+
+**Login confirmed by design, not a gap:** phone number + Twilio Verify OTP is the entire student
+auth system — no separate account/password, the `StudentSession` token from a successful verify is
+the only auth token in play.
+
+**Dark mode — done, committed `997f810`.** System-preference by default (media query on first
+load, via an anti-FOUC inline script in `index.html` applying the class before first paint), manual
+toggle (sun/moon icon in `Layout`'s header) overrides and persists via `localStorage`, stays
+live-synced to OS changes until the user picks one explicitly. Class-based `dark:` variant
+(`@custom-variant dark`), not a pure media query, specifically so the manual override is possible.
+Because almost every screen already consumed colors as CSS variables (not literal hex), redefining
+the neutral tokens under `.dark` re-themed most of the app with **zero component changes** — direct
+payoff of the Slice A token architecture. Semantic status colors, Mobility Blue, and college colors
+are explicitly unchanged in dark mode, per spec.
+What actually needed fixing (things not expressed as tokens): 2 solid-fill Navy usages (cart badge,
+selected payment chip) needed a new fixed `--color-navy-solid` since flipping Navy under them
+would've made them illegible; `Layout`'s icon links had no explicit text color at all (invisible on
+a dark header); restaurant-identity gradients faded to literal `white` (dark-aware
+`restaurantAccent()` variant + new `--color-surface` token fixed it); **Stripe's Payment Element
+needed an explicit `appearance.theme: 'night'/'stripe'` config** since it doesn't auto-inherit page
+theme — `key={theme}` added so a mid-checkout toggle properly re-themes an already-mounted Element;
+2 `hover:bg-light-grey` spots that were really hover-surface effects (would've matched the dark
+background exactly) fixed to `hover:bg-navy/5`; 2 arbitrary navy-tinted shadows got explicit `dark:`
+variants. Verified live across every screen in both directions (system default + manual override +
+persistence), including the real Stripe Element in dark mode and a full real order lifecycle with
+all semantic colors (StatusChip, route-fill, refused red, out-for-delivery banner) confirmed
+legible and correct. `tsc` and production build clean.
+
+**Refund handling on refusal — done, committed `98e9950`.** `Order.refund_status`
+(not_applicable/pending/succeeded/failed) + `stripe_refund_reference`, migrated.
+`stripe_client.refund_service_fee()` issues a full refund via `stripe.Refund.create()`, same
+error-wrapping pattern as the existing Stripe calls. `transition_order_status()` restructured so
+the atomic DB transition (status + `refund_status=PENDING`) commits first and independently — the
+actual Stripe refund attempt only happens *after* that commit, so a Stripe outage can never block
+or undo the refusal itself; the restaurant's refuse action always succeeds. Result updates
+`refund_status` to `SUCCEEDED`/`FAILED` and pushes a second WebSocket update. Failures are logged at
+`ERROR` with full traceback (not swallowed) and are a filterable `refund_status` column in Django
+admin, so a failed auto-refund is findable for manual follow-up. Student app's refused tracking
+screen shows the refund outcome (distinct honest copy per state) alongside the decline message,
+driven by both initial fetch and live WS push. Verified live and not mocked: a real Stripe test
+PaymentIntent refunded and independently confirmed via Stripe's own API (`refunded: true`), the
+live WS-driven path, and a simulated Stripe outage during refund (refusal still succeeded,
+`refund_status` correctly `failed`, nothing crashed).
+
+**Housekeeping:** a `token.txt` in the repo root (two dashboard tokens, untracked) should be added
+to `.gitignore` explicitly rather than left merely untracked — defense-in-depth against an
+accidental broad `git add .` later.
+
+## Pre-pilot gaps identified during real-world review (post feature-complete)
+
+With every original functional gap closed, a review of what a real pilot would expose surfaced
+further items:
+
+- **In progress: restaurant open/closed status**, surfaced to students (badge + order-blocking
+  banner on a closed restaurant, server-side enforcement) and self-managed by the restaurant via a
+  new dashboard toggle (not just Django admin) — this is what makes it usable day-to-day.
+- **Not yet addressed — refund handling on refusal.** When a restaurant refuses an order, the
+  student has already paid the service fee. No refund policy/mechanism exists yet. Real trust risk
+  for first real users; needs a decision (auto-refund via Stripe is the clean default) before pilot.
+- **Not yet addressed — order timeout/expiry.** If a restaurant never responds (misses the
+  notification, busy during rush), the order sits in `placed` forever with no student-facing signal
+  beyond a static tracking screen. The `expired` state was flagged as out-of-scope at project start;
+  worth revisiting given real restaurant staff will realistically miss notifications sometimes.
+- **Not code — GDPR privacy policy.** Real phone numbers + payments from real EU students requires
+  one before pilot launch, not after.
+- **Deliberately deprioritized for pilot scale:** order cancellation before restaurant response (not
+  a regression vs. WhatsApp, which also has no "unsend"); restaurant self-service menu-item
+  availability toggling (Django admin is an acceptable manual workaround for 4-6 restaurants).
 
 Additional structural gaps worth deliberate scope calls (not silently fixed): shared UI-primitive
 component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusChip/Sheet, see Visual
@@ -444,6 +608,67 @@ bug); no safe-area-inset handling on fixed bottom bars.
 Restaurant dashboard should share the same design tokens/system but prioritize density, legibility,
 and instant state-recognition over cinematic pacing — restaurant staff need to act on a queue card
 in seconds during a rush, not admire a transition.
+
+## Mobile app packaging — student app goes native, restaurant dashboard stays web
+
+**Decision (revisits an earlier scope choice — read this before assuming PWA-only anymore):** the
+original decision was "PWA to start, avoiding app-store friction," explicitly reasoned as matching
+the WhatsApp system's zero-onboarding advantage. That reasoning was reconsidered deliberately, not
+forgotten — the founder wants the **student-facing app to be a real downloadable app** (App
+Store/Play Store), specifically to support native features like push notifications done properly
+and, eventually, iOS Live Activities (lock-screen live status). **The restaurant dashboard stays
+exactly as it is** — a browser-based web app, no packaging needed; restaurant staff already have a
+device with a browser open, no benefit to a native wrap there.
+
+**Approach: Capacitor**, not a rewrite. Capacitor wraps the existing `frontend/student-app/`
+React/Vite codebase in a native shell — effectively 100% code reuse, every screen and the entire
+design system carries over unchanged. What's added on top: Xcode/Android Studio for builds, an
+Apple Developer account ($99/yr) and Google Play account ($25 one-time) for real store distribution,
+app review processes on both stores, and native push notifications (APNs/FCM) replacing the current
+web-push implementation — genuinely more reliable than web push, no iOS Safari PWA-install quirk.
+
+**Live Activities (iOS lock-screen live status) is explicitly NOT included in the base Capacitor
+wrap** — it needs custom native Swift code (a custom Capacitor plugin, not a standard one), and is
+being treated as a separate, later scope item once the base native app is working, not bundled into
+this work.
+
+**Staged plan:**
+
+- **Stage 1 — DONE (iOS verified live, Android blocked on local tooling).** Capacitor packages
+  (`@capacitor/core`/`cli`/`ios`/`android`) added to `frontend/student-app/`. App identity: name
+  **"CUB Eats"**, bundle ID `com.cubeats.student` — **placeholder**, chosen since no real registered
+  domain/company exists yet; reconsider before any real store submission. `capacitor.config.ts`:
+  `webDir: 'dist'` (matches Vite's existing output, no Vite config changes needed). This Capacitor
+  version uses **Swift Package Manager** for iOS plugins, not CocoaPods — no `Podfile`/CocoaPods
+  install actually needed, contrary to earlier expectation. `VITE_API_BASE_URL`/`VITE_WS_BASE_URL`
+  were already env-configurable from earlier tunnel-testing work; documented per-target values in
+  `.env.example` (iOS Simulator: `localhost` as-is; Android Emulator: `10.0.2.2`; real device: LAN
+  IP or tunnel). Backend: `DJANGO_ALLOWED_HOSTS` default now includes `10.0.2.2`,
+  `CORS_ALLOWED_ORIGINS` default now includes `capacitor://localhost` (iOS) and `http://localhost`
+  (Android's default scheme).
+  **iOS: live-verified, not just built.** Booted an iPhone 17 simulator, built via `xcodebuild`
+  against the generated `App.xcodeproj`, installed and launched via `simctl`. Real app renders
+  inside the native shell: live Leaflet/OSM map with real college markers, real data fetched from
+  the actual Django backend over plain HTTP, full design system (typography, dark mode, cards)
+  intact. Zero functional changes, as intended for a scaffolding stage.
+  **Found, not fixed (out of scope for this stage): no safe-area-inset-top padding on the fixed
+  header** — it renders partly under the status bar/Dynamic Island. Never surfaced in browser/PWA
+  testing since the browser/home-screen chrome already handled it; only visible now that the app
+  owns the full native screen. Almost certainly affects every screen, not just the one checked.
+  Needs `padding-top: env(safe-area-inset-top)` — worth fixing soon, it's a first-impression issue
+  on a real device.
+  **Android: not verified.** No Android SDK/`adb`/JDK on this machine. Platform added and
+  configured identically to iOS, but unbuildable until Android Studio is installed locally.
+  Not committed as of this report — commit before starting anything else.
+- **Stage 2 (after Stage 1, blocked on external account setup): native push notifications.**
+  Requires a Firebase project (FCM, for Android + as the common layer) and an Apple Developer
+  account with APNs configured (for iOS) — parallel-track external setup, same category as the
+  earlier Twilio/Stripe account requirements, not something Claude Code can do standalone.
+- **Stage 3 (later, separate scope): Live Activities.** Custom native plugin work, not started yet.
+
+**Also still open, unchanged by this decision:** the tunnel-based real-phone testing (Cloudflare
+Tunnel/ngrok) requested earlier remains the right way to test on real devices *before* any of this
+Capacitor work, and is a useful sanity check even after it's built.
 
 ## Go-to-market (not a build task, context only)
 

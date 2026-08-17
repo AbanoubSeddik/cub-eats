@@ -32,3 +32,21 @@ dist/
 # Docker
 postgres_data/
 redis_data/
+
+# Capacitor — iOS (ios/App itself is committed, per-machine build/user
+# state is not; no Pods/ — this Capacitor version resolves plugins via
+# Swift Package Manager instead of CocoaPods)
+frontend/student-app/ios/App/build/
+frontend/student-app/ios/App/App.xcworkspace/xcuserdata/
+frontend/student-app/ios/App/App.xcodeproj/xcuserdata/
+frontend/student-app/ios/App/App.xcodeproj/project.xcworkspace/xcuserdata/
+frontend/student-app/ios/.build/
+
+# Capacitor — Android (android/ itself is committed, build/cache output is
+# not; local.properties holds a machine-specific Android SDK path)
+frontend/student-app/android/.gradle/
+frontend/student-app/android/build/
+frontend/student-app/android/app/build/
+frontend/student-app/android/local.properties
+frontend/student-app/android/.idea/
+frontend/student-app/android/*.iml
