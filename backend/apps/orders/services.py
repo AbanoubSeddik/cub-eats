@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -12,12 +13,16 @@ logger = logging.getLogger(__name__)
 
 # placed -> confirmed -> out_for_delivery
 # placed -> refused
-# (cancelled/expired/delivered are deliberately not in scope yet — see CLAUDE.md)
+# placed -> cancelled (student, before the restaurant responds)
+# placed -> expired (system, restaurant never responded — see expire_stale_orders)
+# (delivered is deliberately not in scope yet — see CLAUDE.md)
 ALLOWED_TRANSITIONS = {
-    OrderStatus.PLACED: {OrderStatus.CONFIRMED, OrderStatus.REFUSED},
+    OrderStatus.PLACED: {OrderStatus.CONFIRMED, OrderStatus.REFUSED, OrderStatus.CANCELLED, OrderStatus.EXPIRED},
     OrderStatus.CONFIRMED: {OrderStatus.OUT_FOR_DELIVERY},
     OrderStatus.OUT_FOR_DELIVERY: set(),
     OrderStatus.REFUSED: set(),
+    OrderStatus.CANCELLED: set(),
+    OrderStatus.EXPIRED: set(),
 }
 
 # Which denormalized timestamp field on Order to stamp for a given status.
@@ -25,7 +30,16 @@ STATUS_TIMESTAMP_FIELD = {
     OrderStatus.CONFIRMED: "confirmed_at",
     OrderStatus.OUT_FOR_DELIVERY: "out_for_delivery_at",
     OrderStatus.REFUSED: "refused_at",
+    OrderStatus.CANCELLED: "cancelled_at",
+    OrderStatus.EXPIRED: "expired_at",
 }
+
+# The service fee has already been charged by the time any of these three
+# statuses is reached, and in all three the student didn't get what they
+# paid for — refused (restaurant declines), cancelled (student backs out
+# pre-confirm), expired (nobody responded in time). All three get the same
+# auto-refund treatment.
+REFUNDABLE_TERMINAL_STATUSES = {OrderStatus.REFUSED, OrderStatus.CANCELLED, OrderStatus.EXPIRED}
 
 
 class InvalidTransitionError(Exception):
@@ -76,7 +90,7 @@ def transition_order_status(*, order_id, to_status, actor, reason=""):
     """
     order = _apply_transition(order_id=order_id, to_status=to_status, actor=actor, reason=reason)
 
-    if to_status == OrderStatus.REFUSED and order.refund_status == RefundStatus.PENDING:
+    if to_status in REFUNDABLE_TERMINAL_STATUSES and order.refund_status == RefundStatus.PENDING:
         _attempt_refund(order)
 
     return order
@@ -114,7 +128,7 @@ def _apply_transition(*, order_id, to_status, actor, reason):
         setattr(order, timestamp_field, timezone.now())
         update_fields.append(timestamp_field)
 
-    if to_status == OrderStatus.REFUSED:
+    if to_status in REFUNDABLE_TERMINAL_STATUSES:
         # PENDING (not SUCCEEDED) here — the actual Stripe call happens in
         # _attempt_refund, after this transaction commits. NOT_APPLICABLE
         # only if there's genuinely nothing to refund (shouldn't happen for
@@ -140,14 +154,14 @@ def _apply_transition(*, order_id, to_status, actor, reason):
 
 
 def _attempt_refund(order):
-    """Best-effort, run only after the refusal has already committed (see
-    transition_order_status) — a Stripe failure here can never block or
-    undo the refusal. Not a silent swallow: logged at ERROR with the order
-    and payment reference, and recorded as refund_status=FAILED so it's
-    visible/filterable in the Django admin — someone still needs to issue
-    the refund manually if this happens. On success, pushes a second
-    WebSocket update so the student's tracking screen reflects the refund
-    without needing a reload.
+    """Best-effort, run only after the terminal transition (refused/
+    cancelled/expired) has already committed (see transition_order_status)
+    — a Stripe failure here can never block or undo that transition. Not a
+    silent swallow: logged at ERROR with the order and payment reference,
+    and recorded as refund_status=FAILED so it's visible/filterable in the
+    Django admin — someone still needs to issue the refund manually if this
+    happens. On success, pushes a second WebSocket update so the student's
+    tracking screen reflects the refund without needing a reload.
     """
     try:
         refund = stripe_client.refund_service_fee(order.stripe_payment_reference)
@@ -164,3 +178,36 @@ def _attempt_refund(order):
         order.save(update_fields=["refund_status", "stripe_refund_reference"])
 
     realtime.notify_status_changed(order)
+
+
+def expire_stale_orders():
+    """Finds every order still `placed` past ORDER_EXPIRY_MINUTES and
+    transitions each to `expired` (auto-refunding, same as refuse/cancel).
+    Called both by the background sweep thread (scheduler.py) and by the
+    standalone `expire_stale_orders` management command — same function
+    either way, just a different trigger.
+
+    Each order is transitioned independently: if one raises
+    InvalidTransitionError (a genuine race — e.g. the restaurant accepted
+    it in the instant between this query and that order's own row lock),
+    that's logged and skipped rather than aborting the whole sweep, so one
+    contested order can never stall every other order's timeout.
+
+    Returns the number of orders actually expired, for the management
+    command's summary output.
+    """
+    cutoff = timezone.now() - timezone.timedelta(minutes=settings.ORDER_EXPIRY_MINUTES)
+    stale_order_ids = list(
+        Order.objects.filter(status=OrderStatus.PLACED, placed_at__lt=cutoff).values_list("id", flat=True)
+    )
+
+    expired_count = 0
+    for order_id in stale_order_ids:
+        try:
+            transition_order_status(order_id=order_id, to_status=OrderStatus.EXPIRED, actor=OrderActor.SYSTEM)
+        except InvalidTransitionError:
+            logger.info("Skipped expiring order #%s — status changed before the sweep reached it", order_id)
+        else:
+            expired_count += 1
+
+    return expired_count

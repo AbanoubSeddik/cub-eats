@@ -143,6 +143,13 @@ STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 SERVICE_FEE_CENTS = env.int("SERVICE_FEE_CENTS", default=75)
 SERVICE_FEE_CURRENCY = env("SERVICE_FEE_CURRENCY", default="eur")
 
+# How long an order can sit in `placed` before the background sweep
+# auto-expires it (see apps/orders/scheduler.py) — 8 minutes per the
+# project's original design note. Both configurable so a shrunk value can
+# be dropped in for testing without touching code.
+ORDER_EXPIRY_MINUTES = env.int("ORDER_EXPIRY_MINUTES", default=8)
+ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS = env.int("ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS", default=30)
+
 # --- SMS OTP (Twilio Verify — see apps/students/otp_client.py) ---
 TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", default="")
 TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", default="")

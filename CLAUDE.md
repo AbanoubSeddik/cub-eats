@@ -35,6 +35,7 @@ analytics dashboard yet. Restaurant and menu data will be seeded directly for th
 restaurants.
 
 **Current focus, in priority order:**
+
 1. Student-facing app (PWA) — top priority, should feel as visually/UX polished as Uber Eats
 2. Restaurant web dashboard — minimal, order-queue-as-cards interface
 3. Backend: data models, order state machine, real-time channel, Stripe checkout, SMS OTP auth
@@ -56,19 +57,21 @@ originally-designed 6-state machine.
 
 ## Order state machine (current MVP scope)
 
-```
+```d2
 placed → confirmed → out_for_delivery   (end of current scope)
 placed → refused
+placed → cancelled   (student backs out pre-confirm — done, see Build status)
+placed → expired     (restaurant never responds — done, see Build status)
 ```
 
 Design principles carried over from the original (hardware-oriented) design, still valid:
+
 - One function/service is the only place status ever changes (idempotent — safe to retry)
 - Every transition is logged as an audit event (actor, timestamp), not just a denormalized status
   field on the Order row
 
-Not yet in scope but noted for later: `cancelled` (student backs out pre-confirm), `expired`
-(restaurant never responds — timeout sweep), `delivered` (needs a driver flow or restaurant-side
-close-out button — undecided which).
+Not yet in scope: `delivered` (needs a driver flow or restaurant-side close-out button — undecided
+which).
 
 ## Data models (current scope)
 
@@ -109,13 +112,14 @@ request volume; swapping to a dedicated free-tier tile provider (MapTiler, Stadi
 point is a one-line tile-URL config change, not a rewrite.
 
 | College | Mascot / colors | Points |
-|---|---|---|
+| --- | --- | --- |
 | Nordmetall | Polar bear, yellow/purple | Single point: 53.168394, 8.654155 |
 | Krupp | Phoenix, red | A: 53.167241, 8.652965 · B: 53.167193, 8.653437 · C: 53.167153, 8.653800 · E: 53.168039, 8.652761 · F: 53.168170, 8.651534 (no "D", intentional) |
 | Mercator | Cat, blue | A: 53.166976, 8.654829 · B: 53.166914, 8.655274 · C: 53.166864, 8.655748 |
 | C3 | Dragon, green | Single point: 53.166206, 8.656202 |
 
 **Picker UI:** screen splits vertically.
+
 - Top half: a real Leaflet map centered on campus, with 4 college markers (colored per
   `College.primary_color`/`secondary_color`) plotted at their real lat/lng — no custom proportional
   placement math needed, Leaflet handles real positioning/pan/zoom natively. Tapping Nordmetall or
@@ -174,6 +178,7 @@ framework, the ORM/migrations fit the relational, audit-heavy data model well, a
 existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
 
 **Done and verified end-to-end (real Postgres + Redis via Docker, not mocked):**
+
 - Repo layout as described above; root `docker-compose.yml` (Postgres + Redis), root `.env`/`.env.example`
 - All 8 models (Restaurant, MenuItem, Order incl. `restaurant` FK, OrderItem, OrderStatusEvent,
   Student, College with `primary_color`/`secondary_color`, DropPoint) + migrations
@@ -315,6 +320,7 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
   - Not yet committed — do this in the next session.
 
 **Bug-fixing pass (post-Slice-C):** Slice C committed as `064a9e4`. Then:
+
 - **Fixed — CartContext stale-closure bug** (the one documented above): `addItem` now reads from a
   `stateRef` updated synchronously on every write (`commit()`), instead of a closed-over `state`
   value — fixes the root cause for any future chained cart calls, not just this one call site.
@@ -356,6 +362,7 @@ on its original ad hoc styling.
 
 Following the repository audit + creative-direction pass (see Design system section above), the
 redesign is split into bounded slices rather than one uncontrolled task:
+
 - **Slice A (done): design foundations** — typography (Inter, self-hosted), color tokens, shared UI
   primitives (Button/Card/Input/Badge/StatusChip/Sheet), spacing scale. Purely additive, reviewable
   in isolation at `/design-system`; landed with zero changes to any existing screen.
@@ -451,6 +458,7 @@ Body, Label (small, uppercase, tracked), Price (tabular-nums, distinct weight), 
 semantic-colored). Order numbers and prices carry `font-variant-numeric: tabular-nums`.
 
 **Color usage rules** (tokens per the section below):
+
 - Navy `#00204D` — dominant base: primary text, headers
 - Mobility Blue `#00B2FF` — reserved for the primary CTA per screen and anything genuinely "in
   motion" (map elements, live-tracking accents, WS-connection indicator). Must NOT appear on
@@ -482,6 +490,7 @@ full-width banner) since it's the one moment a student needs to physically act �
 notification via the existing service worker if the tab isn't focused.
 
 **Three signature interactions:**
+
 1. Route-fill status progression on the tracking screen (low cost — CSS/SVG stroke-dashoffset)
 2. Add-to-cart "short hop" — item visually moves toward the cart icon (low-moderate cost)
 3. `out_for_delivery` high-attention takeover — full-width banner + system notification (moderate
@@ -501,6 +510,7 @@ references, pacing and behavior are not.
 ## Known frontend gaps (from the repository audit — address alongside or before visual redesign)
 
 **All ranked functional gaps are now CLOSED.** Kept here for the historical record:
+
 1. ~~BUG — cross-restaurant "start new cart" silently drops the item~~ — **FIXED**, bug-fixing pass.
 2. ~~No reorder/history screen or API method~~ — **CLOSED**. New `GET /api/orders/mine/` +
    `HistoryScreen`/`/history` route, reachable via a header icon. Reorder cross-references the
@@ -571,19 +581,15 @@ accidental broad `git add .` later.
 
 With every original functional gap closed, a review of what a real pilot would expose surfaced
 further items:
+
 - ~~Restaurant open/closed status~~ — **done**, see Build status below.
-- **Not yet addressed — refund handling on refusal.** When a restaurant refuses an order, the
-  student has already paid the service fee. No refund policy/mechanism exists yet. Real trust risk
-  for first real users; needs a decision (auto-refund via Stripe is the clean default) before pilot.
-- **Not yet addressed — order timeout/expiry.** If a restaurant never responds (misses the
-  notification, busy during rush), the order sits in `placed` forever with no student-facing signal
-  beyond a static tracking screen. The `expired` state was flagged as out-of-scope at project start;
-  worth revisiting given real restaurant staff will realistically miss notifications sometimes.
+- ~~Refund handling on refusal~~ — **done**, see Build status below.
+- ~~Order timeout/expiry~~ — **done**, see Build status below (`expired` state, background sweep).
+- ~~Order cancellation before restaurant response~~ — **done**, see Build status below.
 - **Not code — GDPR privacy policy.** Real phone numbers + payments from real EU students requires
   one before pilot launch, not after.
-- **Deliberately deprioritized for pilot scale:** order cancellation before restaurant response (not
-  a regression vs. WhatsApp, which also has no "unsend"); restaurant self-service menu-item
-  availability toggling (Django admin is an acceptable manual workaround for 4-6 restaurants).
+- **Deliberately deprioritized for pilot scale:** restaurant self-service menu-item availability
+  toggling (Django admin is an acceptable manual workaround for 4-6 restaurants).
 
 Additional structural gaps worth deliberate scope calls (not silently fixed): shared UI-primitive
 component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusChip/Sheet, see Visual
@@ -617,6 +623,64 @@ exposure during the time they're in use is the actual risk, not a technical one.
 save" in admin, no external hosting/URL-hunting needed. Falls back to the existing typographic/
 gradient identity system when no image is set (some restaurants/items may still lack one).
 
+**Done, committed:**
+
+- **Real image upload** (`9fba065`) — `Restaurant`/`MenuItem` gained a real Django `ImageField`
+  alongside the legacy `image_url` text field, with an admin thumbnail preview. Serializers resolve
+  in order: real upload → legacy URL → null. Zero frontend changes needed (already built to consume
+  a plain URL). Verified live for all three resolution cases with real files.
+- **Swipe gestures** (`58ea1a6`) — swipe-right-to-add on menu rows, swipe-left-to-remove on cart
+  lines, built with plain Pointer Events (no new dependency added). Both existing tap controls
+  (Add button, quantity stepper) still work unchanged — additive, not a replacement, per the
+  original accessibility concern. Verified live via simulated drag gestures on both screens.
+- **Photo-led visual pass** (`d28e134`) — image-forward restaurant cards with a taller hero for
+  real photos, hairline dividers in checkout's order summary. Deliberately did NOT add a fabricated
+  delivery-ETA (nothing in the data model grounds a real one, and a fake number would contradict the
+  project's own anti-artificial-signal stance) and deliberately did NOT touch the Navy/Mobility Blue
+  color system, judging that real photography delivers "brighter" on its own.
+- Minor housekeeping left for later: `RestaurantAvatar.tsx` and `lib/identity.ts` still carry stale
+  docstring references to the old "no AI/stock photos" policy — harmless, worth a cleanup pass next
+  time either file is touched for something else.
+
+**Pre-confirmation order exits: cancellation + auto-expiry — done.** Both `cancelled` (student
+backs out) and `expired` (restaurant never responded) added to `OrderStatus`, only reachable from
+`placed` — once a restaurant has acted, neither applies. Both reuse the exact refund mechanism
+built for `refused` (`REFUNDABLE_TERMINAL_STATUSES` in services.py generalizes the old
+refused-only check to all three) — same atomic-commit-then-refund-after pattern, a Stripe outage
+during a cancel/expire can never block the transition itself.
+
+- `POST /api/orders/<id>/cancel/` — student-scoped (404 for another student's order, not 403, same
+  reasoning as the dashboard's cross-restaurant scoping), 409 if the restaurant has already
+  responded. Tracking screen shows "Cancel order" only while `placed`, behind a `Sheet` confirm
+  that states the refund up front.
+- **Auto-expiry sweep — the project's first background task system, deliberately NOT Celery +
+  Celery Beat.** The actual workload is one idempotent periodic query ("find placed orders older
+  than `ORDER_EXPIRY_MINUTES` — 8, configurable — expire each") — Celery + Beat would mean two new
+  long-lived processes, a new dependency, and its own operational surface for a job with no
+  fan-out and nothing long-running, exactly the kind of infrastructure this project has
+  consistently deferred elsewhere (Stripe Connect, driver dispatch, a bespoke admin panel). Instead:
+  a daemon thread (`apps/orders/scheduler.py`) started from `OrdersConfig.ready()`, guarded against
+  both the runserver autoreloader's watcher/child split and every non-server `manage.py` invocation
+  (migrate, seed commands, tests, ...) — zero new infrastructure, works inside the existing
+  `manage.py runserver` process with no docker-compose changes. The same underlying
+  `expire_stale_orders()` function is also exposed as a standalone management command, for manual
+  testing now and as the cron/CronJob entry point a real deployment running Daphne directly
+  (bypassing `manage.py runserver`, where the thread's start guard doesn't fire) would call instead
+  — flagged as a known gap for that deployment shape, not silently assumed away.
+- Dashboard: `QueueScreen`'s WS handler now removes a card on *any* terminal status
+  (refused/cancelled/expired) instead of just relabeling it in place — this also fixes a pre-existing
+  gap where a second staff tab never removed a refused card on its own (only the tab that actually
+  clicked Refuse did, via its local REST response). Cancel/expire have no such local action to
+  piggyback on — the restaurant never does anything — so this WS-driven removal is the only way
+  either ever disappears live.
+- Tracking screen: `expired` gets distinct copy from `refused` — "The restaurant didn't respond in
+  time — nobody declined your order," not framed as a decision, since nobody made one.
+- Verified live end-to-end, both real (not mocked): a real order cancelled via the UI, refunded
+  (independently confirmed via Stripe's own Refund API), dashboard card disappearing over WS with
+  zero manual refresh; a second order left alone with `ORDER_EXPIRY_MINUTES=1` /
+  `ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS=10` temporarily set, auto-expired by the background thread on
+  its own (no management command run manually) ~60s later, both apps updating live over WS.
+
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 
 **Decision (revisits an earlier scope choice — read this before assuming PWA-only anymore):** the
@@ -641,6 +705,7 @@ being treated as a separate, later scope item once the base native app is workin
 this work.
 
 **Staged plan:**
+
 - **Stage 1 — DONE (iOS verified live, Android blocked on local tooling).** Capacitor packages
   (`@capacitor/core`/`cli`/`ios`/`android`) added to `frontend/student-app/`. App identity: name
   **"CUB Eats"**, bundle ID `com.cubeats.student` — **placeholder**, chosen since no real registered
@@ -676,46 +741,6 @@ this work.
 **Also still open, unchanged by this decision:** the tunnel-based real-phone testing (Cloudflare
 Tunnel/ngrok) requested earlier remains the right way to test on real devices *before* any of this
 Capacitor work, and is a useful sanity check even after it's built.
-
-**Real image upload — done, committed `9fba065`.** See the Imagery policy section above for the
-model/serializer details. Verified live, all three resolution paths (real upload, legacy URL only,
-neither set).
-
-**Swipe gestures — done, committed `58ea1a6`.** Swipe-right-to-add on `RestaurantMenuScreen`
-rows, swipe-left-to-remove on `CartScreen` lines — additive alongside the existing tap Add
-button/quantity stepper, both keep working. New `SwipeableRow` component
-(`components/SwipeableRow.tsx`): plain Pointer Events, no gesture library added (nothing already
-in `package.json` covered this and one wasn't worth pulling in for a single interaction).
-`touch-action: pan-y` plus a JS axis-lock is what lets this coexist with vertical list scrolling.
-Mobility Blue reveal for add (reads as "in motion," same reasoning as the existing fly-to-cart
-dot), Diversity Red reveal for remove (genuinely destructive, matches the color rule exactly).
-Verified live: swipe-add increments the cart badge, swipe-remove updates the subtotal, vertical
-scroll unaffected on both screens.
-
-**Photo-led visual pass — done, committed `d28e134`.** Extracted structural patterns, not a full
-identity pivot — Navy/Mobility Blue/typography untouched. `RestaurantsScreen` cards redesigned
-from a 56px corner avatar to a 144px top-image band (real photo or the existing gradient identity,
-scaled up) since this is the primary discovery screen; `RestaurantMenuScreen`'s hero is taller
-(224px) specifically when a real photo is set, unchanged (160px) for the gradient fallback;
-`CheckoutScreen`'s condensed Order summary got the hairline dividers CLAUDE.md's shape-language
-section already called for but nothing had applied yet — `CartScreen`'s rows deliberately stay
-Card-based instead (needed as the swipe-to-remove gesture's visual unit). Two judgment calls
-flagged rather than decided silently: skipped a delivery-ETA element entirely (nothing in the data
-model grounds a real estimate — no restaurant coordinates, no captured prep-time signal anywhere
-despite `OrderStatusEvent`'s audit log being exactly where a real one could eventually come from —
-and a fabricated number would be the kind of artificial signal this doc's Design system section
-explicitly rejects elsewhere); concluded the color system does *not* need touching for "brighter,
-photo-led" — real photos bring their own vibrance into the now-larger image areas, that's what
-delivers "brighter," not a brand-token change.
-
-**Note found while writing this up:** this file's own Imagery policy section above already
-documented the image-upload work in past tense before this session touched any code — written in
-advance alongside the policy-reversal decision, not by an earlier session. Two small pieces of code
-(a stale "no fake images per CLAUDE.md" comment in `RestaurantMenuScreen.tsx`, referencing the
-now-reversed rule) were fixed while working in that file, but `RestaurantAvatar.tsx` and
-`lib/identity.ts` still carry similar now-stale "no AI/stock" language in their docstrings —
-left alone since neither file was otherwise touched this session; worth a follow-up pass if this
-file's imagery-policy language should be fully consistent everywhere.
 
 ## Go-to-market (not a build task, context only)
 

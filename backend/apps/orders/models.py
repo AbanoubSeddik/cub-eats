@@ -12,6 +12,10 @@ class OrderStatus(models.TextChoices):
     CONFIRMED = "confirmed", "Confirmed"
     OUT_FOR_DELIVERY = "out_for_delivery", "Out for delivery"
     REFUSED = "refused", "Refused"
+    # Both only reachable from PLACED — once a restaurant has responded
+    # (confirmed/refused), neither applies (see services.ALLOWED_TRANSITIONS).
+    CANCELLED = "cancelled", "Cancelled"
+    EXPIRED = "expired", "Expired"
 
 
 class PaymentMethod(models.TextChoices):
@@ -75,6 +79,8 @@ class Order(models.Model):
     confirmed_at = models.DateTimeField(null=True, blank=True)
     out_for_delivery_at = models.DateTimeField(null=True, blank=True)
     refused_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    expired_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-placed_at"]

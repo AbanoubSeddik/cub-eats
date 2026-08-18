@@ -93,5 +93,8 @@ export const api = {
 
   getOrder: (orderId: number) => request<Order>(`/api/orders/${orderId}/`),
 
+  cancelOrder: (token: string, orderId: number) =>
+    request<Order>(`/api/orders/${orderId}/cancel/`, { method: "POST", headers: authHeader(token) }),
+
   getOrderHistory: (token: string) => request<OrderHistoryEntry[]>("/api/orders/mine/", { headers: authHeader(token) }),
 };

@@ -84,6 +84,35 @@ class OrderDetailView(APIView):
         return Response(OrderDetailSerializer(order).data)
 
 
+class CancelOrderView(APIView):
+    """POST /api/orders/<id>/cancel/ — the student backs out before the
+    restaurant has responded. Only valid while status is `placed`; once a
+    restaurant has acted (confirmed/refused), cancellation no longer
+    applies. Scoped to the requesting student's own order — a 404 (not a
+    403) for someone else's order, same not-found-vs-forbidden reasoning as
+    the dashboard's cross-restaurant scoping."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
+
+    def post(self, request, order_id):
+        order = Order.objects.filter(pk=order_id, student=request.user).first()
+        if order is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        if order.status != OrderStatus.PLACED:
+            return Response(
+                {"detail": "This order can no longer be cancelled — the restaurant has already responded."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        try:
+            order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.CANCELLED, actor=OrderActor.STUDENT)
+        except services.InvalidTransitionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(OrderDetailSerializer(order).data)
+
+
 class OrderHistoryView(APIView):
     """GET /api/orders/mine/ — the authenticated student's own past orders,
     most recent first, for the history/reorder screen."""

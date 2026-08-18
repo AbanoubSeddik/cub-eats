@@ -1,17 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, WS_BASE_URL } from "../lib/api";
+import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Order } from "../lib/types";
-import { Button, Card, StatusChip } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
+import { Button, Card, Sheet, StatusChip } from "../components/ui";
 import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
+
+// Shared by the cancelled/expired/refused terminal screens — same honest,
+// state-driven refund copy in every case, just the surrounding framing
+// differs (declined vs. backed-out vs. nobody-responded).
+function refundCopy(order: Order): string {
+  if (order.refund_status === "succeeded") return `Your €${order.service_fee_amount} service fee has been refunded.`;
+  if (order.refund_status === "pending") return `Your €${order.service_fee_amount} service fee refund is being processed.`;
+  if (order.refund_status === "failed") {
+    return `We couldn't process your €${order.service_fee_amount} service fee refund automatically — we're on it, and it'll be refunded shortly.`;
+  }
+  return "";
+}
 
 export function OrderStatusScreen() {
   const { id } = useParams<{ id: string }>();
   const orderId = Number(id);
+  const { auth } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "reconnecting">("connecting");
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const permissionRequestedRef = useRef(false);
   const notifiedRef = useRef(false);
@@ -126,18 +143,57 @@ export function OrderStatusScreen() {
       <div className="px-page py-10 text-center">
         <p className="text-title text-diversity-red mb-2">Order #{order.order_number} was declined</p>
         <p className="text-sm text-navy/60 mb-1">The restaurant couldn't take this order.</p>
-        <p className="text-sm text-navy/60 mb-6">
-          {order.refund_status === "succeeded" && `Your €${order.service_fee_amount} service fee has been refunded.`}
-          {order.refund_status === "pending" && `Your €${order.service_fee_amount} service fee refund is being processed.`}
-          {order.refund_status === "failed" &&
-            `We couldn't process your €${order.service_fee_amount} service fee refund automatically — we're on it, and it'll be refunded shortly.`}
-        </p>
+        <p className="text-sm text-navy/60 mb-6">{refundCopy(order)}</p>
         <Link to="/restaurants">
           <Button variant="primary">Place a new order</Button>
         </Link>
       </div>
     );
   }
+
+  if (order.status === "cancelled") {
+    return (
+      <div className="px-page py-10 text-center">
+        <p className="text-title text-navy mb-2">Order #{order.order_number} was cancelled</p>
+        <p className="text-sm text-navy/60 mb-1">You cancelled this order before the restaurant responded.</p>
+        <p className="text-sm text-navy/60 mb-6">{refundCopy(order)}</p>
+        <Link to="/restaurants">
+          <Button variant="primary">Place a new order</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (order.status === "expired") {
+    return (
+      <div className="px-page py-10 text-center">
+        <p className="text-title text-navy mb-2">Order #{order.order_number} timed out</p>
+        {/* Distinct from "refused" on purpose — this wasn't a decision,
+            nobody responded. A restaurant missing a busy-kitchen
+            notification isn't the same as declining the order. */}
+        <p className="text-sm text-navy/60 mb-1">The restaurant didn't respond in time — nobody declined your order.</p>
+        <p className="text-sm text-navy/60 mb-6">{refundCopy(order)}</p>
+        <Link to="/restaurants">
+          <Button variant="primary">Place a new order</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const cancelOrder = async () => {
+    if (!auth) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const updated = await api.cancelOrder(auth.token, orderId);
+      setOrder(updated);
+      setConfirmingCancel(false);
+    } catch (err) {
+      setCancelError(err instanceof ApiError ? err.detail : "Couldn't cancel this order. Try again.");
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const dropOffLabel = order.drop_point.block_label
     ? `${order.drop_point.college_name} — Block ${order.drop_point.block_label}`
@@ -178,11 +234,34 @@ export function OrderStatusScreen() {
         <p className="text-sm text-navy/80">{dropOffLabel}</p>
       </Card>
 
-      <Card>
+      <Card className={order.status === "placed" ? "mb-sm" : ""}>
         <p className="text-sm text-navy/70">
           Pay <span className="font-medium capitalize">{order.payment_method}</span> to the driver on arrival.
         </p>
       </Card>
+
+      {/* Only while placed — once the restaurant has responded, backing out
+          no longer applies (see CLAUDE.md). */}
+      {order.status === "placed" && (
+        <button onClick={() => setConfirmingCancel(true)} className="w-full text-center text-sm text-diversity-red font-medium py-2">
+          Cancel order
+        </button>
+      )}
+
+      <Sheet open={confirmingCancel} onClose={() => setConfirmingCancel(false)} title="Cancel this order?">
+        <p className="text-body text-navy/70 mb-4">
+          The restaurant hasn't responded yet. Your €{order.service_fee_amount} service fee will be refunded.
+        </p>
+        {cancelError && <p className="text-sm text-diversity-red mb-3">{cancelError}</p>}
+        <div className="flex gap-2">
+          <Button variant="secondary" fullWidth onClick={() => setConfirmingCancel(false)} disabled={cancelling}>
+            Keep order
+          </Button>
+          <Button variant="primary" fullWidth onClick={cancelOrder} disabled={cancelling}>
+            {cancelling ? "Cancelling…" : "Cancel order"}
+          </Button>
+        </div>
+      </Sheet>
     </div>
   );
 }

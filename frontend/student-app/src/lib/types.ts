@@ -39,7 +39,7 @@ export interface RestaurantMenu {
 
 export type PaymentMethod = "cash" | "card";
 
-export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "refused";
+export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "refused" | "cancelled" | "expired";
 
 export type RefundStatus = "not_applicable" | "pending" | "succeeded" | "failed";
 
@@ -69,6 +69,8 @@ export interface Order {
   confirmed_at: string | null;
   out_for_delivery_at: string | null;
   refused_at: string | null;
+  cancelled_at: string | null;
+  expired_at: string | null;
 }
 
 export interface OrderHistoryItem {

@@ -86,6 +86,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "confirmed_at",
             "out_for_delivery_at",
             "refused_at",
+            "cancelled_at",
+            "expired_at",
         ]
 
 

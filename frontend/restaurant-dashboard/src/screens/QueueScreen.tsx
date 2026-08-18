@@ -9,7 +9,15 @@ const STATUS_ORDER: Record<Order["status"], number> = {
   confirmed: 1,
   out_for_delivery: 2,
   refused: 3,
+  cancelled: 3,
+  expired: 3,
 };
+
+// Once an order reaches any of these it's gone for good, and the queue
+// only ever shows placed/confirmed orders anyway (see the initial GET's
+// server-side filter) — a card should disappear the instant one of these
+// arrives, not just relabel itself and sit there.
+const TERMINAL_STATUSES: ReadonlySet<Order["status"]> = new Set(["refused", "cancelled", "expired"]);
 
 export function QueueScreen() {
   const { auth, logout } = useAuth();
@@ -56,7 +64,17 @@ export function QueueScreen() {
         const incoming: Order = msg.order;
         setOrders((prev) => (prev.some((o) => o.id === incoming.id) ? prev : [incoming, ...prev]));
       } else if (msg.event === "order.status_changed") {
-        setOrders((prev) => prev.map((o) => (o.id === msg.id ? { ...o, status: msg.status } : o)));
+        if (TERMINAL_STATUSES.has(msg.status)) {
+          // Covers cross-tab sync too: previously only the tab whose own
+          // refuse action triggered the REST response removed the card
+          // locally (see OrderCard's confirmRefuse) — a second staff tab
+          // just sat there re-labelled. Now every tab's WS push removes it,
+          // which cancel/expire need anyway since neither has a local
+          // dashboard-side action to piggyback the removal on.
+          setOrders((prev) => prev.filter((o) => o.id !== msg.id));
+        } else {
+          setOrders((prev) => prev.map((o) => (o.id === msg.id ? { ...o, status: msg.status } : o)));
+        }
       }
     };
 
