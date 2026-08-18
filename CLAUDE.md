@@ -35,7 +35,6 @@ analytics dashboard yet. Restaurant and menu data will be seeded directly for th
 restaurants.
 
 **Current focus, in priority order:**
-
 1. Student-facing app (PWA) — top priority, should feel as visually/UX polished as Uber Eats
 2. Restaurant web dashboard — minimal, order-queue-as-cards interface
 3. Backend: data models, order state machine, real-time channel, Stripe checkout, SMS OTP auth
@@ -57,13 +56,12 @@ originally-designed 6-state machine.
 
 ## Order state machine (current MVP scope)
 
-```d2
+```
 placed → confirmed → out_for_delivery   (end of current scope)
 placed → refused
 ```
 
 Design principles carried over from the original (hardware-oriented) design, still valid:
-
 - One function/service is the only place status ever changes (idempotent — safe to retry)
 - Every transition is logged as an audit event (actor, timestamp), not just a denormalized status
   field on the Order row
@@ -111,14 +109,13 @@ request volume; swapping to a dedicated free-tier tile provider (MapTiler, Stadi
 point is a one-line tile-URL config change, not a rewrite.
 
 | College | Mascot / colors | Points |
-| --- | --- | --- |
+|---|---|---|
 | Nordmetall | Polar bear, yellow/purple | Single point: 53.168394, 8.654155 |
 | Krupp | Phoenix, red | A: 53.167241, 8.652965 · B: 53.167193, 8.653437 · C: 53.167153, 8.653800 · E: 53.168039, 8.652761 · F: 53.168170, 8.651534 (no "D", intentional) |
 | Mercator | Cat, blue | A: 53.166976, 8.654829 · B: 53.166914, 8.655274 · C: 53.166864, 8.655748 |
 | C3 | Dragon, green | Single point: 53.166206, 8.656202 |
 
 **Picker UI:** screen splits vertically.
-
 - Top half: a real Leaflet map centered on campus, with 4 college markers (colored per
   `College.primary_color`/`secondary_color`) plotted at their real lat/lng — no custom proportional
   placement math needed, Leaflet handles real positioning/pan/zoom natively. Tapping Nordmetall or
@@ -177,7 +174,6 @@ framework, the ORM/migrations fit the relational, audit-heavy data model well, a
 existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
 
 **Done and verified end-to-end (real Postgres + Redis via Docker, not mocked):**
-
 - Repo layout as described above; root `docker-compose.yml` (Postgres + Redis), root `.env`/`.env.example`
 - All 8 models (Restaurant, MenuItem, Order incl. `restaurant` FK, OrderItem, OrderStatusEvent,
   Student, College with `primary_color`/`secondary_color`, DropPoint) + migrations
@@ -319,7 +315,6 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
   - Not yet committed — do this in the next session.
 
 **Bug-fixing pass (post-Slice-C):** Slice C committed as `064a9e4`. Then:
-
 - **Fixed — CartContext stale-closure bug** (the one documented above): `addItem` now reads from a
   `stateRef` updated synchronously on every write (`commit()`), instead of a closed-over `state`
   value — fixes the root cause for any future chained cart calls, not just this one call site.
@@ -361,7 +356,6 @@ on its original ad hoc styling.
 
 Following the repository audit + creative-direction pass (see Design system section above), the
 redesign is split into bounded slices rather than one uncontrolled task:
-
 - **Slice A (done): design foundations** — typography (Inter, self-hosted), color tokens, shared UI
   primitives (Button/Card/Input/Badge/StatusChip/Sheet), spacing scale. Purely additive, reviewable
   in isolation at `/design-system`; landed with zero changes to any existing screen.
@@ -457,7 +451,6 @@ Body, Label (small, uppercase, tracked), Price (tabular-nums, distinct weight), 
 semantic-colored). Order numbers and prices carry `font-variant-numeric: tabular-nums`.
 
 **Color usage rules** (tokens per the section below):
-
 - Navy `#00204D` — dominant base: primary text, headers
 - Mobility Blue `#00B2FF` — reserved for the primary CTA per screen and anything genuinely "in
   motion" (map elements, live-tracking accents, WS-connection indicator). Must NOT appear on
@@ -489,7 +482,6 @@ full-width banner) since it's the one moment a student needs to physically act �
 notification via the existing service worker if the tab isn't focused.
 
 **Three signature interactions:**
-
 1. Route-fill status progression on the tracking screen (low cost — CSS/SVG stroke-dashoffset)
 2. Add-to-cart "short hop" — item visually moves toward the cart icon (low-moderate cost)
 3. `out_for_delivery` high-attention takeover — full-width banner + system notification (moderate
@@ -509,7 +501,6 @@ references, pacing and behavior are not.
 ## Known frontend gaps (from the repository audit — address alongside or before visual redesign)
 
 **All ranked functional gaps are now CLOSED.** Kept here for the historical record:
-
 1. ~~BUG — cross-restaurant "start new cart" silently drops the item~~ — **FIXED**, bug-fixing pass.
 2. ~~No reorder/history screen or API method~~ — **CLOSED**. New `GET /api/orders/mine/` +
    `HistoryScreen`/`/history` route, reachable via a header icon. Reorder cross-references the
@@ -580,7 +571,6 @@ accidental broad `git add .` later.
 
 With every original functional gap closed, a review of what a real pilot would expose surfaced
 further items:
-
 - ~~Restaurant open/closed status~~ — **done**, see Build status below.
 - **Not yet addressed — refund handling on refusal.** When a restaurant refuses an order, the
   student has already paid the service fee. No refund policy/mechanism exists yet. Real trust risk
@@ -598,13 +588,34 @@ further items:
 Additional structural gaps worth deliberate scope calls (not silently fixed): shared UI-primitive
 component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusChip/Sheet, see Visual
 redesign slices below) but is only wired into 8 of the app's screens so far, not the location picker;
-`MenuItem` has no `image_url` field; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
+`MenuItem` has no `image_url` field; `Restaurant.is_active` exists on the backend but isn't surfaced
+in the frontend at all; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
 state); no item notes/customization (matches `OrderItem` having none — a real scope decision, not a
 bug); no safe-area-inset handling on fixed bottom bars.
 
 Restaurant dashboard should share the same design tokens/system but prioritize density, legibility,
 and instant state-recognition over cinematic pacing — restaurant staff need to act on a queue card
 in seconds during a rush, not admire a transition.
+
+## Imagery policy — REVERSED (read this if referencing the earlier no-fake-photos decision)
+
+**The original Slice C decision — no AI-generated or stock photography, since it misrepresents
+restaurants that don't have real photos — has been deliberately reversed by the founder.** Current
+policy: AI-generated images AND Google-sourced images are both approved for use as restaurant/menu
+imagery, used as general appetite-appeal/category photography (not claimed to be the literal exact
+dish from that specific restaurant).
+
+**Flagged explicitly and knowingly accepted, not overlooked:** Google-sourced images carry a real
+copyright infringement risk — they are someone else's copyrighted work (photographer, blogger,
+another restaurant), and using them in a commercial app is infringement regardless of scale. This
+was raised clearly before the decision was made; the founder chose to accept this risk. If revisited
+later, the technical swap-out is simple (see the image upload mechanism below) — the business/legal
+exposure during the time they're in use is the actual risk, not a technical one.
+
+`Restaurant.image_url`/`MenuItem.image_url` were upgraded from plain URL/text fields to real Django
+`ImageField`s with file upload support in Django admin — changing an image is now "choose file,
+save" in admin, no external hosting/URL-hunting needed. Falls back to the existing typographic/
+gradient identity system when no image is set (some restaurants/items may still lack one).
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 
@@ -630,7 +641,6 @@ being treated as a separate, later scope item once the base native app is workin
 this work.
 
 **Staged plan:**
-
 - **Stage 1 — DONE (iOS verified live, Android blocked on local tooling).** Capacitor packages
   (`@capacitor/core`/`cli`/`ios`/`android`) added to `frontend/student-app/`. App identity: name
   **"CUB Eats"**, bundle ID `com.cubeats.student` — **placeholder**, chosen since no real registered
@@ -667,46 +677,45 @@ this work.
 Tunnel/ngrok) requested earlier remains the right way to test on real devices *before* any of this
 Capacitor work, and is a useful sanity check even after it's built.
 
-**Safe-area-inset fix — done, committed `994dbcf`.** The Capacitor Stage 1 finding above
-(header rendering partly under the status bar/Dynamic Island) is fixed: `viewport-fit=cover` added
-to the viewport meta tag (without it `env(safe-area-inset-*)` always resolves to `0px` in both
-mobile Safari and Capacitor's WKWebView — the real fix, everything else was inert without it),
-`padding-top: env(safe-area-inset-top)` on `Layout`'s header itself (not its inner content div, so
-the `bg-surface` fill extends under the notch), matching `padding-bottom` on `Sheet`'s bottom panel
-and the fixed bars in `CartScreen`/`RestaurantMenuScreen`. Verified live in the iOS Simulator (real
-`xcodebuild` + `simctl`, not browser devtools, which doesn't simulate real safe-area insets) — header
-now clears the Dynamic Island with no gap, the cart's sticky bottom bar clears the home indicator;
-confirmed a true no-op in a browser tab.
+**Real image upload — done, committed `9fba065`.** See the Imagery policy section above for the
+model/serializer details. Verified live, all three resolution paths (real upload, legacy URL only,
+neither set).
 
-**Restaurant open/closed status — done, committed `701293f`.** `Restaurant.is_active` (already
-existed) is now surfaced instead of used as a list filter: `RestaurantListView`/`RestaurantMenuView`
-show closed restaurants too, serializers expose `is_active`, order-placement enforcement was already
-in place at `OrderCreateSerializer`. New `PATCH /api/dashboard/status/` lets a restaurant flip its
-own status; `DashboardWhoAmIView` returns it too for the dashboard's initial toggle state. **Real bug
-found and fixed**: `DashboardTokenAuthentication` and `RestaurantDashboardConsumer` both filtered
-their token lookup by `is_active=True` — a restaurant that closed itself would have been locked out
-of its own dashboard, unable to ever reopen without Django admin, defeating the entire point of a
-self-service toggle. `is_active` is no longer part of dashboard auth. Student app: closed restaurants
-get a neutral "Closed" badge (not Diversity Red — routine, not destructive) and stay in the list;
-the menu screen blocks ordering with a banner. Restaurant dashboard: a pill toggle in the header.
-Verified live end-to-end including the auth-lockout fix specifically: toggled closed, then toggled
-back open again from the (still-closed) dashboard.
+**Swipe gestures — done, committed `58ea1a6`.** Swipe-right-to-add on `RestaurantMenuScreen`
+rows, swipe-left-to-remove on `CartScreen` lines — additive alongside the existing tap Add
+button/quantity stepper, both keep working. New `SwipeableRow` component
+(`components/SwipeableRow.tsx`): plain Pointer Events, no gesture library added (nothing already
+in `package.json` covered this and one wasn't worth pulling in for a single interaction).
+`touch-action: pan-y` plus a JS axis-lock is what lets this coexist with vertical list scrolling.
+Mobility Blue reveal for add (reads as "in motion," same reasoning as the existing fly-to-cart
+dot), Diversity Red reveal for remove (genuinely destructive, matches the color rule exactly).
+Verified live: swipe-add increments the cart badge, swipe-remove updates the subtotal, vertical
+scroll unaffected on both screens.
 
-**Student app flow restructure — done, committed `0a77970`.** Auth is now the first gate on the
-whole app (`RequireAuth`, mirroring the restaurant dashboard's own), restaurant discovery is the
-post-login home (`RequireLocation` deleted), and `LocationPickerScreen` relocated from `"/"` to
-`/drop-off`, its own dedicated step between cart and checkout. `CheckoutScreen` dropped from 3 steps
-to 2 (payment method, service fee) — drop-off is read-only context there now (a "Change" link routes
-back to `/drop-off`) instead of an inline `Sheet`-editable step; the now-unused `DropOffPicker` was
-deleted. `CartScreen`'s primary button adapts ("Choose drop-off" vs "Checkout") based on whether
-`LocationContext` already has a selection — this also covers the "stale cart from before this
-change" case for free, since a persisted drop-off just resolves straight to "Checkout." Judgment
-calls: drop-off selection always continues to `/checkout` regardless of entry point (safe because of
-Checkout's existing empty-cart guard); a deep link to `/checkout` with no drop-off chosen redirects
-to `/drop-off` instead of `"/"`, which no longer hosts the picker. Verified live end-to-end:
-unauthenticated redirect to login, pre-drop-off browsing, cart's dynamic button, drop-off landing on
-the 2-step checkout, PaymentIntent auto-start (Stripe's PCI-isolated iframe remains the one link
-automation can't click through, same documented limitation as every prior checkout slice).
+**Photo-led visual pass — done, committed `d28e134`.** Extracted structural patterns, not a full
+identity pivot — Navy/Mobility Blue/typography untouched. `RestaurantsScreen` cards redesigned
+from a 56px corner avatar to a 144px top-image band (real photo or the existing gradient identity,
+scaled up) since this is the primary discovery screen; `RestaurantMenuScreen`'s hero is taller
+(224px) specifically when a real photo is set, unchanged (160px) for the gradient fallback;
+`CheckoutScreen`'s condensed Order summary got the hairline dividers CLAUDE.md's shape-language
+section already called for but nothing had applied yet — `CartScreen`'s rows deliberately stay
+Card-based instead (needed as the swipe-to-remove gesture's visual unit). Two judgment calls
+flagged rather than decided silently: skipped a delivery-ETA element entirely (nothing in the data
+model grounds a real estimate — no restaurant coordinates, no captured prep-time signal anywhere
+despite `OrderStatusEvent`'s audit log being exactly where a real one could eventually come from —
+and a fabricated number would be the kind of artificial signal this doc's Design system section
+explicitly rejects elsewhere); concluded the color system does *not* need touching for "brighter,
+photo-led" — real photos bring their own vibrance into the now-larger image areas, that's what
+delivers "brighter," not a brand-token change.
+
+**Note found while writing this up:** this file's own Imagery policy section above already
+documented the image-upload work in past tense before this session touched any code — written in
+advance alongside the policy-reversal decision, not by an earlier session. Two small pieces of code
+(a stale "no fake images per CLAUDE.md" comment in `RestaurantMenuScreen.tsx`, referencing the
+now-reversed rule) were fixed while working in that file, but `RestaurantAvatar.tsx` and
+`lib/identity.ts` still carry similar now-stale "no AI/stock" language in their docstrings —
+left alone since neither file was otherwise touched this session; worth a follow-up pass if this
+file's imagery-policy language should be fully consistent everywhere.
 
 ## Go-to-market (not a build task, context only)
 

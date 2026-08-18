@@ -67,12 +67,14 @@ export function RestaurantMenuScreen() {
 
       {menu && accent && (
         <>
-          {/* Identity hero: real photo when one exists, otherwise the same
-              typographic-plus-accent treatment as RestaurantAvatar, scaled
-              up to Display size. No fake images per CLAUDE.md. A real photo
-              gets more visual weight (taller) than the gradient fallback —
-              giving photography real weight where it exists, not making the
-              gradient placeholder loom larger than it should. */}
+          {/* Identity hero: photo when one exists (AI/stock now permitted
+              per CLAUDE.md's Imagery policy reversal — this comment used to
+              say otherwise), else the same typographic-plus-accent
+              treatment as RestaurantAvatar, scaled up to Display size. A
+              real photo gets more visual weight (taller) than the gradient
+              fallback — giving photography real weight where it exists,
+              not making the gradient placeholder loom larger than it
+              should. */}
           {menu.image_url ? (
             <div className="relative mb-4 h-56 rounded-card overflow-hidden shadow-card">
               <img src={menu.image_url} alt={menu.name} className="absolute inset-0 h-full w-full object-cover" />
