@@ -110,9 +110,14 @@ export function CheckoutScreen() {
           reopening an inline editor here. */}
       <Card className="mb-sm">
         <h2 className="text-label text-navy/50 mb-2">Order</h2>
-        <ul className="text-sm text-navy/80 space-y-1 mb-2">
+        {/* Hairline dividers, not per-item cards — this is a condensed
+            confirmation summary (the cart itself already showed each item
+            as its own Card), so the shape-language goal CLAUDE.md calls out
+            ("menu rows flatten to hairline dividers once a list is long, to
+            avoid card fatigue") applies here, not there. */}
+        <ul className="text-sm text-navy/80 mb-2 divide-y divide-navy/10">
           {cart.lines.map((line) => (
-            <li key={line.menuItem.id} className="flex justify-between">
+            <li key={line.menuItem.id} className="flex justify-between py-1.5 first:pt-0 last:pb-0">
               <span>
                 {line.quantity}&times; {line.menuItem.name}
               </span>
