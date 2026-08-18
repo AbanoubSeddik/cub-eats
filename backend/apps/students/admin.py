@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from apps.orders.models import OrderStatus
 
-from .models import Student, StudentSession
+from .models import Referral, Student, StudentSession
 
 
 class StudentSessionInline(admin.TabularInline):
@@ -26,7 +26,15 @@ class StudentAdmin(admin.ModelAdmin):
     # version would be more efficient, but this is pilot-scale (a few dozen
     # students, viewed occasionally) and the simpler version is easier to
     # verify is correct; revisit if the student list ever gets large.
-    list_display = ("phone_number", "created_at", "cancelled_orders_count", "refused_orders_count")
+    list_display = (
+        "phone_number",
+        "created_at",
+        "referral_code",
+        "free_service_fee_credits",
+        "cancelled_orders_count",
+        "refused_orders_count",
+    )
+    readonly_fields = ("referral_code",)
     inlines = [StudentSessionInline]
 
     @admin.display(description="Cancelled")
@@ -42,3 +50,9 @@ class StudentAdmin(admin.ModelAdmin):
 class StudentSessionAdmin(admin.ModelAdmin):
     list_display = ("student", "token", "created_at")
     readonly_fields = ("token",)
+
+
+@admin.register(Referral)
+class ReferralAdmin(admin.ModelAdmin):
+    list_display = ("referrer", "referee", "reward_granted", "created_at")
+    list_filter = ("reward_granted",)

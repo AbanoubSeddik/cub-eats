@@ -107,10 +107,20 @@ export interface CreatePaymentIntentResponse {
 export interface PaymentConfigResponse {
   amount: number;
   currency: string;
+  credit_available: boolean;
+  amount_due: number;
 }
 
 export interface OtpVerifyResponse {
   token: string;
   student_id: number;
   phone_number: string;
+  referral_applied: boolean;
+  referral_error: string | null;
+}
+
+export interface StudentProfile {
+  phone_number: string;
+  referral_code: string;
+  free_service_fee_credits: number;
 }

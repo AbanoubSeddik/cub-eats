@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import { formatCents } from "../lib/money";
 import { Button, Card } from "../components/ui";
 import { SwipeableRow } from "../components/SwipeableRow";
+import type { PaymentConfigResponse } from "../lib/types";
 
 export function CartScreen() {
   const cart = useCart();
@@ -16,7 +17,7 @@ export function CartScreen() {
   const { auth, logout } = useAuth();
   const { selected } = useDeliveryLocation();
   const navigate = useNavigate();
-  const [feeCents, setFeeCents] = useState<number | null>(null);
+  const [feeConfig, setFeeConfig] = useState<PaymentConfigResponse | null>(null);
   // Notes live here in the cart, not on the menu row — the one-tap Add
   // flow (RestaurantMenuScreen's Add button, swipe-to-add) stays exactly
   // as fast as it was, with zero new UI in its path. Editable up until
@@ -26,8 +27,9 @@ export function CartScreen() {
   const [draftNote, setDraftNote] = useState("");
 
   useEffect(() => {
-    api.getPaymentConfig().then((config) => setFeeCents(config.amount)).catch(() => {});
-  }, []);
+    if (!auth) return;
+    api.getPaymentConfig(auth.token).then(setFeeConfig).catch(() => {});
+  }, [auth]);
 
   const startEditingNote = (menuItemId: number, currentNote: string) => {
     setDraftNote(currentNote);
@@ -137,8 +139,17 @@ export function CartScreen() {
             <span className="text-price text-navy">&euro;{formatCents(cart.totalCents)}</span>
           </div>
           <div className="flex justify-between text-sm text-navy/60 mb-3">
-            <span>Service fee (paid now)</span>
-            <span className="text-price text-navy">{feeCents !== null ? `€${formatCents(feeCents)}` : "…"}</span>
+            <span>Service fee {feeConfig?.credit_available ? "(credit applied)" : "(paid now)"}</span>
+            {feeConfig === null ? (
+              <span className="text-price text-navy">…</span>
+            ) : feeConfig.credit_available ? (
+              <span className="flex items-center gap-1.5">
+                <span className="text-price text-navy/40 line-through">&euro;{formatCents(feeConfig.amount)}</span>
+                <span className="text-price text-navy font-semibold">FREE</span>
+              </span>
+            ) : (
+              <span className="text-price text-navy">&euro;{formatCents(feeConfig.amount)}</span>
+            )}
           </div>
 
           {auth && (

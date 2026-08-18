@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { Elements } from "@stripe/react-stripe-js";
@@ -12,6 +12,7 @@ import { PaymentStep } from "../components/PaymentStep";
 import { StepProgress } from "../components/StepProgress";
 import { Button, Card } from "../components/ui";
 import { useTheme } from "../context/ThemeContext";
+import type { PaymentConfigResponse } from "../lib/types";
 
 const STEP_LABELS = ["Payment method", "Service fee"];
 
@@ -27,6 +28,15 @@ export function CheckoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkout, setCheckout] = useState<{ clientSecret: string; stripePromise: Promise<Stripe | null> } | null>(null);
+  const [feeConfig, setFeeConfig] = useState<PaymentConfigResponse | null>(null);
+  // Set synchronously (not state) right before placeOrder() clears the cart
+  // and navigates to the confirmation screen. Without this, clearing the
+  // cart makes this component briefly see cartEmpty=true while it's still
+  // mounted, and the guard effect below fires navigate("/restaurants"),
+  // racing with (and sometimes winning over) the intended navigate to
+  // /orders/:id/confirmed — a real bug caught live: order placement
+  // silently landed back on the restaurant list instead of confirmation.
+  const orderPlacedRef = useRef(false);
 
   const cartEmpty = cart.lines.length === 0 || !cart.restaurant;
 
@@ -35,13 +45,22 @@ export function CheckoutScreen() {
   // direct/deep link to /checkout with no drop-off chosen yet bounces there
   // instead of into an editable step within checkout itself.
   useEffect(() => {
+    if (orderPlacedRef.current) return;
     if (cartEmpty) navigate("/restaurants", { replace: true });
     else if (!selected) navigate("/drop-off", { replace: true });
   }, [cartEmpty, selected, navigate]);
 
+  useEffect(() => {
+    if (!auth) return;
+    api.getPaymentConfig(auth.token).then(setFeeConfig).catch(() => {});
+  }, [auth]);
+
   // Step 2 (index 1, the last step) starts the Stripe PaymentIntent as soon
   // as it's reached, instead of behind its own extra "continue to payment"
-  // tap — arriving at the step IS the action now.
+  // tap — arriving at the step IS the action now. Skipped entirely when a
+  // referral credit covers the fee (Stripe can't create a zero-amount
+  // PaymentIntent anyway) — that branch renders its own direct "Place
+  // order" button instead, no payment step needed at all.
   useEffect(() => {
     // Guard only checks `checkout`, not `loading`: under StrictMode's dev
     // double-invoke, the first effect instance's cleanup fires almost
@@ -51,7 +70,7 @@ export function CheckoutScreen() {
     // already true from the first's now-abandoned setLoading(true) and
     // never fire its own request, permanently wedging the screen on
     // "Starting payment…" with no request left to resolve it.
-    if (step !== 1 || checkout) return;
+    if (step !== 1 || checkout || !feeConfig || feeConfig.credit_available) return;
     let cancelled = false;
     setError(null);
     setLoading(true);
@@ -71,14 +90,14 @@ export function CheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [step, checkout]);
+  }, [step, checkout, feeConfig]);
 
   // RequireAuth already guarantees `auth` is set for every route this
   // screen can be reached from — this is a type-narrowing check for
   // `auth.token` below, not a real redirect path.
   if (cartEmpty || !selected || !auth) return null;
 
-  const placeOrder = async (paymentIntentId: string) => {
+  const placeOrder = async (paymentIntentId?: string) => {
     if (!cart.restaurant) return;
     const restaurantName = cart.restaurant.name;
     const order = await api.placeOrder(auth.token, {
@@ -88,11 +107,23 @@ export function CheckoutScreen() {
       payment_intent_id: paymentIntentId,
       items: cart.lines.map((line) => ({ menu_item_id: line.menuItem.id, quantity: line.quantity, notes: line.notes })),
     });
+    orderPlacedRef.current = true;
     cart.clear();
     navigate(`/orders/${order.id}/confirmed`, {
       replace: true,
       state: { restaurantName, orderNumber: order.order_number },
     });
+  };
+
+  const placeOrderWithCredit = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await placeOrder(undefined);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Couldn't place the order. Try again.");
+      setLoading(false);
+    }
   };
 
   const dropOffLabel = selected.dropPoint.block_label
@@ -186,21 +217,51 @@ export function CheckoutScreen() {
             <Card className="mb-md">
               <h2 className="text-label text-navy/50 mb-3">Service fee (platform only — food isn't charged here)</h2>
               {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
-              {loading && !checkout && <p className="text-sm text-navy/40 py-4 text-center">Starting payment…</p>}
-              {checkout && (
-                // Stripe Elements ships its own default (light) appearance —
-                // without this, the card/wallet inputs would render as a
-                // plain white box regardless of app theme. "night" is
-                // Stripe's own dark preset, not a hand-tuned one.
-                <Elements
-                  key={theme}
-                  stripe={checkout.stripePromise}
-                  options={{ clientSecret: checkout.clientSecret, appearance: { theme: theme === "dark" ? "night" : "stripe" } }}
-                >
-                  <PaymentStep onSucceeded={placeOrder} />
-                </Elements>
+
+              {!feeConfig && <p className="text-sm text-navy/40 py-4 text-center">Loading…</p>}
+
+              {feeConfig?.credit_available && (
+                // No Stripe step at all — a credit fully covers the fee
+                // (Stripe can't create a zero-amount PaymentIntent), so
+                // this is a direct "place the order" action instead of a
+                // payment form. The struck-through original price makes
+                // the credit visible/clear here too, not just on the cart.
+                <div className="text-center py-2">
+                  <p className="flex items-center justify-center gap-2 mb-1">
+                    <span className="text-price text-navy/40 line-through">&euro;{(feeConfig.amount / 100).toFixed(2)}</span>
+                    <span className="text-display text-navy">FREE</span>
+                  </p>
+                  <p className="text-sm text-navy/60">Covered by your referral credit.</p>
+                </div>
+              )}
+
+              {feeConfig && !feeConfig.credit_available && (
+                <>
+                  {loading && !checkout && <p className="text-sm text-navy/40 py-4 text-center">Starting payment…</p>}
+                  {checkout && (
+                    // Stripe Elements ships its own default (light) appearance —
+                    // without this, the card/wallet inputs would render as a
+                    // plain white box regardless of app theme. "night" is
+                    // Stripe's own dark preset, not a hand-tuned one.
+                    <Elements
+                      key={theme}
+                      stripe={checkout.stripePromise}
+                      options={{ clientSecret: checkout.clientSecret, appearance: { theme: theme === "dark" ? "night" : "stripe" } }}
+                    >
+                      <PaymentStep onSucceeded={placeOrder} />
+                    </Elements>
+                  )}
+                </>
               )}
             </Card>
+
+            {feeConfig?.credit_available && (
+              <div className="mb-2">
+                <Button variant="primary" fullWidth onClick={placeOrderWithCredit} disabled={loading}>
+                  {loading ? "Placing order…" : "Place order"}
+                </Button>
+              </div>
+            )}
 
             <Button variant="secondary" fullWidth onClick={() => setStep(0)}>
               Back

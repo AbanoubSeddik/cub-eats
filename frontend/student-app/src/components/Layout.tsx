@@ -45,6 +45,14 @@ export function Layout() {
             <ThemeToggle />
 
             <Link
+              to="/profile"
+              className="flex items-center justify-center h-10 w-10 rounded-full text-navy hover:bg-navy/5"
+              aria-label="Your account"
+            >
+              <ProfileIcon />
+            </Link>
+
+            <Link
               to="/history"
               className="flex items-center justify-center h-10 w-10 rounded-full text-navy hover:bg-navy/5"
               aria-label="Order history"
@@ -73,6 +81,15 @@ export function Layout() {
         <Outlet />
       </main>
     </div>
+  );
+}
+
+function ProfileIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c0-4.4 3.6-8 8-8s8 3.6 8 8" />
+    </svg>
   );
 }
 

@@ -33,12 +33,20 @@ class PlaceOrderView(APIView):
     """POST /api/orders/ — student places an order.
 
     Requires a verified student session (Authorization: Bearer
-    <StudentSession token>, from /api/auth/verify-otp/) and an
+    <StudentSession token>, from /api/auth/verify-otp/). Normally also an
     already-succeeded Stripe PaymentIntent for the service fee (created via
-    CreatePaymentIntentView and confirmed client-side); this view
+    CreatePaymentIntentView and confirmed client-side) — this view
     re-verifies the payment server-side before the order is allowed to
     exist, and the payment reference can't be reused across orders
     (DB-unique).
+
+    Exception: if the student has a referral credit available
+    (Student.free_service_fee_credits > 0), the fee is waived entirely —
+    decided here from the student's own server-side balance, never from a
+    client-supplied flag, same "don't trust the client" posture as Stripe
+    verification. No PaymentIntent exists in that case (Stripe can't create
+    a zero-amount PaymentIntent anyway), so payment_intent_id is skipped,
+    not just left unverified.
     """
 
     authentication_classes = [StudentTokenAuthentication]
@@ -50,28 +58,49 @@ class PlaceOrderView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        if Order.objects.filter(stripe_payment_reference=data["payment_intent_id"]).exists():
-            return Response({"detail": "This payment has already been used for an order"}, status=status.HTTP_400_BAD_REQUEST)
+        use_credit = request.user.free_service_fee_credits > 0
 
-        try:
-            verify_payment_succeeded(data["payment_intent_id"])
-        except PaymentNotConfirmedError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
+        if use_credit:
+            payment_intent_id = None
+            service_fee_amount = Decimal("0")
+        else:
+            payment_intent_id = data["payment_intent_id"]
+            if not payment_intent_id:
+                return Response({"detail": "payment_intent_id is required"}, status=status.HTTP_400_BAD_REQUEST)
+            if Order.objects.filter(stripe_payment_reference=payment_intent_id).exists():
+                return Response({"detail": "This payment has already been used for an order"}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                verify_payment_succeeded(payment_intent_id)
+            except PaymentNotConfirmedError as exc:
+                return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
+            service_fee_amount = Decimal(settings.SERVICE_FEE_CENTS) / 100
 
         items = [
             (serializer._menu_items_by_id[entry["menu_item_id"]], entry["quantity"], entry["notes"] or None)
             for entry in data["items"]
         ]
 
-        order = services.place_order(
-            student=request.user,
-            restaurant_id=serializer._restaurant.id,
-            drop_point_id=data["drop_point_id"],
-            payment_method=data["payment_method"],
-            items=items,
-            stripe_payment_reference=data["payment_intent_id"],
-            service_fee_amount=Decimal(settings.SERVICE_FEE_CENTS) / 100,
-        )
+        try:
+            order = services.place_order(
+                student=request.user,
+                restaurant_id=serializer._restaurant.id,
+                drop_point_id=data["drop_point_id"],
+                payment_method=data["payment_method"],
+                items=items,
+                stripe_payment_reference=payment_intent_id,
+                service_fee_amount=service_fee_amount,
+                consume_credit=use_credit,
+            )
+        except services.NoCreditAvailableError:
+            # Genuine race (see NoCreditAvailableError) — the credit this
+            # request planned to use was already spent by another request
+            # for the same student in the meantime. Ask the client to
+            # re-check /payments/config/ and retry rather than silently
+            # charging a payment that was never verified.
+            return Response(
+                {"detail": "That credit was just used elsewhere — refresh and try again."},
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
 
 
@@ -270,11 +299,27 @@ class CreatePaymentIntentView(APIView):
 
 
 class PaymentConfigView(APIView):
-    """GET /api/payments/config/ — the fee amount/currency only, no Stripe
-    call. Lets the cart screen show the fee before checkout without
-    creating a throwaway PaymentIntent just to read its amount back."""
+    """GET /api/payments/config/ — the fee amount/currency, no Stripe call.
+    Lets the cart/checkout screens show the fee (and whether a referral
+    credit will cover it) before checkout without creating a throwaway
+    PaymentIntent just to read a number back.
 
-    permission_classes = [AllowAny]
+    Now requires student auth (was AllowAny) — reading a *student's own*
+    credit balance needs to know which student. Not a behavior change in
+    practice: RequireAuth already gates the whole app before either of this
+    endpoint's two callers (CartScreen, CheckoutScreen) is ever reachable.
+    """
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
 
     def get(self, request):
-        return Response({"amount": settings.SERVICE_FEE_CENTS, "currency": settings.SERVICE_FEE_CURRENCY})
+        has_credit = request.user.free_service_fee_credits > 0
+        return Response(
+            {
+                "amount": settings.SERVICE_FEE_CENTS,
+                "currency": settings.SERVICE_FEE_CURRENCY,
+                "credit_available": has_credit,
+                "amount_due": 0 if has_credit else settings.SERVICE_FEE_CENTS,
+            }
+        )

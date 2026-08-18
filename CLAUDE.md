@@ -593,6 +593,9 @@ further items:
 - ~~Order cancellation before restaurant response~~ — **done**, see Build status below.
 - ~~Basic abuse/fraud guardrails~~ — **done**, see Build status below (OTP + order-placement rate
   limiting, cancellation/refusal visibility in admin).
+- ~~Referral mechanic~~ — **done**, see Build status below (referral code, first-paid-order-triggered
+  service-fee credit, new minimal profile screen). Note the one flagged, deliberately-not-built gap
+  inside it: a credit spent on an order that's later cancelled/refused/expired isn't restored.
 - **Not code — GDPR privacy policy.** Real phone numbers + payments from real EU students requires
   one before pilot launch, not after.
 - **Deliberately deprioritized for pilot scale:** restaurant self-service menu-item availability
@@ -600,11 +603,11 @@ further items:
 
 Additional structural gaps worth deliberate scope calls (not silently fixed): shared UI-primitive
 component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusChip/Sheet, see Visual
-redesign slices below) but is only wired into 8 of the app's screens so far, not the location picker;
-`MenuItem` has no `image_url` field; `Restaurant.is_active` exists on the backend but isn't surfaced
-in the frontend at all; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
-state); ~~no item notes/customization~~ — **done**, see Build status below; no safe-area-inset
-handling on fixed bottom bars.
+redesign slices below); ~~`MenuItem` has no `image_url` field~~ — **done**, see the imagery policy
+section below; ~~`Restaurant.is_active` exists on the backend but isn't surfaced in the frontend at
+all~~ — **done**, see the open/closed status work in Build status below; no React Query/SWR (every
+screen hand-rolls its own fetch/loading/error state); ~~no item notes/customization~~ — **done**,
+see Build status below; no safe-area-inset handling on fixed bottom bars.
 
 Restaurant dashboard should share the same design tokens/system but prioritize density, legibility,
 and instant state-recognition over cinematic pacing — restaurant staff need to act on a queue card
@@ -821,6 +824,80 @@ theoretical one.
   Chicken Doner from Campus Kebab House" and tapping through the Sheet landed it in the cart exactly
   like history's reorder does; a single-order student showed "Order again" with the correct distinct
   copy; a zero-history student showed no card at all.
+
+**Referral mechanic — done.** Each `Student` gets a short (6-char, uppercase+digits,
+`generate_referral_code()`) unique referral code, auto-generated on creation. A new minimal account
+screen (`ProfileScreen.tsx`, `/profile`, reachable via a new header icon in `Layout` alongside the
+existing history icon — the frontend had no account/profile screen before this) shows the student's
+own code with a share action and current credit balance.
+
+- **UX-flow decision, flagged rather than guessed:** a referral code can only be applied at signup —
+  specifically, only on the first `VerifyOtpView` call for a phone number that creates a brand-new
+  `Student` row (`get_or_create`'s `created=True`). Phone+OTP is the entire auth system with no other
+  natural "signup moment," so this was the only sensible place to hang it; applying it on every login
+  wasn't an option since there's no separate account-creation step to attach the field to. `OtpLogin`
+  surfaces this as a collapsed "+ Have a referral code?" link that expands into an optional field —
+  never a blocking step. An invalid/self-referral code doesn't fail the login; `VerifyOtpView` still
+  creates the account and returns `referral_applied`/`referral_error`, and the frontend holds the
+  result back with a "Continue" button so the error is actually seen, not silently swallowed.
+- **Reward is a countable credit, not a cash balance or refund** — `Student.free_service_fee_credits`
+  (`PositiveIntegerField`), consumed one at a time at checkout. This matches the spec's own framing
+  ("free service fee on next paid order," not money back).
+- **Trigger is the referee's first successfully paid order, not signup** — `apps/students/services.py`'s
+  `apply_referral_code()` only creates a `Referral` row (referrer/referee link, `reward_granted=False`)
+  at signup; the actual reward (+1 credit to both sides, via `F()` expressions to avoid a
+  read-modify-write race granting two different students' credits) is granted by
+  `apps/orders/services._maybe_grant_referral_reward()`, called from inside `place_order()`'s atomic
+  transaction, gated on `Order.objects.filter(student=student).count() == 1` (i.e. this is genuinely
+  the referee's first-ever order) — a signed-up-but-never-ordered referee grants nothing, closing the
+  free-signup-abuse gap the spec called out.
+- **Self-referral guard**: `apply_referral_code()` rejects a code matching the referee's own phone
+  number before creating the `Referral` row.
+- **Credit consumption is server-decided, never client-supplied** — `PlaceOrderView` computes
+  `use_credit = request.user.free_service_fee_credits > 0` itself and branches: with a credit, skips
+  Stripe entirely (`payment_intent_id`/`service_fee_amount` become `None`/`0`) since Stripe can't
+  create a zero-amount `PaymentIntent`; without one, the existing Stripe-verification path is
+  unchanged. `place_order()`'s new `consume_credit` flag row-locks the `Student` (`select_for_update`)
+  and decrements atomically inside the same transaction as order creation, raising
+  `NoCreditAvailableError` (409) if a race already spent it — same "never trust the client" pattern
+  already established for Stripe payment verification.
+- **`PaymentConfigView` changed from `AllowAny` to authenticated** (it now needs to know per-student
+  credit state to answer honestly) and gained `credit_available`/`amount_due` — used by both
+  `CartScreen` (fee line: struck-through original price + bold "FREE" once a credit exists, "Service
+  fee (credit applied)" label — visible before checkout starts, not a checkout-only surprise) and
+  `CheckoutScreen` (skips the Stripe step's PaymentIntent creation entirely when `credit_available`,
+  rendering a direct "Place order" button instead — no Stripe Elements ever mounted in that branch).
+- **Deliberately not built: credit refund on cancellation.** If a credit-covered order is later
+  cancelled/refused/expired, the spent credit is not currently restored — only a paid Stripe fee gets
+  refunded (see the existing refund-on-refusal mechanism above). Flagged as a known gap, not a silent
+  omission; low real-world stakes at pilot scale (a lost free-fee credit, not lost money) but worth
+  fixing before a real launch if credit-covered cancellations turn out to be common.
+- **Real bug found and fixed during this feature's own live verification, not specific to
+  referrals:** `CheckoutScreen.placeOrder()` cleared the cart and then called `navigate()` to the
+  order-confirmed screen — but clearing the cart made the screen's own pre-existing "redirect to
+  /restaurants once the cart is empty" effect fire before the intended navigation reliably won the
+  race, so placing an order could silently bounce past both `OrderConfirmedScreen` and the tracking
+  screen straight back to the restaurant list (confirmed live: zero `GET /api/orders/<id>/` request
+  ever fired). This is a general `placeOrder()` bug, not introduced by or unique to the credit path —
+  it could affect a normal Stripe-paid order too. Fixed with a ref flag (`orderPlacedRef`) set right
+  before the cart is cleared, checked by the redirect effect so it no-ops during the
+  order-just-placed transition. Verified fixed: a fresh credit-covered order now correctly lands on
+  the tracking screen.
+- Verified live end-to-end with real (not mocked) test students, since Twilio's trial-account limit
+  (already documented above) blocks sending real OTP SMS in this environment: `apply_referral_code()`
+  exercised directly against the real dev DB (self-referral rejected, invalid code rejected, valid
+  code creates a `Referral` row), then real HTTP calls (real Stripe PaymentIntents, real order
+  placement) using directly-created `StudentSession` tokens for everything downstream of OTP — the
+  referee's first paid order granted +1 credit to both referrer and referee; each one's next order
+  correctly consumed exactly one credit (`service_fee_amount` became `0.00`, no
+  `stripe_payment_reference`); a student with no credit and no `payment_intent_id` was correctly
+  rejected (400). Browser-verified: `ProfileScreen` renders the code/share button/credit count
+  correctly (the share button's `navigator.share`/clipboard-fallback paths are both blocked by this
+  sandbox's browser-automation restrictions — analogous to the project's already-documented Stripe
+  PCI-iframe click-through limitation, not a defect); `CartScreen`'s credit-adjusted fee display; and
+  the full `CheckoutScreen` credit-covered flow through to a real order landing on the tracking
+  screen, post-navigation-bug-fix. All test data (3 students, their sessions, the `Referral` row, and
+  5 test orders) cleaned up after verification.
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 

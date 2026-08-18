@@ -20,7 +20,11 @@ class OrderCreateSerializer(serializers.Serializer):
     restaurant_id = serializers.IntegerField()
     drop_point_id = serializers.IntegerField()
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
-    payment_intent_id = serializers.CharField()
+    # Optional: absent/blank when the service fee is fully covered by a
+    # referral credit instead of charged via Stripe — see PlaceOrderView,
+    # which decides this server-side from the student's own credit balance,
+    # never from a client-supplied flag.
+    payment_intent_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
     items = OrderItemInputSerializer(many=True, allow_empty=False)
 
     def validate_restaurant_id(self, value):

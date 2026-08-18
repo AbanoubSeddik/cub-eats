@@ -7,6 +7,7 @@ import type {
   PaymentConfigResponse,
   RestaurantMenu,
   RestaurantSummary,
+  StudentProfile,
 } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
@@ -64,16 +65,18 @@ export const api = {
       body: JSON.stringify({ phone_number: phoneNumber }),
     }),
 
-  verifyOtp: (phoneNumber: string, code: string) =>
+  verifyOtp: (phoneNumber: string, code: string, referralCode?: string) =>
     request<OtpVerifyResponse>("/api/auth/verify-otp/", {
       method: "POST",
-      body: JSON.stringify({ phone_number: phoneNumber, code }),
+      body: JSON.stringify({ phone_number: phoneNumber, code, referral_code: referralCode ?? "" }),
     }),
 
   createPaymentIntent: () =>
     request<CreatePaymentIntentResponse>("/api/payments/create-intent/", { method: "POST" }),
 
-  getPaymentConfig: () => request<PaymentConfigResponse>("/api/payments/config/"),
+  getPaymentConfig: (token: string) => request<PaymentConfigResponse>("/api/payments/config/", { headers: authHeader(token) }),
+
+  getStudentProfile: (token: string) => request<StudentProfile>("/api/students/me/", { headers: authHeader(token) }),
 
   placeOrder: (
     token: string,
@@ -81,7 +84,10 @@ export const api = {
       restaurant_id: number;
       drop_point_id: number;
       payment_method: "cash" | "card";
-      payment_intent_id: string;
+      // Absent when the fee is fully covered by a referral credit — the
+      // server decides this itself from the student's own balance, this
+      // is never a client-side choice.
+      payment_intent_id?: string;
       items: { menu_item_id: number; quantity: number; notes?: string }[];
     },
   ) =>

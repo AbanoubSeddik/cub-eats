@@ -1,6 +1,17 @@
+import secrets
+import string
 import uuid
 
 from django.db import models
+
+REFERRAL_CODE_ALPHABET = string.ascii_uppercase + string.digits
+
+
+def generate_referral_code():
+    """6 chars, uppercase+digits — 36^6 ≈ 2.2 billion combinations, no
+    explicit collision retry needed at this scale (same statistical-safety
+    reasoning as Order.generate_order_number)."""
+    return "".join(secrets.choice(REFERRAL_CODE_ALPHABET) for _ in range(6))
 
 
 class Student(models.Model):
@@ -8,6 +19,12 @@ class Student(models.Model):
 
     phone_number = models.CharField(max_length=20, unique=True, help_text="E.164 format, e.g. +4915123456789")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    referral_code = models.CharField(max_length=8, unique=True, default=generate_referral_code, editable=False)
+    # Countable, not a cash balance — "free service fee on next paid order"
+    # per CLAUDE.md's referral spec, not a monetary wallet. Consumed one at
+    # a time at checkout (see apps/orders/services.place_order).
+    free_service_fee_credits = models.PositiveIntegerField(default=0)
 
     # Not built on AbstractBaseUser (no password/username — auth is purely
     # OTP-issued session tokens, see StudentTokenAuthentication), so this
@@ -34,3 +51,22 @@ class StudentSession(models.Model):
 
     def __str__(self):
         return f"Session for {self.student.phone_number}"
+
+
+class Referral(models.Model):
+    """One row per successful referral-code application at signup (see
+    apps/students/services.apply_referral_code) — a referee can only ever
+    be referred once (OneToOneField), a referrer can refer many. The
+    reward (a free-service-fee credit for both sides) isn't granted here;
+    `reward_granted` just marks whether it has been yet, checked/flipped by
+    apps/orders/services._maybe_grant_referral_reward on the referee's
+    first successfully paid order — signup alone never grants it, to avoid
+    free-signup abuse with no real order ever completing."""
+
+    referrer = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="referrals_made")
+    referee = models.OneToOneField(Student, on_delete=models.CASCADE, related_name="referred_by")
+    reward_granted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.referrer.phone_number} referred {self.referee.phone_number}"

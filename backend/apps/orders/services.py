@@ -2,9 +2,11 @@ import logging
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from apps.payments import stripe_client
+from apps.students.models import Referral, Student
 
 from . import realtime
 from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent, RefundStatus
@@ -46,19 +48,42 @@ class InvalidTransitionError(Exception):
     pass
 
 
+class NoCreditAvailableError(Exception):
+    """Raised only on a genuine race — the view already checked
+    free_service_fee_credits > 0 before calling place_order(), this is a
+    second, transaction-locked check guarding the (rare, pilot-scale)
+    window between that check and this one, e.g. two concurrent orders
+    from the same student's two devices both spending the same one
+    credit."""
+
+
 @transaction.atomic
-def place_order(*, student, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount):
+def place_order(*, student, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount, consume_credit=False):
     """The only place an Order is created. `student` is the authenticated
     Student (resolved by the view via StudentTokenAuthentication). `items`
     is an iterable of (MenuItem, quantity, notes) triples — already validated
     (belongs to the restaurant, available) by the caller. `notes` is a
     free-text per-item customization (e.g. "no onions"), None if not given.
 
+    `consume_credit`: the caller (PlaceOrderView) has already decided the
+    service fee is being waived by a referral credit instead of charged via
+    Stripe — this re-checks and decrements under a row lock (see
+    NoCreditAvailableError) rather than trusting that earlier check, same
+    "never trust the client, always re-verify server-side" posture as the
+    existing Stripe payment verification.
+
     Runs as a single transaction so the "new order" broadcast (triggered by
     a post_save signal on Order, deferred to on_commit) only fires once both
     the order and its items exist — a client never sees an order with an
     empty item list.
     """
+    if consume_credit:
+        locked_student = Student.objects.select_for_update().get(pk=student.pk)
+        if locked_student.free_service_fee_credits <= 0:
+            raise NoCreditAvailableError("No service-fee credit available.")
+        locked_student.free_service_fee_credits -= 1
+        locked_student.save(update_fields=["free_service_fee_credits"])
+
     order = Order.objects.create(
         student=student,
         restaurant_id=restaurant_id,
@@ -77,7 +102,37 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
 
     OrderStatusEvent.objects.create(order=order, from_status=None, to_status=OrderStatus.PLACED, actor=OrderActor.STUDENT)
 
+    _maybe_grant_referral_reward(student)
+
     return order
+
+
+def _maybe_grant_referral_reward(student):
+    """Fires once per referee, on their first order — 'trigger on the
+    referee's first *successfully paid* order, not signup alone' per spec.
+    Every Order row in this system already represents a successfully
+    verified service-fee payment (PlaceOrderView verifies the Stripe
+    PaymentIntent, or — for a credit-covered order — the credit itself,
+    before creating it), so 'first successfully paid order' is just 'this
+    student's first Order row', checked via count() == 1 right after
+    creating it (same transaction, sees its own uncommitted write).
+
+    Reward is a free-service-fee credit for *both* sides, per spec — not a
+    cash amount, a countable credit (see Student.free_service_fee_credits).
+    """
+    try:
+        referral = Referral.objects.select_for_update().get(referee=student, reward_granted=False)
+    except Referral.DoesNotExist:
+        return
+
+    if Order.objects.filter(student=student).count() != 1:
+        return
+
+    referral.reward_granted = True
+    referral.save(update_fields=["reward_granted"])
+
+    Student.objects.filter(pk=referral.referrer_id).update(free_service_fee_credits=F("free_service_fee_credits") + 1)
+    Student.objects.filter(pk=student.pk).update(free_service_fee_credits=F("free_service_fee_credits") + 1)
 
 
 def transition_order_status(*, order_id, to_status, actor, reason=""):
