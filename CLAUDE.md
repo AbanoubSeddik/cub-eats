@@ -157,6 +157,10 @@ header for HTTP endpoints. No account system.
 4 real restaurant menus are available and should be digitized into the MenuItem model instead of
 using placeholder/lorem-ipsum data. (To be provided/pasted into the working session separately.)
 
+Dev/test data is a separate concern from the above — see `seed_dev_restaurants` in Build status
+below for the standard way to (re)populate 5 believable-but-fake restaurants for local development
+and screen verification, distinct from the eventual real menu digitization.
+
 ## Real-time channel
 
 WebSocket is sufficient for current scope (MQTT was originally chosen partly for the now-paused
@@ -238,8 +242,9 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
     `stripe.confirmPayment()` call itself is the one link not verified by automation (Stripe's
     PCI-isolated iframe blocks browser-automation click-through by design) — do a manual test
     click-through (test card `4242 4242 4242 4242`) to close this loop if not already done
-  - Test restaurant data (`Campus Kebab House`, `Bremen Pizza Co.`) seeded for dev — **not** the
-    real menus yet; swap in when ready
+  - Test restaurant data seeded for dev — **not** the real menus yet; swap in when ready. Originally
+    just `Campus Kebab House`/`Bremen Pizza Co.` (manually added); a proper `seed_dev_restaurants`
+    management command now covers all 5 — see Build status below.
 - **Restaurant dashboard** (`frontend/restaurant-dashboard/`, port 5174): order-queue-as-cards per
   the dashboard spec above (New → Accept/Refuse, Confirmed → Out for Delivery, Refuse reveals a
   reason field). Login via magic link (`/login/<dashboard_token>`) or pasting the token manually;
@@ -710,6 +715,38 @@ history → reorder.
   (confirmed unchanged), added a note from the cart, confirmed it in the checkout review, placed a
   real order, confirmed the dashboard's prominent callout, confirmed it persisted to order history,
   confirmed reorder carried it back into a fresh cart with an Edit affordance still available.
+
+**Dev restaurant seed data — done.** `seed_dev_restaurants` (`apps/restaurants/management/commands/`)
+is now the standard way to reset/repopulate dev restaurant data — not a one-off script. 3 new
+restaurants (Wok This Way, Green Bowl Co., Bella Burger) on top of the existing Campus Kebab House/
+Bremen Pizza Co., each with 12-14 menu items across mains/sides/drinks — real enough to actually
+exercise existing UI paths rather than just adding volume:
+
+- Green Bowl Co. defaults `is_active=False` — closed, alongside 4 open restaurants, so the list's
+  open/closed mix is genuinely visible together, not tested in isolation.
+- Images deliberately vary per-combination, not just per-restaurant: Wok This Way has a restaurant
+  photo *and* 2 item photos; Green Bowl Co. has a restaurant photo (closed + photo, not just closed +
+  gradient) but no item photos; Bella Burger has no restaurant photo (gradient-identity fallback) but
+  2 item photos anyway — "restaurant has no photo but some items do" is its own real combination, not
+  reducible to "restaurant has a photo" or "nobody does."
+- Placeholder images are generated locally with Pillow (deterministic solid color, hashed from the
+  name) rather than fetched from a network image host — this is throwaway dev data, not a real
+  place, so it doesn't need to follow the real-restaurant imagery policy above, but it does need to
+  work offline and be reproducible on any machine that runs the command.
+- 3 items across the new restaurants are `is_available=False`, re-exercising the existing
+  unavailable-items-filtered-from-public-menu behavior with real volume instead of just 1-2 items.
+- Prices deliberately span both single- and double-digit euro amounts within the *same* menu (e.g.
+  Wok This Way: €2.00 to €12.50), not clustered — a real test of the price column's tabular-nums
+  alignment.
+- Idempotent: `Restaurant`/`MenuItem` rows use `update_or_create` keyed on name (restaurant+name for
+  items), and an already-attached image is never regenerated or re-attached on a re-run — verified by
+  running it twice and confirming identical row counts (5 restaurants, 44 items) and exactly 6 image
+  files on disk, no duplicates.
+- Verified live: the 5-restaurant list shows the full open/closed × photo/no-photo matrix together;
+  swiped 5 items onto the cart from Wok This Way's 12-item menu across rows with and without
+  thumbnails, all clean; the resulting 5-line checkout review visibly exercises the hairline-divider
+  treatment (CLAUDE.md's shape-language goal) with real price-width variation; confirmed via the raw
+  API that all 3 unavailable items are absent from their restaurant's public menu response.
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 
