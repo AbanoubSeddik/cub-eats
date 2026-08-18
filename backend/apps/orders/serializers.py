@@ -57,6 +57,12 @@ class OrderRefuseSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class RushHourAlertSerializer(serializers.Serializer):
+    # Optional — a restaurant can send just the default nudge with no
+    # customization at all (see RushHourAlertView).
+    message = serializers.CharField(required=False, allow_blank=True, max_length=200, default="")
+
+
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem

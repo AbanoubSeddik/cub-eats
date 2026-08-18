@@ -9,6 +9,14 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      // injectManifest (not the default generateSW) — needed for the
+      // custom 'push'/'notificationclick' handlers in src/sw.ts (see
+      // CLAUDE.md's Rush hour alerts + Deals/Offers section). generateSW's
+      // auto-generated Workbox SW has no hook for arbitrary event
+      // listeners.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {

@@ -124,3 +124,7 @@ export interface StudentProfile {
   referral_code: string;
   free_service_fee_credits: number;
 }
+
+export interface PushConfigResponse {
+  public_key: string;
+}

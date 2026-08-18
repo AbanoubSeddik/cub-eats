@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from apps.orders.models import OrderStatus
 
-from .models import Referral, Student, StudentSession
+from .models import PushSubscription, Referral, Student, StudentSession
 
 
 class StudentSessionInline(admin.TabularInline):
@@ -56,3 +56,9 @@ class StudentSessionAdmin(admin.ModelAdmin):
 class ReferralAdmin(admin.ModelAdmin):
     list_display = ("referrer", "referee", "reward_granted", "created_at")
     list_filter = ("reward_granted",)
+
+
+@admin.register(PushSubscription)
+class PushSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("student", "endpoint", "created_at")
+    readonly_fields = ("endpoint", "p256dh", "auth")

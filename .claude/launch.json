@@ -14,6 +14,13 @@
       "runtimeArgs": ["run", "dev", "--", "--host"],
       "cwd": "frontend/restaurant-dashboard",
       "port": 5174
+    },
+    {
+      "name": "student-app-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview", "--", "--host", "--port", "4173"],
+      "cwd": "frontend/student-app",
+      "port": 4173
     }
   ]
 }

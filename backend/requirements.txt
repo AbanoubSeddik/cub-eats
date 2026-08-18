@@ -24,3 +24,9 @@ stripe>=10.0
 
 # Twilio Verify for student SMS OTP auth
 twilio>=9.0
+
+# Web Push (VAPID) — real server-initiated push, reaches a student even
+# after they've fully closed the app (see CLAUDE.md's Rush hour alerts +
+# Deals/Offers section). Free, no Apple Developer account needed, distinct
+# from the paused native-push Capacitor track.
+pywebpush>=2.0

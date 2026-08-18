@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -5,10 +6,10 @@ from rest_framework.views import APIView
 
 from . import otp_client
 from .authentication import StudentTokenAuthentication
-from .models import Student, StudentSession
+from .models import PushSubscription, Student, StudentSession
 from .otp_client import OtpError
 from .permissions import IsAuthenticatedStudent
-from .serializers import RequestOtpSerializer, VerifyOtpSerializer
+from .serializers import PushSubscriptionInputSerializer, RequestOtpSerializer, VerifyOtpSerializer
 from .services import apply_referral_code
 from .throttling import PhoneNumberOtpThrottle
 
@@ -99,3 +100,44 @@ class StudentProfileView(APIView):
                 "free_service_fee_credits": request.user.free_service_fee_credits,
             }
         )
+
+
+class PushConfigView(APIView):
+    """GET /api/push/config/ — the VAPID public key, same config-endpoint
+    pattern as PaymentConfigView. Public (AllowAny): a VAPID public key
+    isn't sensitive — it's designed to be handed to the browser as
+    pushManager.subscribe()'s applicationServerKey — and no per-student
+    state is involved, unlike PaymentConfigView's credit balance."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"public_key": settings.VAPID_PUBLIC_KEY})
+
+
+class PushSubscriptionView(APIView):
+    """POST /api/push/subscribe/ — registers (or refreshes) the calling
+    student's browser Push subscription. update_or_create keyed on
+    `endpoint` (globally unique — a push endpoint URL is issued per
+    browser+origin by the push service, see PushSubscription.endpoint)
+    rather than per-student, so a subscription that migrates to a
+    different logged-in student on the same browser correctly reassigns
+    instead of creating a duplicate row pointing at the same endpoint."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
+
+    def post(self, request):
+        serializer = PushSubscriptionInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        PushSubscription.objects.update_or_create(
+            endpoint=data["endpoint"],
+            defaults={
+                "student": request.user,
+                "p256dh": data["keys"]["p256dh"],
+                "auth": data["keys"]["auth"],
+            },
+        )
+        return Response(status=status.HTTP_201_CREATED)

@@ -14,8 +14,11 @@ from apps.payments.stripe_client import (
 )
 from apps.restaurants.authentication import DashboardTokenAuthentication
 from apps.restaurants.permissions import IsDashboardRestaurant
+from apps.restaurants.throttling import RushHourAlertThrottle
 from apps.students.authentication import StudentTokenAuthentication
+from apps.students.models import Student
 from apps.students.permissions import IsAuthenticatedStudent
+from apps.students.push import send_push_to_students
 
 from . import services
 from .models import Order, OrderActor, OrderStatus
@@ -25,6 +28,7 @@ from .serializers import (
     OrderDetailSerializer,
     OrderHistorySerializer,
     OrderRefuseSerializer,
+    RushHourAlertSerializer,
 )
 from .throttling import OrderPlacementThrottle
 
@@ -274,6 +278,32 @@ class OutForDeliveryView(_DashboardOrderActionView):
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(OrderDashboardSerializer(order).data)
+
+
+class RushHourAlertView(APIView):
+    """POST /api/dashboard/rush-hour-alert/ — restaurant-triggered,
+    immediate, no discount (see CLAUDE.md's Rush hour alerts + Deals/Offers
+    section). Broadcasts a real push to every student with an active
+    PushSubscription, campus-wide rather than restaurant-followers-only
+    (v1 scope). Rate-limited per restaurant (RushHourAlertThrottle) since
+    an unlimited channel degrades for every restaurant using it, not just
+    the one that over-sends.
+    """
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+    throttle_classes = [RushHourAlertThrottle]
+
+    def post(self, request):
+        serializer = RushHourAlertSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        custom_message = serializer.validated_data["message"].strip()
+
+        restaurant_name = request.user.name
+        body = custom_message or f"{restaurant_name} is quiet right now — order now for faster delivery!"
+
+        sent = send_push_to_students(Student.objects.all(), f"{restaurant_name}: we're not busy!", body)
+        return Response({"sent": sent})
 
 
 class CreatePaymentIntentView(APIView):

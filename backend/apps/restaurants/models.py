@@ -26,6 +26,16 @@ class Restaurant(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Not built on AbstractBaseUser (dashboard access is a bare token, no
+    # account system — see CLAUDE.md's Auth section), so this doesn't come
+    # for free. Needed for DRF's stock UserRateThrottle (see
+    # apps/restaurants/throttling.py's RushHourAlertThrottle), which checks
+    # request.user.is_authenticated to decide whether to key on the user's
+    # pk vs. the request's IP — same reasoning/precedent as
+    # Student.is_authenticated. DashboardTokenAuthentication only ever
+    # returns a real Restaurant here, so this is always true in practice.
+    is_authenticated = True
+
     def __str__(self):
         return self.name
 

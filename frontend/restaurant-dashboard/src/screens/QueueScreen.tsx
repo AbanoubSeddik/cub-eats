@@ -3,6 +3,7 @@ import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { OrderCard } from "../components/OrderCard";
+import { RushHourAlertPanel } from "../components/RushHourAlertPanel";
 
 const STATUS_ORDER: Record<Order["status"], number> = {
   placed: 0,
@@ -26,6 +27,7 @@ export function QueueScreen() {
   const [connected, setConnected] = useState(false);
   const [isActive, setIsActive] = useState<boolean | null>(null);
   const [togglingActive, setTogglingActive] = useState(false);
+  const [showAlertPanel, setShowAlertPanel] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -124,6 +126,16 @@ export function QueueScreen() {
                 {isActive ? "Open" : "Closed"}
               </button>
             )}
+            {/* Rush hour alert: restaurant-triggered, immediate, no
+                discount (see CLAUDE.md's Rush hour alerts + Deals/Offers
+                section) — a push nudge campus-wide, distinct from the
+                open/closed toggle above. */}
+            <button
+              onClick={() => setShowAlertPanel((v) => !v)}
+              className="text-sm font-medium text-mobility-blue"
+            >
+              Rush hour alert
+            </button>
             <button onClick={logout} className="text-sm text-navy/60">
               Log out
             </button>
@@ -133,6 +145,10 @@ export function QueueScreen() {
 
       <main className="mx-auto max-w-5xl px-4 py-4">
         {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
+
+        {showAlertPanel && auth && (
+          <RushHourAlertPanel token={auth.token} onClose={() => setShowAlertPanel(false)} />
+        )}
 
         {sortedOrders.length === 0 && !error && (
           <p className="text-center text-navy/40 py-16">No active orders right now.</p>

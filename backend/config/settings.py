@@ -143,6 +143,10 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "otp_request": "3/hour",
         "order_placement": "10/hour",
+        # Configurable (like ORDER_EXPIRY_MINUTES) so a shrunk value can be
+        # dropped in for local testing without touching code — see
+        # apps/restaurants/throttling.py.
+        "rush_hour_alert": f"{env.int('RUSH_HOUR_ALERTS_PER_DAY', default=3)}/day",
     },
 }
 
@@ -179,6 +183,20 @@ ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS = env.int("ORDER_EXPIRY_SWEEP_INTERVAL_SECON
 TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", default="")
 TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", default="")
 TWILIO_VERIFY_SERVICE_SID = env("TWILIO_VERIFY_SERVICE_SID", default="")
+
+# --- Web Push (VAPID) — see apps/students/push.py and CLAUDE.md's "Rush
+# hour alerts + Deals/Offers" section. Distinct from the paused native-push
+# Capacitor track: free, no Apple Developer account, works via the
+# browser's own Push API. VAPID_PRIVATE_KEY/VAPID_PUBLIC_KEY are a real
+# generated EC key pair (see .env.example for how to regenerate); the
+# public key is served to the frontend as the applicationServerKey via
+# PushConfigView, mirroring how the Stripe publishable key/service fee are
+# exposed. VAPID_SUBJECT must be a mailto: or https: URL identifying the
+# sender, per the VAPID spec — push services use it to contact the app
+# operator if a subscription is misbehaving.
+VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", default="")
+VAPID_PUBLIC_KEY = env("VAPID_PUBLIC_KEY", default="")
+VAPID_SUBJECT = env("VAPID_SUBJECT", default="mailto:admin@cubeats.app")
 
 # Redacts Restaurant.dashboard_token out of connection/request logs. It rides
 # in the WebSocket URL (browsers can't set custom headers on the WS

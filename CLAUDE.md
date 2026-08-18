@@ -57,11 +57,9 @@ originally-designed 6-state machine.
 
 ## Order state machine (current MVP scope)
 
-```d2
+```
 placed → confirmed → out_for_delivery   (end of current scope)
 placed → refused
-placed → cancelled   (student backs out pre-confirm — done, see Build status)
-placed → expired     (restaurant never responds — done, see Build status)
 ```
 
 Design principles carried over from the original (hardware-oriented) design, still valid:
@@ -70,8 +68,9 @@ Design principles carried over from the original (hardware-oriented) design, sti
 - Every transition is logged as an audit event (actor, timestamp), not just a denormalized status
   field on the Order row
 
-Not yet in scope: `delivered` (needs a driver flow or restaurant-side close-out button — undecided
-which).
+Not yet in scope but noted for later: `cancelled` (student backs out pre-confirm), `expired`
+(restaurant never responds — timeout sweep), `delivered` (needs a driver flow or restaurant-side
+close-out button — undecided which).
 
 ## Data models (current scope)
 
@@ -157,10 +156,6 @@ header for HTTP endpoints. No account system.
 4 real restaurant menus are available and should be digitized into the MenuItem model instead of
 using placeholder/lorem-ipsum data. (To be provided/pasted into the working session separately.)
 
-Dev/test data is a separate concern from the above — see `seed_dev_restaurants` in Build status
-below for the standard way to (re)populate 5 believable-but-fake restaurants for local development
-and screen verification, distinct from the eventual real menu digitization.
-
 ## Real-time channel
 
 WebSocket is sufficient for current scope (MQTT was originally chosen partly for the now-paused
@@ -242,9 +237,8 @@ existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
     `stripe.confirmPayment()` call itself is the one link not verified by automation (Stripe's
     PCI-isolated iframe blocks browser-automation click-through by design) — do a manual test
     click-through (test card `4242 4242 4242 4242`) to close this loop if not already done
-  - Test restaurant data seeded for dev — **not** the real menus yet; swap in when ready. Originally
-    just `Campus Kebab House`/`Bremen Pizza Co.` (manually added); a proper `seed_dev_restaurants`
-    management command now covers all 5 — see Build status below.
+  - Test restaurant data (`Campus Kebab House`, `Bremen Pizza Co.`) seeded for dev — **not** the
+    real menus yet; swap in when ready
 - **Restaurant dashboard** (`frontend/restaurant-dashboard/`, port 5174): order-queue-as-cards per
   the dashboard spec above (New → Accept/Refuse, Confirmed → Out for Delivery, Refuse reveals a
   reason field). Login via magic link (`/login/<dashboard_token>`) or pasting the token manually;
@@ -585,29 +579,52 @@ accidental broad `git add .` later.
 ## Pre-pilot gaps identified during real-world review (post feature-complete)
 
 With every original functional gap closed, a review of what a real pilot would expose surfaced
-further items:
+further items — most now resolved:
 
-- ~~Restaurant open/closed status~~ — **done**, see Build status below.
-- ~~Refund handling on refusal~~ — **done**, see Build status below.
-- ~~Order timeout/expiry~~ — **done**, see Build status below (`expired` state, background sweep).
-- ~~Order cancellation before restaurant response~~ — **done**, see Build status below.
-- ~~Basic abuse/fraud guardrails~~ — **done**, see Build status below (OTP + order-placement rate
-  limiting, cancellation/refusal visibility in admin).
-- ~~Referral mechanic~~ — **done**, see Build status below (referral code, first-paid-order-triggered
-  service-fee credit, new minimal profile screen). Note the one flagged, deliberately-not-built gap
-  inside it: a credit spent on an order that's later cancelled/refused/expired isn't restored.
+- ~~Restaurant open/closed status~~ — **DONE.**
+- ~~Refund handling on refusal~~ — **DONE.**
+- **DONE — order cancellation (student-initiated) + automatic timeout/expiry, committed `f2f60fe`.**
+  `cancelled`/`expired` added to the state machine, both only reachable from `placed`.
+  `POST /api/orders/<id>/cancel/` (student-authenticated, own order only). Auto-expiry via a
+  background daemon thread started alongside `manage.py runserver` (project's first background task
+  system — deliberately not Celery+Beat, since the workload is one idempotent periodic query with no
+  fan-out; the same `expire_stale_orders()` function also exists as a standalone management command
+  for a future cron/CronJob deployment). **Known limitation: the thread won't start if Daphne is
+  ever run directly instead of through `manage.py runserver`** — relevant whenever real hosting is
+  decided. Threshold configurable via `ORDER_EXPIRY_MINUTES`/`ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS`.
+  Both new terminal states reuse the refund mechanism (same atomic-commit-then-refund-after
+  pattern). Frontend: tracking screen gets a "Cancel order" action (visible only while `placed`)
+  behind a confirm sheet, and `expired` gets its own distinct "timed out — nobody responded" copy,
+  separate from `refused`'s "declined" framing. **Bug found and fixed along the way**: the
+  restaurant dashboard's WS handler only relabeled cards on a terminal status instead of removing
+  them — pre-existing gap (not introduced by this slice) where a second staff tab would never clear
+  a refused card on its own; now removes on any terminal status. Verified live, both genuinely
+  end-to-end: a real cancel with an independently-Stripe-confirmed refund and live dashboard
+  removal, and a real automatic expiry (temporarily shrunk threshold, no manual trigger) with both
+  apps updating live.
 - **Not code — GDPR privacy policy.** Real phone numbers + payments from real EU students requires
   one before pilot launch, not after.
+- **DONE — per-item order customization, committed `4b5a74e`.** `OrderItem.notes` flows end-to-end:
+  cart → checkout → order placement → dashboard → tracking → history → reorder. Note affordance
+  lives in the cart (not the menu row) specifically so the existing one-tap Add and swipe-to-add
+  paths stay provably unchanged — `CartContext.addItem` gained an optional `notes` param that only
+  applies when creating a brand-new line, every existing call site behaves identically to before.
+  Notes carry over on reorder (explicit decision: silently dropping "no onions" would be more
+  surprising than preserving it). Dashboard renders notes as a bold, Navy-tinted callout — not a
+  semantic status color, since yellow/green/red are reserved for order state. Verified live through
+  the entire real chain with a genuinely confirmed Stripe PaymentIntent, not mocked at any step.
+- **All 4 founder-prioritized items from this round are now complete:** menu item photos (mechanism
+  ready), cancellation + timeout, per-item customization.
 - **Deliberately deprioritized for pilot scale:** restaurant self-service menu-item availability
   toggling (Django admin is an acceptable manual workaround for 4-6 restaurants).
 
 Additional structural gaps worth deliberate scope calls (not silently fixed): shared UI-primitive
 component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusChip/Sheet, see Visual
-redesign slices below); ~~`MenuItem` has no `image_url` field~~ — **done**, see the imagery policy
-section below; ~~`Restaurant.is_active` exists on the backend but isn't surfaced in the frontend at
-all~~ — **done**, see the open/closed status work in Build status below; no React Query/SWR (every
-screen hand-rolls its own fetch/loading/error state); ~~no item notes/customization~~ — **done**,
-see Build status below; no safe-area-inset handling on fixed bottom bars.
+redesign slices below) but is only wired into 8 of the app's screens so far, not the location picker;
+`MenuItem` has no `image_url` field; `Restaurant.is_active` exists on the backend but isn't surfaced
+in the frontend at all; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
+state); no item notes/customization (matches `OrderItem` having none — a real scope decision, not a
+bug); no safe-area-inset handling on fixed bottom bars.
 
 Restaurant dashboard should share the same design tokens/system but prioritize density, legibility,
 and instant state-recognition over cinematic pacing — restaurant staff need to act on a queue card
@@ -651,253 +668,6 @@ gradient identity system when no image is set (some restaurants/items may still 
 - Minor housekeeping left for later: `RestaurantAvatar.tsx` and `lib/identity.ts` still carry stale
   docstring references to the old "no AI/stock photos" policy — harmless, worth a cleanup pass next
   time either file is touched for something else.
-
-**Pre-confirmation order exits: cancellation + auto-expiry — done.** Both `cancelled` (student
-backs out) and `expired` (restaurant never responded) added to `OrderStatus`, only reachable from
-`placed` — once a restaurant has acted, neither applies. Both reuse the exact refund mechanism
-built for `refused` (`REFUNDABLE_TERMINAL_STATUSES` in services.py generalizes the old
-refused-only check to all three) — same atomic-commit-then-refund-after pattern, a Stripe outage
-during a cancel/expire can never block the transition itself.
-
-- `POST /api/orders/<id>/cancel/` — student-scoped (404 for another student's order, not 403, same
-  reasoning as the dashboard's cross-restaurant scoping), 409 if the restaurant has already
-  responded. Tracking screen shows "Cancel order" only while `placed`, behind a `Sheet` confirm
-  that states the refund up front.
-- **Auto-expiry sweep — the project's first background task system, deliberately NOT Celery +
-  Celery Beat.** The actual workload is one idempotent periodic query ("find placed orders older
-  than `ORDER_EXPIRY_MINUTES` — 8, configurable — expire each") — Celery + Beat would mean two new
-  long-lived processes, a new dependency, and its own operational surface for a job with no
-  fan-out and nothing long-running, exactly the kind of infrastructure this project has
-  consistently deferred elsewhere (Stripe Connect, driver dispatch, a bespoke admin panel). Instead:
-  a daemon thread (`apps/orders/scheduler.py`) started from `OrdersConfig.ready()`, guarded against
-  both the runserver autoreloader's watcher/child split and every non-server `manage.py` invocation
-  (migrate, seed commands, tests, ...) — zero new infrastructure, works inside the existing
-  `manage.py runserver` process with no docker-compose changes. The same underlying
-  `expire_stale_orders()` function is also exposed as a standalone management command, for manual
-  testing now and as the cron/CronJob entry point a real deployment running Daphne directly
-  (bypassing `manage.py runserver`, where the thread's start guard doesn't fire) would call instead
-  — flagged as a known gap for that deployment shape, not silently assumed away.
-- Dashboard: `QueueScreen`'s WS handler now removes a card on *any* terminal status
-  (refused/cancelled/expired) instead of just relabeling it in place — this also fixes a pre-existing
-  gap where a second staff tab never removed a refused card on its own (only the tab that actually
-  clicked Refuse did, via its local REST response). Cancel/expire have no such local action to
-  piggyback on — the restaurant never does anything — so this WS-driven removal is the only way
-  either ever disappears live.
-- Tracking screen: `expired` gets distinct copy from `refused` — "The restaurant didn't respond in
-  time — nobody declined your order," not framed as a decision, since nobody made one.
-- Verified live end-to-end, both real (not mocked): a real order cancelled via the UI, refunded
-  (independently confirmed via Stripe's own Refund API), dashboard card disappearing over WS with
-  zero manual refresh; a second order left alone with `ORDER_EXPIRY_MINUTES=1` /
-  `ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS=10` temporarily set, auto-expired by the background thread on
-  its own (no management command run manually) ~60s later, both apps updating live over WS.
-
-**Per-item order customization (notes) — done.** `OrderItem.notes` (nullable `TextField`, e.g. "no
-onions") flows: cart → checkout → `place_order()` → dashboard card → tracking screen → order
-history → reorder.
-
-- **Placement decision, flagged rather than guessed:** the note affordance lives in the cart, not on
-  `RestaurantMenuScreen`'s menu row. The spec's one hard requirement was that the existing one-tap
-  Add (button + swipe-to-add) stay exactly as fast, with nothing new in that path — putting the
-  affordance on the menu row would have meant either a second, slower add path or an extra
-  interstitial before the tap-add completes. The cart already exists continuously from add to order
-  placement and the spec calls notes "editable up until checkout," which maps naturally onto "the
-  cart is where you manage line items," not "a decision made once at add-time." `CartContext.addItem`
-  gained an optional `notes` parameter that only applies when a call creates a brand-new line — every
-  existing call site (tap Add, swipe-to-add) keeps calling it exactly as before, so the fast path's
-  behavior is provably unchanged, not just visually unchanged.
-- Cart UI: collapsed `+ Add a note` link by default, expands an inline textarea only on request;
-  becomes `"note text" · Edit` once set. No separate save step blocks checkout — the note is just
-  cart-line state like quantity.
-- Dashboard: notes get a bold, tinted callout under the item (not a muted footnote) so kitchen staff
-  catch "no onions" in a glance during a rush — deliberately not a semantic status color (Shiny
-  Yellow/Healthy Green/Diversity Red are reserved, see color rules above), a neutral Navy-tinted chip
-  instead, so it reads as "important" without borrowing meaning from placed/confirmed/refused.
-- **Reorder decision, flagged rather than guessed:** notes carry over on reorder (the recommended
-  default) — a repeat "no onions" is far more likely wanted again than not, and silently dropping it
-  would be the more surprising outcome for something this small. Shown in the reorder preview Sheet
-  before confirming, same as everywhere else notes appear.
-- Verified live end-to-end, real (not mocked) Stripe payment: added an item via the fast tap-Add path
-  (confirmed unchanged), added a note from the cart, confirmed it in the checkout review, placed a
-  real order, confirmed the dashboard's prominent callout, confirmed it persisted to order history,
-  confirmed reorder carried it back into a fresh cart with an Edit affordance still available.
-
-**Dev restaurant seed data — done.** `seed_dev_restaurants` (`apps/restaurants/management/commands/`)
-is now the standard way to reset/repopulate dev restaurant data — not a one-off script. 3 new
-restaurants (Wok This Way, Green Bowl Co., Bella Burger) on top of the existing Campus Kebab House/
-Bremen Pizza Co., each with 12-14 menu items across mains/sides/drinks — real enough to actually
-exercise existing UI paths rather than just adding volume:
-
-- Green Bowl Co. defaults `is_active=False` — closed, alongside 4 open restaurants, so the list's
-  open/closed mix is genuinely visible together, not tested in isolation.
-- Images deliberately vary per-combination, not just per-restaurant: Wok This Way has a restaurant
-  photo *and* 2 item photos; Green Bowl Co. has a restaurant photo (closed + photo, not just closed +
-  gradient) but no item photos; Bella Burger has no restaurant photo (gradient-identity fallback) but
-  2 item photos anyway — "restaurant has no photo but some items do" is its own real combination, not
-  reducible to "restaurant has a photo" or "nobody does."
-- Placeholder images are generated locally with Pillow (deterministic solid color, hashed from the
-  name) rather than fetched from a network image host — this is throwaway dev data, not a real
-  place, so it doesn't need to follow the real-restaurant imagery policy above, but it does need to
-  work offline and be reproducible on any machine that runs the command.
-- 3 items across the new restaurants are `is_available=False`, re-exercising the existing
-  unavailable-items-filtered-from-public-menu behavior with real volume instead of just 1-2 items.
-- Prices deliberately span both single- and double-digit euro amounts within the *same* menu (e.g.
-  Wok This Way: €2.00 to €12.50), not clustered — a real test of the price column's tabular-nums
-  alignment.
-- Idempotent: `Restaurant`/`MenuItem` rows use `update_or_create` keyed on name (restaurant+name for
-  items), and an already-attached image is never regenerated or re-attached on a re-run — verified by
-  running it twice and confirming identical row counts (5 restaurants, 44 items) and exactly 6 image
-  files on disk, no duplicates.
-- Verified live: the 5-restaurant list shows the full open/closed × photo/no-photo matrix together;
-  swiped 5 items onto the cart from Wok This Way's 12-item menu across rows with and without
-  thumbnails, all clean; the resulting 5-line checkout review visibly exercises the hairline-divider
-  treatment (CLAUDE.md's shape-language goal) with real price-width variation; confirmed via the raw
-  API that all 3 unavailable items are absent from their restaurant's public menu response.
-
-**Basic abuse/fraud guardrails — done.** Real students are coming; this was a real gap, not a
-theoretical one.
-
-- **New `CACHES` setting** (`django.core.cache.backends.redis.RedisCache`, Django's built-in
-  backend — no new dependency) backs DRF's throttle state. Points at a separate Redis DB index
-  (`CACHE_URL`, `/1`) from `CHANNEL_LAYERS`'s `/0`, so cache keys and Channels' own keys can never
-  collide on the same Redis instance.
-- **OTP request throttle** (`apps/students/throttling.py`, `PhoneNumberOtpThrottle`) — a custom
-  `SimpleRateThrottle` keyed on the phone number in the request body, not IP/user (there's no
-  session yet at request-otp time, and IP-keying would let campus-wifi neighbors block each other).
-  3/hour, on top of whatever rate-limiting Twilio Verify already does internally — this protects a
-  specific student's phone from repeated SMS, Twilio's own limit protects Twilio's send volume.
-  DRF's default `Throttled` exception already renders "Request was throttled. Expected available in
-  N seconds." — no custom error handling needed for the "try again in X" requirement.
-- **Order placement throttle** (`apps/orders/throttling.py`, `OrderPlacementThrottle`) — DRF's
-  stock `UserRateThrottle` (per the instruction to use DRF's built-in throttling rather than
-  hand-rolling it), subclassed only to set a custom scope, 10/hour. `Student` isn't built on
-  `AbstractBaseUser` (no password/username — auth is purely OTP-issued session tokens), so it
-  didn't have `.is_authenticated`, which `UserRateThrottle.get_cache_key` needs to decide whether
-  to key on the user's pk vs. the request's IP — added `is_authenticated = True` as a class
-  attribute rather than subclassing/overriding the throttle itself, so the stock DRF class works
-  completely unmodified.
-- **Cancellation/refusal visibility** — two new derived (not stored) Django admin columns on
-  `Student`: a live `.count()` per row, not a scoring system, so a pattern like "cancelling
-  repeatedly after payment" is noticeable to a human reviewing the changelist, not auto-acted-on.
-  **Judgment call, flagged rather than silent:** kept as two separate columns (Cancelled, Refused)
-  instead of one merged number — a restaurant refusing an order is a different signal from a
-  student cancelling one, and merging them would make the exact pattern this exists to surface
-  *harder* to read.
-- **Explicitly not built, per scope:** device fingerprinting, IP-based blocking, automated account
-  suspension — flagged as future considerations if warranted, not built now. False positives on a
-  handful of real users would be worse than the abuse itself at this scale.
-- Verified live against the real Twilio/Stripe APIs, not mocked: 4 rapid request-otp calls for the
-  same number — the first 3 reached Twilio, the 4th correctly throttled with the clear "try again"
-  message. 10 real orders (real confirmed Stripe PaymentIntents) placed back-to-back for one student
-  all succeeded — confirming the rate doesn't interfere with normal fast reordering — and the 11th
-  within the same hour was correctly throttled. Admin column logic verified directly (no superuser
-  exists in this environment to check the rendered changelist): a student with 2 cancelled + 1
-  refused order showed exactly that, an unrelated student showed 0/0.
-
-**"Order my usual" home-screen shortcut — done.** A prominent card at the top of `RestaurantsScreen`
-(the post-login home screen), hidden entirely for a student with no order history yet.
-
-- **Reused, not duplicated, per the instruction:** the reorder mechanism (live-menu cross-reference,
-  cross-restaurant-replace warning, cart populate) was extracted out of `OrderHistoryScreen` into a
-  shared `useReorder()` hook (`hooks/useReorder.ts`) + `ReorderPreviewSheet` component, generalized
-  to take a flat `{restaurantId, items}` target instead of a full historical order — the same
-  mechanism now drives both history's per-order Reorder button and this new single-item shortcut,
-  with zero logic duplicated between them. `OrderHistoryScreen` itself has zero behavior change,
-  confirmed by re-verifying its existing reorder flow after the extraction.
-- **"Usual" definition, a real judgment call:** the menu item appearing across the most *distinct
-  orders* — not the highest summed quantity. Frequency here is meant to capture a repeat habit
-  ("you keep coming back to this"), not bulk-buying in a single order (3× fries once shouldn't
-  outrank 1× doner ordered on three separate visits). `lib/usual.ts`'s `computeUsual()`.
-- Falls back to the most recent resolvable item (distinct "Order again" copy, not "Your usual") when
-  nothing has actually repeated across separate orders yet — including the simple one-order case,
-  per the explicit instruction not to call a single data point a "usual".
-- **Quantity/notes default, flagged rather than guessed:** the shortcut always adds 1 of the item
-  with no carried-over note, even if a past order had a note or a different quantity — this is a
-  fresh "one of my usual" shortcut, not a replay of one specific past order (replaying an exact past
-  order, notes and quantity included, is what history's own Reorder button is already for).
-- Card uses Mobility Blue — read as *the* primary CTA of this screen (the single fastest path to
-  ordering for a returning student), matching the color rule's existing precedent (e.g. checkout's
-  "Continue"), not a generic static badge. Disabled with "Closed right now" copy, not hidden, when
-  the usual's restaurant is currently closed — same non-hiding precedent as the restaurant list's
-  own Closed badge.
-- Verified live with 3 real students (real Stripe-paid orders): a repeat-pattern student (Chicken
-  Doner ordered in 2 of 3 orders, one different item in between) correctly showed "Your usual:
-  Chicken Doner from Campus Kebab House" and tapping through the Sheet landed it in the cart exactly
-  like history's reorder does; a single-order student showed "Order again" with the correct distinct
-  copy; a zero-history student showed no card at all.
-
-**Referral mechanic — done.** Each `Student` gets a short (6-char, uppercase+digits,
-`generate_referral_code()`) unique referral code, auto-generated on creation. A new minimal account
-screen (`ProfileScreen.tsx`, `/profile`, reachable via a new header icon in `Layout` alongside the
-existing history icon — the frontend had no account/profile screen before this) shows the student's
-own code with a share action and current credit balance.
-
-- **UX-flow decision, flagged rather than guessed:** a referral code can only be applied at signup —
-  specifically, only on the first `VerifyOtpView` call for a phone number that creates a brand-new
-  `Student` row (`get_or_create`'s `created=True`). Phone+OTP is the entire auth system with no other
-  natural "signup moment," so this was the only sensible place to hang it; applying it on every login
-  wasn't an option since there's no separate account-creation step to attach the field to. `OtpLogin`
-  surfaces this as a collapsed "+ Have a referral code?" link that expands into an optional field —
-  never a blocking step. An invalid/self-referral code doesn't fail the login; `VerifyOtpView` still
-  creates the account and returns `referral_applied`/`referral_error`, and the frontend holds the
-  result back with a "Continue" button so the error is actually seen, not silently swallowed.
-- **Reward is a countable credit, not a cash balance or refund** — `Student.free_service_fee_credits`
-  (`PositiveIntegerField`), consumed one at a time at checkout. This matches the spec's own framing
-  ("free service fee on next paid order," not money back).
-- **Trigger is the referee's first successfully paid order, not signup** — `apps/students/services.py`'s
-  `apply_referral_code()` only creates a `Referral` row (referrer/referee link, `reward_granted=False`)
-  at signup; the actual reward (+1 credit to both sides, via `F()` expressions to avoid a
-  read-modify-write race granting two different students' credits) is granted by
-  `apps/orders/services._maybe_grant_referral_reward()`, called from inside `place_order()`'s atomic
-  transaction, gated on `Order.objects.filter(student=student).count() == 1` (i.e. this is genuinely
-  the referee's first-ever order) — a signed-up-but-never-ordered referee grants nothing, closing the
-  free-signup-abuse gap the spec called out.
-- **Self-referral guard**: `apply_referral_code()` rejects a code matching the referee's own phone
-  number before creating the `Referral` row.
-- **Credit consumption is server-decided, never client-supplied** — `PlaceOrderView` computes
-  `use_credit = request.user.free_service_fee_credits > 0` itself and branches: with a credit, skips
-  Stripe entirely (`payment_intent_id`/`service_fee_amount` become `None`/`0`) since Stripe can't
-  create a zero-amount `PaymentIntent`; without one, the existing Stripe-verification path is
-  unchanged. `place_order()`'s new `consume_credit` flag row-locks the `Student` (`select_for_update`)
-  and decrements atomically inside the same transaction as order creation, raising
-  `NoCreditAvailableError` (409) if a race already spent it — same "never trust the client" pattern
-  already established for Stripe payment verification.
-- **`PaymentConfigView` changed from `AllowAny` to authenticated** (it now needs to know per-student
-  credit state to answer honestly) and gained `credit_available`/`amount_due` — used by both
-  `CartScreen` (fee line: struck-through original price + bold "FREE" once a credit exists, "Service
-  fee (credit applied)" label — visible before checkout starts, not a checkout-only surprise) and
-  `CheckoutScreen` (skips the Stripe step's PaymentIntent creation entirely when `credit_available`,
-  rendering a direct "Place order" button instead — no Stripe Elements ever mounted in that branch).
-- **Deliberately not built: credit refund on cancellation.** If a credit-covered order is later
-  cancelled/refused/expired, the spent credit is not currently restored — only a paid Stripe fee gets
-  refunded (see the existing refund-on-refusal mechanism above). Flagged as a known gap, not a silent
-  omission; low real-world stakes at pilot scale (a lost free-fee credit, not lost money) but worth
-  fixing before a real launch if credit-covered cancellations turn out to be common.
-- **Real bug found and fixed during this feature's own live verification, not specific to
-  referrals:** `CheckoutScreen.placeOrder()` cleared the cart and then called `navigate()` to the
-  order-confirmed screen — but clearing the cart made the screen's own pre-existing "redirect to
-  /restaurants once the cart is empty" effect fire before the intended navigation reliably won the
-  race, so placing an order could silently bounce past both `OrderConfirmedScreen` and the tracking
-  screen straight back to the restaurant list (confirmed live: zero `GET /api/orders/<id>/` request
-  ever fired). This is a general `placeOrder()` bug, not introduced by or unique to the credit path —
-  it could affect a normal Stripe-paid order too. Fixed with a ref flag (`orderPlacedRef`) set right
-  before the cart is cleared, checked by the redirect effect so it no-ops during the
-  order-just-placed transition. Verified fixed: a fresh credit-covered order now correctly lands on
-  the tracking screen.
-- Verified live end-to-end with real (not mocked) test students, since Twilio's trial-account limit
-  (already documented above) blocks sending real OTP SMS in this environment: `apply_referral_code()`
-  exercised directly against the real dev DB (self-referral rejected, invalid code rejected, valid
-  code creates a `Referral` row), then real HTTP calls (real Stripe PaymentIntents, real order
-  placement) using directly-created `StudentSession` tokens for everything downstream of OTP — the
-  referee's first paid order granted +1 credit to both referrer and referee; each one's next order
-  correctly consumed exactly one credit (`service_fee_amount` became `0.00`, no
-  `stripe_payment_reference`); a student with no credit and no `payment_intent_id` was correctly
-  rejected (400). Browser-verified: `ProfileScreen` renders the code/share button/credit count
-  correctly (the share button's `navigator.share`/clipboard-fallback paths are both blocked by this
-  sandbox's browser-automation restrictions — analogous to the project's already-documented Stripe
-  PCI-iframe click-through limitation, not a defect); `CartScreen`'s credit-adjusted fee display; and
-  the full `CheckoutScreen` credit-covered flow through to a real order landing on the tracking
-  screen, post-navigation-bug-fix. All test data (3 students, their sessions, the `Referral` row, and
-  5 test orders) cleaned up after verification.
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 
@@ -950,15 +720,180 @@ this work.
   **Android: not verified.** No Android SDK/`adb`/JDK on this machine. Platform added and
   configured identically to iOS, but unbuildable until Android Studio is installed locally.
   Not committed as of this report — commit before starting anything else.
-- **Stage 2 (after Stage 1, blocked on external account setup): native push notifications.**
-  Requires a Firebase project (FCM, for Android + as the common layer) and an Apple Developer
-  account with APNs configured (for iOS) — parallel-track external setup, same category as the
-  earlier Twilio/Stripe account requirements, not something Claude Code can do standalone.
-- **Stage 3 (later, separate scope): Live Activities.** Custom native plugin work, not started yet.
+- **Stage 2 — ON HOLD (founder decision, not a technical blocker alone).** Confirmed via research:
+  Apple's **free "personal team" developer accounts explicitly do not support the Push
+  Notifications capability at all** — no workaround exists, this is a hard platform restriction,
+  not something bypassable through Capacitor/config. Requires the paid Apple Developer Program
+  ($99/yr) for iOS specifically. **Founder decision: hold off entirely on both platforms until
+  ready to pay** — deliberately not doing Android-only now even though that half is free
+  (Firebase/FCM needs no Apple account) and unblocked once Android Studio is installed, to avoid a
+  half-native-push state. iOS continues on the existing web-push implementation (real, functional
+  today, with the known iOS Safari PWA-install/16.4+ quirk) until this is revisited. The $99/yr is
+  not avoidable long-term for real iOS push or Live Activities — this defers *when* it's paid, not
+  *whether*.
+- **Stage 3 — blocked on Stage 2, which is on hold.** Live Activities has no free-tier path at all,
+  since it needs the Push Notifications entitlement as a prerequisite regardless of implementation
+  approach. Scope reminder for whenever this resumes: needs a Widget Extension target added
+  directly in Xcode (ActivityKit + WidgetKit, native Swift — not addable through Capacitor config
+  alone), a custom Capacitor plugin to start/update/end the activity from React code, and
+  backend support for Apple's Live-Activity-specific APNs push payload format. Treat as its own
+  dedicated multi-session effort, not a quick add-on to Stage 2.
 
 **Also still open, unchanged by this decision:** the tunnel-based real-phone testing (Cloudflare
 Tunnel/ngrok) requested earlier remains the right way to test on real devices *before* any of this
 Capacitor work, and is a useful sanity check even after it's built.
+
+## Rush hour alerts + Deals/Offers (new founder priority)
+
+**Two genuinely separate features, clarified through discussion:**
+
+1. **Rush hour alert** — restaurant-triggered, immediate, no discount. Pure push notification nudge
+   ("we're quiet, order now for faster delivery"). Broadcast to all students campus-wide who've
+   enabled notifications (not restaurant-specific followers, for v1).
+2. **Deals/Offers** — restaurant-created, day/week-long duration, simple percentage or flat-amount
+   discount **on food price** (confirmed explicitly, not the platform's service fee — this is the
+   restaurant's own price, distinct from the referral-credit mechanism which discounts the service
+   fee). Auto-applied at checkout during the active window, no code needed. Shown on both the
+   student's order summary and the restaurant's dashboard/kitchen view, so both sides agree on what's
+   actually owed at delivery (the platform never processes food payment — that stays cash/card,
+   unchanged). Real menu-item bundling (combo pricing) explicitly deferred — v1 is flat %/amount
+   discounts only.
+
+**Architecture: Web Push (VAPID), NOT native push — a distinct, separate track from the paused
+Capacitor Stage 2.** Free, no Apple Developer account needed (unlike native APNs), works via the
+browser's own push protocol; iOS Safari has supported this since 16.4 for PWAs installed to the home
+screen (same install caveat as before, but no payment gate). **Real architectural finding this
+surfaced**: the existing `out_for_delivery` notification only works while the app is open somewhere
+(even backgrounded) — it's a local `showNotification()` triggered by an already-open WebSocket
+connection, not a true server-initiated push. A student who's fully closed the app currently gets
+nothing. Building real Web Push fixes this gap too, not just enables the new features.
+
+**Staged plan:**
+
+- **Stage 1 — DONE.** Web Push infrastructure (VAPID keys, subscription storage, a
+  `send_push_to_students()` utility), migrated the existing `out_for_delivery` notification onto it
+  (fixing the app-closed gap), and built the rush-hour alert feature on top (rate-limited per
+  restaurant to prevent notification fatigue).
+  - Backend: real VAPID EC key pair (see `.env.example` for the regenerate command), served to the
+    frontend via `GET /api/push/config/` (same config-endpoint pattern as the Stripe fee config). New
+    `PushSubscription` model (Student FK, endpoint/p256dh/auth — exactly what the browser's
+    `PushSubscription.toJSON()` returns) + `POST /api/push/subscribe/`, upserted on `endpoint` (not
+    per-student) so a subscription migrating to a different logged-in student on the same browser
+    reassigns instead of duplicating. `send_push_to_students()` (`apps/students/push.py`) uses
+    pywebpush; a clean 404/410 from the push service (dead subscription — uninstalled, permission
+    revoked) deletes the row. **Real bug caught during live verification, not theoretical**: the
+    first version only caught `WebPushException`, but a malformed `p256dh`/`auth` pair raises a bare
+    `ValueError` from the encryption step (and a genuinely unreachable host raises
+    `requests.exceptions.ConnectionError`) — neither is a `WebPushException`, so either would have
+    propagated out of the loop and aborted the push to every *other* student in the same broadcast.
+    Broadened to a catch-all around each individual send, logged (not silently swallowed) since unlike
+    a clean 404/410 this could be a real bug. `out_for_delivery` now also fires
+    `send_push_to_students()` from `transition_order_status`, deferred to `transaction.on_commit`
+    (same rollback-safety pattern as the existing WS notify and the refund attempt) — best-effort,
+    never blocks the transition itself.
+  - Rush-hour alert: `POST /api/dashboard/rush-hour-alert/` (dashboard-token scoped, same auth as the
+    other dashboard endpoints), a `RushHourAlertThrottle` (DRF `UserRateThrottle`, custom scope,
+    `RUSH_HOUR_ALERTS_PER_DAY` — 3/day default, configurable) — needed `Restaurant.is_authenticated =
+    True` added (same reason as the pre-existing `Student.is_authenticated`: `UserRateThrottle` needs
+    it to decide whether to key on `request.user.pk`). Broadcasts campus-wide (all students with a
+    subscription, not restaurant-followers — v1 scope per the spec above). Dashboard gets a simple
+    "Rush hour alert" header button that expands an inline panel (optional custom message, defaults to
+    a generic "quiet right now" nudge naming the restaurant) — no new component library needed, reused
+    the existing `Card`/`Button`.
+  - Frontend: switched `vite-plugin-pwa` from `generateSW` to `injectManifest` (`src/sw.ts`) —
+    `generateSW`'s auto-generated Workbox service worker has no hook for custom event listeners, and a
+    real `'push'` handler is the entire point. New `tsconfig.sw.json` (separate `WebWorker` lib,
+    `self` in a service worker isn't `Window`) referenced from the root `tsconfig.json`, `sw.ts`
+    excluded from the app's own `tsconfig.app.json` to avoid a `lib` conflict. `lib/push.ts`'s
+    `ensurePushSubscription()` is called right after `Notification.requestPermission()` resolves
+    `"granted"` in `OrderStatusScreen`'s existing permission-request effect (unchanged timing — still
+    fires at the `confirmed` transition) — `requestPermission()` alone doesn't subscribe anything, this
+    turns a granted permission into an actual `PushSubscription` and POSTs it to the backend.
+    **Removed** the old local `showNotification()` call that fired from the WS handler when the tab
+    was hidden — it's now fully superseded by the real server push (which covers hidden-but-open AND
+    fully-closed alike, the local call didn't), and keeping both would have double-notified. The
+    on-screen `OutForDeliveryBanner` (for when the tab is actually open) is untouched — push is
+    specifically the closed-app case, per the spec above.
+  - **Verified live, with one real environment limitation flagged, not glossed over**: this sandbox's
+    browser automation has `Notification.permission` hard-denied with no path to grant it (same
+    category of limitation as the project's already-documented Stripe PCI-iframe and clipboard-write
+    restrictions) — so an actual OS-level notification on a genuinely closed browser instance couldn't
+    be observed directly through this tool. What *was* verified for real, not mocked: `send_push_to_students()`
+    against a real, well-formed EC keypair subscription pointed at the real FCM endpoint
+    (`fcm.googleapis.com`) with a bogus token correctly got a real dead-subscription response and
+    cleaned up the row; the malformed-key and unreachable-host failure modes were reproduced for real
+    and confirmed to no longer crash the batch (the bug above); and both real trigger paths — hitting
+    the actual `POST /api/dashboard/rush-hour-alert/` HTTP endpoint, and driving a real order through
+    `POST /api/orders/<id>/out-for-delivery/` — were confirmed to correctly invoke the full send
+    pipeline end-to-end against that real FCM endpoint. The one link not closed here is the final "a
+    real closed browser instance shows a real system notification" hop, which needs a real device/
+    browser outside this sandbox to confirm.
+- Stage 2 (after Stage 1): Deals/Offers — new `Deal` model (restaurant FK, title, discount
+  type/value, start/end), restaurant dashboard UI to create/manage them, automatic checkout
+  application, discounted totals shown consistently on both student and restaurant views, Order
+  records what discount was actually applied (audit-trail consistent with how menu item prices are
+  already snapshotted at order time). Optionally lets a restaurant announce a new deal via the same
+  push mechanism as rush hour.
+
+## Feature ideas roundup (founder brainstorm, decisions made)
+
+**Explicitly decided NOT to build:** multi-language support — Constructor is an English-only
+instruction university, so this doesn't add value at this stage. Revisit only if that context
+changes.
+
+**Flagged for later, not now (all legitimate, just deprioritized):**
+
+- Contact/support channel (even a simple email link) — currently zero in-app way to reach the
+  founder if something goes wrong with a real order.
+- Lightweight ratings (thumbs-up/down or simple stars post-delivery).
+- Founder-facing metrics view (orders today/week, per-restaurant) — currently only visible via raw
+  Django admin tables.
+
+**Group ordering / shared cart — PAUSED, scope already worked out for whenever it resumes.** Full
+version (each participant pays their own share of the service fee) was judged genuinely one of the
+harder features in the project — real-time multi-user cart editing, payment splitting, join/finalize
+coordination. A scoped-down version was proposed and would capture most of the real value at a
+fraction of the effort: one creator shares a link, others join (their own OTP login) and add items
+to the same live shared cart (existing WebSocket infra), items tagged by contributor (useful for the
+kitchen — "for Alex: X, for Sam: Y" on the dashboard), but only the creator pays and finalizes — no
+payment splitting. Degrades gracefully to a normal solo order if nobody else joins. Revisit this
+scope when picked back up rather than re-deriving it.
+
+**Approved, build now — ALL THREE DONE:**
+
+1. **Abuse/fraud guardrails, committed `e8d5595`.** OTP requests throttled 3/hour keyed on phone
+   number (no session exists yet at that point); order placement throttled 10/hour per student
+   (DRF's stock `UserRateThrottle`, subclassed only for scope). Real gap surfaced: `Student` isn't
+   built on `AbstractBaseUser`, so lacked `.is_authenticated` which the built-in throttle needs —
+   fixed with a one-line attribute. Two derived Django admin columns (cancelled/refused counts per
+   student) for manual visibility — deliberately not a scoring/auto-block system, appropriate for
+   pilot scale. New Redis-backed `CACHES` setting (Django's built-in backend, no new dependency)
+   backs throttle state, on a separate Redis DB index from the Channels layer. Verified live against
+   the real Twilio API (4th rapid OTP request → 429) and 10 real Stripe-paid orders placed
+   back-to-back (11th correctly throttled, normal fast reordering unaffected).
+2. **"Order my usual," committed `3d2b7c0`.** Extracted the existing history reorder mechanism into
+   a shared `useReorder()` hook + `ReorderPreviewSheet` (zero behavior change to history's own flow,
+   re-verified). "Usual" = the item repeated across the most *distinct orders* (not summed quantity
+   — deliberately avoids a one-time bulk order outranking a genuine weekly habit), falling back to
+   "Order again" copy when nothing has actually repeated. No card shown for zero-history students.
+   Verified live with three real students covering all three cases (repeat pattern, single order,
+   zero history).
+3. **Referral mechanic, committed `19d2147`.** Unique auto-generated referral codes, applied at
+   signup only (flagged UX decision — not retroactively appliable later), service-fee credit granted
+   to both sides on the referee's *first paid* order (not signup alone, avoiding free-signup abuse),
+   self-referral blocked. New minimal `ProfileScreen` (referral code + share + credit balance),
+   reachable from Layout's header. Checkout skips Stripe entirely when a credit covers the fee
+   (struck-through price, bold "FREE", clear "Covered by your referral credit" copy — not silent).
+   **Real pre-existing bug found and fixed along the way**: a navigation race in
+   `CheckoutScreen.placeOrder()` between the explicit post-order `navigate()` call and a separate
+   "redirect to /restaurants when cart is empty" effect could silently bounce a just-placed order
+   back to the restaurant list instead of confirmation/tracking — affected the *normal Stripe path
+   too*, not introduced by this feature, just caught here. Fixed and re-verified. **Deliberate gap,
+   flagged not silently decided:** a credit is not restored if the order it covered is later
+   cancelled — worth a conscious look if this becomes a real complaint later. Verified live
+   end-to-end with two real students at both API and UI levels, including the full "A refers B, B
+   pays real money for their first order, both get credited, credit correctly zeroes the fee on the
+   next order" loop.
 
 ## Go-to-market (not a build task, context only)
 

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
+import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
 import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
@@ -31,7 +32,6 @@ export function OrderStatusScreen() {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const permissionRequestedRef = useRef(false);
-  const notifiedRef = useRef(false);
 
   useEffect(() => {
     api
@@ -93,35 +93,35 @@ export function OrderStatusScreen() {
 
   // Ask for notification permission at a sensible moment — right when the
   // order gets confirmed, not on page load — so it's already resolved by
-  // the time out_for_delivery actually needs to fire one.
+  // the time out_for_delivery actually needs to fire one. Once granted,
+  // immediately registers a real Web Push subscription too (see
+  // lib/push.ts) — this is what lets out_for_delivery reach the student
+  // even after they've fully closed the app; requestPermission() alone
+  // doesn't subscribe anything.
   useEffect(() => {
     if (
       order?.status === "confirmed" &&
       !permissionRequestedRef.current &&
       "Notification" in window &&
-      Notification.permission === "default"
+      Notification.permission === "default" &&
+      auth
     ) {
       permissionRequestedRef.current = true;
-      Notification.requestPermission();
-    }
-  }, [order]);
-
-  // Fire the system notification only if the tab isn't focused — if it is,
-  // the on-screen banner below is enough, a duplicate notification would
-  // just be noise.
-  useEffect(() => {
-    if (!order || order.status !== "out_for_delivery" || notifiedRef.current) return;
-    notifiedRef.current = true;
-    if (document.visibilityState === "visible") return;
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
-
-    navigator.serviceWorker?.getRegistration().then((registration) => {
-      registration?.showNotification("Out for delivery", {
-        body: `Order #${order.order_number} is on its way — head to your drop-off point.`,
-        tag: `order-${order.id}`,
+      Notification.requestPermission().then((permission) => {
+        if (permission === "granted") ensurePushSubscription(auth.token);
       });
-    });
-  }, [order]);
+    }
+  }, [order, auth]);
+
+  // The on-screen banner below (rendered further down, gated on
+  // order.status === "out_for_delivery") is this screen's own high-
+  // attention takeover for when the tab is actually open — untouched by
+  // push. The system notification for out_for_delivery used to be a local
+  // showNotification() triggered from here whenever the tab was hidden;
+  // that's now handled by a real server-sent push (see sw.ts's 'push'
+  // handler + apps/orders/services.py's transition_order_status on the
+  // backend), which covers hidden-but-open AND fully-closed alike — a
+  // second local call here would just double up the same notification.
 
   if (error) {
     return (

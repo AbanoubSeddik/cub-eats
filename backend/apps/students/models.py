@@ -70,3 +70,22 @@ class Referral(models.Model):
 
     def __str__(self):
         return f"{self.referrer.phone_number} referred {self.referee.phone_number}"
+
+
+class PushSubscription(models.Model):
+    """One row per browser Push API subscription (see apps/students/push.py)
+    — a student can have several (multiple devices/browsers), unlike the
+    single dashboard_token pattern, so this mirrors StudentSession rather
+    than being a single field on Student. `endpoint`/`p256dh`/`auth` are
+    exactly the three fields a browser's PushSubscription.toJSON() returns;
+    stored as opaque strings, never parsed/interpreted server-side —
+    pywebpush just replays them back to the push service as-is."""
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.URLField(max_length=500, unique=True)
+    p256dh = models.CharField(max_length=255)
+    auth = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Push subscription for {self.student.phone_number}"

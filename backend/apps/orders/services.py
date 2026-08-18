@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from apps.payments import stripe_client
 from apps.students.models import Referral, Student
+from apps.students.push import send_push_to_students
 
 from . import realtime
 from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent, RefundStatus
@@ -205,6 +206,24 @@ def _apply_transition(*, order_id, to_status, actor, reason):
     # Deferred to on_commit so a later rollback in this transaction can never
     # cause a client to be notified of a status change that didn't happen.
     transaction.on_commit(lambda order=order: realtime.notify_status_changed(order))
+
+    if to_status == OrderStatus.OUT_FOR_DELIVERY:
+        # Real server-sent push, not the WS-driven local showNotification()
+        # this used to rely on exclusively — that only fires while the app
+        # is open somewhere (even backgrounded); this reaches a student who
+        # has fully closed it. Best-effort and deferred to on_commit for the
+        # same reason as the WS notify above: a rollback must never result
+        # in a push about a transition that didn't actually happen. A push
+        # failure (dead subscription, network blip) is swallowed inside
+        # send_push_to_students itself and must never affect the transition
+        # that already succeeded.
+        transaction.on_commit(
+            lambda order=order: send_push_to_students(
+                Student.objects.filter(pk=order.student_id),
+                "Out for delivery",
+                f"Order #{order.order_number} is on its way — head to your drop-off point.",
+            )
+        )
 
     return order
 

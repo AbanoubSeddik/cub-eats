@@ -13,6 +13,7 @@ urlpatterns = [
     path("dashboard/queue/", views.DashboardQueueView.as_view(), name="dashboard-queue"),
     path("dashboard/me/", views.DashboardWhoAmIView.as_view(), name="dashboard-whoami"),
     path("dashboard/status/", views.DashboardSetActiveView.as_view(), name="dashboard-set-active"),
+    path("dashboard/rush-hour-alert/", views.RushHourAlertView.as_view(), name="dashboard-rush-hour-alert"),
     path("payments/create-intent/", views.CreatePaymentIntentView.as_view(), name="payment-create-intent"),
     path("payments/config/", views.PaymentConfigView.as_view(), name="payment-config"),
 ]

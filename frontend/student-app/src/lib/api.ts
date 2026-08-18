@@ -5,6 +5,7 @@ import type {
   OrderHistoryEntry,
   OtpVerifyResponse,
   PaymentConfigResponse,
+  PushConfigResponse,
   RestaurantMenu,
   RestaurantSummary,
   StudentProfile,
@@ -103,4 +104,13 @@ export const api = {
     request<Order>(`/api/orders/${orderId}/cancel/`, { method: "POST", headers: authHeader(token) }),
 
   getOrderHistory: (token: string) => request<OrderHistoryEntry[]>("/api/orders/mine/", { headers: authHeader(token) }),
+
+  getPushConfig: () => request<PushConfigResponse>("/api/push/config/"),
+
+  subscribeToPush: (token: string, subscription: PushSubscriptionJSON) =>
+    request<void>("/api/push/subscribe/", {
+      method: "POST",
+      body: JSON.stringify(subscription),
+      headers: authHeader(token),
+    }),
 };
