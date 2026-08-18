@@ -97,7 +97,13 @@ class OrderHistoryView(APIView):
             .select_related("restaurant", "drop_point__college")
             .prefetch_related("items")
         )
-        return Response(OrderHistorySerializer(orders, many=True).data)
+        # context={"request": request}: unlike RestaurantListView/
+        # RestaurantMenuView (DRF generic views, which add this
+        # automatically), this is a plain APIView — without it,
+        # restaurant_image_url would silently fall back to a relative path
+        # for any restaurant using a real upload instead of the legacy URL
+        # field.
+        return Response(OrderHistorySerializer(orders, many=True, context={"request": request}).data)
 
 
 class DashboardQueueView(APIView):

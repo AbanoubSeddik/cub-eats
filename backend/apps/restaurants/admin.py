@@ -1,11 +1,25 @@
 from django.contrib import admin
+from django.utils.html import format_html
 
 from .models import MenuItem, Restaurant
+
+
+def image_preview(obj):
+    """Small readonly thumbnail so an upload's result is visually confirmed
+    right in the list/change view — "choose file, save" plus seeing what you
+    got, not just a filename."""
+    if obj.image:
+        return format_html('<img src="{}" style="height: 40px; border-radius: 6px;" />', obj.image.url)
+    return "—"
+
+
+image_preview.short_description = "Preview"
 
 
 class MenuItemInline(admin.TabularInline):
     model = MenuItem
     extra = 1
+    readonly_fields = (image_preview,)
 
 
 @admin.action(description="Regenerate dashboard token (invalidates the old link)")
@@ -17,13 +31,14 @@ def regenerate_dashboard_token(modeladmin, request, queryset):
 
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_active", "dashboard_token")
-    readonly_fields = ("dashboard_token",)
+    list_display = ("name", "is_active", image_preview, "dashboard_token")
+    readonly_fields = ("dashboard_token", image_preview)
     inlines = [MenuItemInline]
     actions = [regenerate_dashboard_token]
 
 
 @admin.register(MenuItem)
 class MenuItemAdmin(admin.ModelAdmin):
-    list_display = ("name", "restaurant", "price", "is_available")
+    list_display = ("name", "restaurant", "price", "is_available", image_preview)
     list_filter = ("restaurant", "is_available")
+    readonly_fields = (image_preview,)

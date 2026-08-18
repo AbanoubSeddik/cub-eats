@@ -107,6 +107,13 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# Restaurant/MenuItem image uploads (see apps/restaurants/models.py). Served
+# via Django itself in dev (config/urls.py adds the static() helper only
+# when DEBUG is True) — a real deployment would front this with nginx/S3/a
+# CDN instead, not Django's dev-only static serving.
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {

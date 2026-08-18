@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from apps.locations.models import DropPoint
 from apps.restaurants.models import MenuItem, Restaurant
+from apps.restaurants.serializers import resolve_image_url
 
 from .models import Order, OrderItem, PaymentMethod
 
@@ -110,8 +111,11 @@ class OrderHistorySerializer(serializers.ModelSerializer):
     items = OrderHistoryItemSerializer(many=True, read_only=True)
     drop_point = DropPointSummarySerializer(read_only=True)
     restaurant_name = serializers.CharField(source="restaurant.name", read_only=True)
-    restaurant_image_url = serializers.CharField(source="restaurant.image_url", read_only=True, allow_null=True)
+    restaurant_image_url = serializers.SerializerMethodField()
     restaurant_is_active = serializers.BooleanField(source="restaurant.is_active", read_only=True)
+
+    def get_restaurant_image_url(self, order):
+        return resolve_image_url(self.context.get("request"), order.restaurant.image, order.restaurant.image_url)
 
     class Meta:
         model = Order
