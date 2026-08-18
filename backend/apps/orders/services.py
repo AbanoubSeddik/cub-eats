@@ -50,8 +50,9 @@ class InvalidTransitionError(Exception):
 def place_order(*, student, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount):
     """The only place an Order is created. `student` is the authenticated
     Student (resolved by the view via StudentTokenAuthentication). `items`
-    is an iterable of (MenuItem, quantity) pairs — already validated
-    (belongs to the restaurant, available) by the caller.
+    is an iterable of (MenuItem, quantity, notes) triples — already validated
+    (belongs to the restaurant, available) by the caller. `notes` is a
+    free-text per-item customization (e.g. "no onions"), None if not given.
 
     Runs as a single transaction so the "new order" broadcast (triggered by
     a post_save signal on Order, deferred to on_commit) only fires once both
@@ -69,8 +70,8 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
 
     OrderItem.objects.bulk_create(
         [
-            OrderItem(order=order, menu_item=menu_item, name=menu_item.name, price=menu_item.price, quantity=quantity)
-            for menu_item, quantity in items
+            OrderItem(order=order, menu_item=menu_item, name=menu_item.name, price=menu_item.price, quantity=quantity, notes=notes)
+            for menu_item, quantity, notes in items
         ]
     )
 

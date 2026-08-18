@@ -63,13 +63,24 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
         {order.student_phone_number}
       </a>
 
-      <ul className="text-sm text-navy/80 space-y-1 mb-1">
+      <ul className="text-sm text-navy/80 space-y-1.5 mb-1">
         {order.items.map((item, i) => (
-          <li key={i} className="flex justify-between">
-            <span>
-              {item.quantity}&times; {item.name}
-            </span>
-            <span className="text-navy/60">&euro;{item.price}</span>
+          <li key={i}>
+            <div className="flex justify-between">
+              <span>
+                {item.quantity}&times; {item.name}
+              </span>
+              <span className="text-navy/60">&euro;{item.price}</span>
+            </div>
+            {/* Genuinely visible, not a muted footnote — kitchen staff need
+                to catch "no onions" in a glance during a rush, not hunt for
+                it. Bold full-opacity Navy on a tinted chip, not a semantic
+                status color (those are reserved — see CLAUDE.md color
+                rules), so this reads as "important" without borrowing
+                meaning from placed/confirmed/refused. */}
+            {item.notes && (
+              <p className="mt-0.5 inline-block rounded-md bg-navy/8 px-2 py-1 text-sm font-semibold text-navy">{item.notes}</p>
+            )}
           </li>
         ))}
       </ul>

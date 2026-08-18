@@ -82,7 +82,7 @@ export const api = {
       drop_point_id: number;
       payment_method: "cash" | "card";
       payment_intent_id: string;
-      items: { menu_item_id: number; quantity: number }[];
+      items: { menu_item_id: number; quantity: number; notes?: string }[];
     },
   ) =>
     request<Order>("/api/orders/", {

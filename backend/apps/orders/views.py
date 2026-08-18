@@ -56,7 +56,10 @@ class PlaceOrderView(APIView):
         except PaymentNotConfirmedError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
 
-        items = [(serializer._menu_items_by_id[entry["menu_item_id"]], entry["quantity"]) for entry in data["items"]]
+        items = [
+            (serializer._menu_items_by_id[entry["menu_item_id"]], entry["quantity"], entry["notes"] or None)
+            for entry in data["items"]
+        ]
 
         order = services.place_order(
             student=request.user,

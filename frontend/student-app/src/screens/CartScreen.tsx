@@ -17,10 +17,27 @@ export function CartScreen() {
   const { selected } = useDeliveryLocation();
   const navigate = useNavigate();
   const [feeCents, setFeeCents] = useState<number | null>(null);
+  // Notes live here in the cart, not on the menu row — the one-tap Add
+  // flow (RestaurantMenuScreen's Add button, swipe-to-add) stays exactly
+  // as fast as it was, with zero new UI in its path. Editable up until
+  // checkout, matching the spec, since the cart is the one place a line
+  // exists continuously from add to order placement.
+  const [editingNoteFor, setEditingNoteFor] = useState<number | null>(null);
+  const [draftNote, setDraftNote] = useState("");
 
   useEffect(() => {
     api.getPaymentConfig().then((config) => setFeeCents(config.amount)).catch(() => {});
   }, []);
+
+  const startEditingNote = (menuItemId: number, currentNote: string) => {
+    setDraftNote(currentNote);
+    setEditingNoteFor(menuItemId);
+  };
+
+  const saveNote = (menuItemId: number) => {
+    cart.updateNotes(menuItemId, draftNote.trim());
+    setEditingNoteFor(null);
+  };
 
   if (cart.lines.length === 0) {
     return (
@@ -47,28 +64,62 @@ export function CartScreen() {
             actionLabel="Remove"
             onTrigger={() => cart.updateQuantity(line.menuItem.id, 0)}
           >
-            <Card className="flex items-center justify-between">
-              <div>
-                <p className="text-base font-medium text-navy">{line.menuItem.name}</p>
-                <p className="text-price text-navy/70">&euro;{line.menuItem.price}</p>
+            <Card>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-base font-medium text-navy">{line.menuItem.name}</p>
+                  <p className="text-price text-navy/70">&euro;{line.menuItem.price}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity - 1)}
+                    className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                    aria-label="Decrease quantity"
+                  >
+                    −
+                  </button>
+                  <span className="w-4 text-center font-medium text-navy">{line.quantity}</span>
+                  <button
+                    onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity + 1)}
+                    className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                    aria-label="Increase quantity"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
+
+              {editingNoteFor === line.menuItem.id ? (
+                <div className="mt-2">
+                  <textarea
+                    value={draftNote}
+                    onChange={(e) => setDraftNote(e.target.value)}
+                    placeholder="e.g. no onions"
+                    rows={2}
+                    autoFocus
+                    className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-mobility-blue/40 focus:border-mobility-blue/40"
+                  />
+                  <div className="flex gap-2 mt-1.5">
+                    <button onClick={() => setEditingNoteFor(null)} className="text-xs text-navy/50 font-medium px-2 py-1">
+                      Cancel
+                    </button>
+                    <button onClick={() => saveNote(line.menuItem.id)} className="text-xs text-white font-medium bg-navy-solid rounded-full px-3 py-1">
+                      Save note
+                    </button>
+                  </div>
+                </div>
+              ) : line.notes ? (
                 <button
-                  onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity - 1)}
-                  className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                  aria-label="Decrease quantity"
+                  onClick={() => startEditingNote(line.menuItem.id, line.notes)}
+                  className="mt-1.5 text-xs text-navy/60 text-left italic"
                 >
-                  −
+                  "{line.notes}" &middot; <span className="not-italic font-medium">Edit</span>
                 </button>
-                <span className="w-4 text-center font-medium text-navy">{line.quantity}</span>
-                <button
-                  onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity + 1)}
-                  className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                  aria-label="Increase quantity"
-                >
-                  +
+              ) : (
+                <button onClick={() => startEditingNote(line.menuItem.id, "")} className="mt-1.5 text-xs text-navy/50 font-medium">
+                  + Add a note
                 </button>
-              </div>
+              )}
             </Card>
           </SwipeableRow>
         ))}

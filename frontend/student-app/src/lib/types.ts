@@ -47,6 +47,7 @@ export interface OrderItem {
   name: string;
   price: string;
   quantity: number;
+  notes: string | null;
 }
 
 export interface OrderDropPoint {
@@ -78,6 +79,7 @@ export interface OrderHistoryItem {
   name: string;
   price: string;
   quantity: number;
+  notes: string | null;
 }
 
 export interface OrderHistoryEntry {

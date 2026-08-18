@@ -10,6 +10,7 @@ from .models import Order, OrderItem, PaymentMethod
 class OrderItemInputSerializer(serializers.Serializer):
     menu_item_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
+    notes = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
 
 
 class OrderCreateSerializer(serializers.Serializer):
@@ -55,7 +56,7 @@ class OrderRefuseSerializer(serializers.Serializer):
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
-        fields = ["name", "price", "quantity"]
+        fields = ["name", "price", "quantity", "notes"]
 
 
 class DropPointSummarySerializer(serializers.ModelSerializer):
@@ -101,7 +102,7 @@ class OrderHistoryItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderItem
-        fields = ["menu_item_id", "name", "price", "quantity"]
+        fields = ["menu_item_id", "name", "price", "quantity", "notes"]
 
 
 class OrderHistorySerializer(serializers.ModelSerializer):

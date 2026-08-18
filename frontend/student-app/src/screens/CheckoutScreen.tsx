@@ -86,7 +86,7 @@ export function CheckoutScreen() {
       drop_point_id: selected.dropPoint.id,
       payment_method: paymentMethod,
       payment_intent_id: paymentIntentId,
-      items: cart.lines.map((line) => ({ menu_item_id: line.menuItem.id, quantity: line.quantity })),
+      items: cart.lines.map((line) => ({ menu_item_id: line.menuItem.id, quantity: line.quantity, notes: line.notes })),
     });
     cart.clear();
     navigate(`/orders/${order.id}/confirmed`, {
@@ -117,11 +117,14 @@ export function CheckoutScreen() {
             avoid card fatigue") applies here, not there. */}
         <ul className="text-sm text-navy/80 mb-2 divide-y divide-navy/10">
           {cart.lines.map((line) => (
-            <li key={line.menuItem.id} className="flex justify-between py-1.5 first:pt-0 last:pb-0">
-              <span>
-                {line.quantity}&times; {line.menuItem.name}
-              </span>
-              <span>&euro;{(parseFloat(line.menuItem.price) * line.quantity).toFixed(2)}</span>
+            <li key={line.menuItem.id} className="py-1.5 first:pt-0 last:pb-0">
+              <div className="flex justify-between">
+                <span>
+                  {line.quantity}&times; {line.menuItem.name}
+                </span>
+                <span>&euro;{(parseFloat(line.menuItem.price) * line.quantity).toFixed(2)}</span>
+              </div>
+              {line.notes && <p className="text-xs text-navy/50 italic mt-0.5">"{line.notes}"</p>}
             </li>
           ))}
         </ul>

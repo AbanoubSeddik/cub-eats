@@ -596,8 +596,8 @@ component layer now exists (`components/ui/` — Button/Card/Input/Badge/StatusC
 redesign slices below) but is only wired into 8 of the app's screens so far, not the location picker;
 `MenuItem` has no `image_url` field; `Restaurant.is_active` exists on the backend but isn't surfaced
 in the frontend at all; no React Query/SWR (every screen hand-rolls its own fetch/loading/error
-state); no item notes/customization (matches `OrderItem` having none — a real scope decision, not a
-bug); no safe-area-inset handling on fixed bottom bars.
+state); ~~no item notes/customization~~ — **done**, see Build status below; no safe-area-inset
+handling on fixed bottom bars.
 
 Restaurant dashboard should share the same design tokens/system but prioritize density, legibility,
 and instant state-recognition over cinematic pacing — restaurant staff need to act on a queue card
@@ -680,6 +680,36 @@ during a cancel/expire can never block the transition itself.
   zero manual refresh; a second order left alone with `ORDER_EXPIRY_MINUTES=1` /
   `ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS=10` temporarily set, auto-expired by the background thread on
   its own (no management command run manually) ~60s later, both apps updating live over WS.
+
+**Per-item order customization (notes) — done.** `OrderItem.notes` (nullable `TextField`, e.g. "no
+onions") flows: cart → checkout → `place_order()` → dashboard card → tracking screen → order
+history → reorder.
+
+- **Placement decision, flagged rather than guessed:** the note affordance lives in the cart, not on
+  `RestaurantMenuScreen`'s menu row. The spec's one hard requirement was that the existing one-tap
+  Add (button + swipe-to-add) stay exactly as fast, with nothing new in that path — putting the
+  affordance on the menu row would have meant either a second, slower add path or an extra
+  interstitial before the tap-add completes. The cart already exists continuously from add to order
+  placement and the spec calls notes "editable up until checkout," which maps naturally onto "the
+  cart is where you manage line items," not "a decision made once at add-time." `CartContext.addItem`
+  gained an optional `notes` parameter that only applies when a call creates a brand-new line — every
+  existing call site (tap Add, swipe-to-add) keeps calling it exactly as before, so the fast path's
+  behavior is provably unchanged, not just visually unchanged.
+- Cart UI: collapsed `+ Add a note` link by default, expands an inline textarea only on request;
+  becomes `"note text" · Edit` once set. No separate save step blocks checkout — the note is just
+  cart-line state like quantity.
+- Dashboard: notes get a bold, tinted callout under the item (not a muted footnote) so kitchen staff
+  catch "no onions" in a glance during a rush — deliberately not a semantic status color (Shiny
+  Yellow/Healthy Green/Diversity Red are reserved, see color rules above), a neutral Navy-tinted chip
+  instead, so it reads as "important" without borrowing meaning from placed/confirmed/refused.
+- **Reorder decision, flagged rather than guessed:** notes carry over on reorder (the recommended
+  default) — a repeat "no onions" is far more likely wanted again than not, and silently dropping it
+  would be the more surprising outcome for something this small. Shown in the reorder preview Sheet
+  before confirming, same as everywhere else notes appear.
+- Verified live end-to-end, real (not mocked) Stripe payment: added an item via the fast tap-Add path
+  (confirmed unchanged), added a note from the cart, confirmed it in the checkout review, placed a
+  real order, confirmed the dashboard's prominent callout, confirmed it persisted to order history,
+  confirmed reorder carried it back into a fresh cart with an Edit affordance still available.
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 

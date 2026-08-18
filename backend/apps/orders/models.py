@@ -102,6 +102,7 @@ class OrderItem(models.Model):
     name = models.CharField(max_length=150)
     price = models.DecimalField(max_digits=6, decimal_places=2)
     quantity = models.PositiveIntegerField(default=1)
+    notes = models.TextField(null=True, blank=True, help_text="Per-item customization, e.g. \"no onions\"")
 
     def __str__(self):
         return f"{self.quantity}x {self.name}"

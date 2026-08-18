@@ -219,11 +219,14 @@ export function OrderStatusScreen() {
         <h2 className="text-label text-navy/50 mb-2">Items</h2>
         <ul className="text-sm text-navy/80 space-y-1">
           {order.items.map((item, i) => (
-            <li key={i} className="flex justify-between">
-              <span>
-                {item.quantity}&times; {item.name}
-              </span>
-              <span>&euro;{(parseFloat(item.price) * item.quantity).toFixed(2)}</span>
+            <li key={i}>
+              <div className="flex justify-between">
+                <span>
+                  {item.quantity}&times; {item.name}
+                </span>
+                <span>&euro;{(parseFloat(item.price) * item.quantity).toFixed(2)}</span>
+              </div>
+              {item.notes && <p className="text-xs text-navy/50 italic">"{item.notes}"</p>}
             </li>
           ))}
         </ul>

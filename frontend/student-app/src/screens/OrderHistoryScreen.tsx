@@ -9,7 +9,11 @@ import { RestaurantAvatar } from "../components/RestaurantAvatar";
 
 interface ReorderPreview {
   order: OrderHistoryEntry;
-  matched: { item: MenuItem; quantity: number }[];
+  // Notes carry over on reorder — recommended and made explicit rather
+  // than silently dropped or silently kept: a repeat "no onions" is far
+  // more likely wanted again than not, and the alternative (silently
+  // losing it) is the more surprising outcome for something this small.
+  matched: { item: MenuItem; quantity: number; notes: string | null }[];
   skipped: string[];
   replacesCart: boolean;
 }
@@ -46,11 +50,11 @@ export function OrderHistoryScreen() {
       const menu = await api.getRestaurantMenu(order.restaurant_id);
       const availableById = new Map(menu.menu_items.filter((item) => item.is_available).map((item) => [item.id, item]));
 
-      const matched: { item: MenuItem; quantity: number }[] = [];
+      const matched: { item: MenuItem; quantity: number; notes: string | null }[] = [];
       const skipped: string[] = [];
       for (const line of order.items) {
         const liveItem = line.menu_item_id !== null ? availableById.get(line.menu_item_id) : undefined;
-        if (liveItem) matched.push({ item: liveItem, quantity: line.quantity });
+        if (liveItem) matched.push({ item: liveItem, quantity: line.quantity, notes: line.notes });
         else skipped.push(line.name);
       }
 
@@ -76,8 +80,8 @@ export function OrderHistoryScreen() {
       image_url: preview.order.restaurant_image_url,
     };
     cart.replaceRestaurant(restaurant);
-    for (const { item, quantity } of preview.matched) {
-      for (let i = 0; i < quantity; i++) cart.addItem(restaurant, item);
+    for (const { item, quantity, notes } of preview.matched) {
+      for (let i = 0; i < quantity; i++) cart.addItem(restaurant, item, notes ?? undefined);
     }
     setPreview(null);
     navigate("/cart");
@@ -109,6 +113,7 @@ export function OrderHistoryScreen() {
               {order.items.map((item, i) => (
                 <li key={i}>
                   {item.quantity}&times; {item.name}
+                  {item.notes && <span className="text-navy/50 italic"> &mdash; "{item.notes}"</span>}
                 </li>
               ))}
             </ul>
@@ -140,12 +145,15 @@ export function OrderHistoryScreen() {
               </p>
             )}
             <ul className="text-sm text-navy/80 space-y-1 mb-3">
-              {preview.matched.map(({ item, quantity }) => (
-                <li key={item.id} className="flex justify-between">
-                  <span>
-                    {quantity}&times; {item.name}
-                  </span>
-                  <span>&euro;{item.price}</span>
+              {preview.matched.map(({ item, quantity, notes }) => (
+                <li key={item.id}>
+                  <div className="flex justify-between">
+                    <span>
+                      {quantity}&times; {item.name}
+                    </span>
+                    <span>&euro;{item.price}</span>
+                  </div>
+                  {notes && <p className="text-xs text-navy/50 italic">"{notes}"</p>}
                 </li>
               ))}
             </ul>
