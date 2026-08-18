@@ -1,35 +1,38 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useCart } from "../context/CartContext";
 import { api, ApiError } from "../lib/api";
-import type { MenuItem, OrderHistoryEntry } from "../lib/types";
-import { Button, Card, Sheet, StatusChip } from "../components/ui";
+import type { OrderHistoryEntry } from "../lib/types";
+import { Button, Card, StatusChip } from "../components/ui";
 import { RestaurantAvatar } from "../components/RestaurantAvatar";
-
-interface ReorderPreview {
-  order: OrderHistoryEntry;
-  // Notes carry over on reorder — recommended and made explicit rather
-  // than silently dropped or silently kept: a repeat "no onions" is far
-  // more likely wanted again than not, and the alternative (silently
-  // losing it) is the more surprising outcome for something this small.
-  matched: { item: MenuItem; quantity: number; notes: string | null }[];
-  skipped: string[];
-  replacesCart: boolean;
-}
+import { ReorderPreviewSheet } from "../components/ReorderPreviewSheet";
+import { useReorder, type ReorderTarget } from "../hooks/useReorder";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
+function toReorderTarget(order: OrderHistoryEntry): ReorderTarget {
+  return {
+    restaurantId: order.restaurant_id,
+    restaurantName: order.restaurant_name,
+    restaurantImageUrl: order.restaurant_image_url,
+    items: order.items.map((line) => ({
+      menuItemId: line.menu_item_id,
+      name: line.name,
+      quantity: line.quantity,
+      notes: line.notes,
+    })),
+  };
+}
+
 export function OrderHistoryScreen() {
   const { auth } = useAuth();
-  const cart = useCart();
   const navigate = useNavigate();
+  const { preview, startReorder, confirmReorder, cancelReorder } = useReorder();
 
   const [orders, setOrders] = useState<OrderHistoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preparingId, setPreparingId] = useState<number | null>(null);
   const [rowError, setRowError] = useState<{ id: number; message: string } | null>(null);
-  const [preview, setPreview] = useState<ReorderPreview | null>(null);
 
   useEffect(() => {
     if (!auth) return;
@@ -43,47 +46,16 @@ export function OrderHistoryScreen() {
   // reachable from — this narrows the type for auth.token above/below.
   if (!auth) return null;
 
-  const startReorder = async (order: OrderHistoryEntry) => {
+  const handleReorder = async (order: OrderHistoryEntry) => {
     setRowError(null);
     setPreparingId(order.id);
-    try {
-      const menu = await api.getRestaurantMenu(order.restaurant_id);
-      const availableById = new Map(menu.menu_items.filter((item) => item.is_available).map((item) => [item.id, item]));
-
-      const matched: { item: MenuItem; quantity: number; notes: string | null }[] = [];
-      const skipped: string[] = [];
-      for (const line of order.items) {
-        const liveItem = line.menu_item_id !== null ? availableById.get(line.menu_item_id) : undefined;
-        if (liveItem) matched.push({ item: liveItem, quantity: line.quantity, notes: line.notes });
-        else skipped.push(line.name);
-      }
-
-      if (matched.length === 0) {
-        setRowError({ id: order.id, message: "None of these items are available anymore." });
-        return;
-      }
-
-      const replacesCart = cart.lines.length > 0 && cart.restaurant?.id !== order.restaurant_id;
-      setPreview({ order, matched, skipped, replacesCart });
-    } catch (err) {
-      setRowError({ id: order.id, message: err instanceof ApiError ? err.detail : "Couldn't check this restaurant's menu." });
-    } finally {
-      setPreparingId(null);
-    }
+    const result = await startReorder(toReorderTarget(order));
+    if (!result.ok) setRowError({ id: order.id, message: result.message });
+    setPreparingId(null);
   };
 
-  const confirmReorder = () => {
-    if (!preview) return;
-    const restaurant = {
-      id: preview.order.restaurant_id,
-      name: preview.order.restaurant_name,
-      image_url: preview.order.restaurant_image_url,
-    };
-    cart.replaceRestaurant(restaurant);
-    for (const { item, quantity, notes } of preview.matched) {
-      for (let i = 0; i < quantity; i++) cart.addItem(restaurant, item, notes ?? undefined);
-    }
-    setPreview(null);
+  const handleConfirm = () => {
+    confirmReorder();
     navigate("/cart");
   };
 
@@ -123,7 +95,7 @@ export function OrderHistoryScreen() {
             <Button
               variant="secondary"
               fullWidth
-              onClick={() => startReorder(order)}
+              onClick={() => handleReorder(order)}
               disabled={preparingId === order.id || !order.restaurant_is_active}
             >
               {!order.restaurant_is_active
@@ -136,41 +108,7 @@ export function OrderHistoryScreen() {
         ))}
       </div>
 
-      <Sheet open={!!preview} onClose={() => setPreview(null)} title="Add to cart?">
-        {preview && (
-          <>
-            {preview.replacesCart && (
-              <p className="text-sm text-diversity-red mb-3">
-                This replaces your current cart (items from {cart.restaurant?.name}).
-              </p>
-            )}
-            <ul className="text-sm text-navy/80 space-y-1 mb-3">
-              {preview.matched.map(({ item, quantity, notes }) => (
-                <li key={item.id}>
-                  <div className="flex justify-between">
-                    <span>
-                      {quantity}&times; {item.name}
-                    </span>
-                    <span>&euro;{item.price}</span>
-                  </div>
-                  {notes && <p className="text-xs text-navy/50 italic">"{notes}"</p>}
-                </li>
-              ))}
-            </ul>
-            {preview.skipped.length > 0 && (
-              <p className="text-sm text-navy/50 mb-4">No longer available: {preview.skipped.join(", ")}</p>
-            )}
-            <div className="flex gap-2">
-              <Button variant="secondary" fullWidth onClick={() => setPreview(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" fullWidth onClick={confirmReorder}>
-                Add to cart
-              </Button>
-            </div>
-          </>
-        )}
-      </Sheet>
+      <ReorderPreviewSheet preview={preview} onCancel={cancelReorder} onConfirm={handleConfirm} />
     </div>
   );
 }

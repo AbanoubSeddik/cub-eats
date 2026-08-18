@@ -790,6 +790,38 @@ theoretical one.
   exists in this environment to check the rendered changelist): a student with 2 cancelled + 1
   refused order showed exactly that, an unrelated student showed 0/0.
 
+**"Order my usual" home-screen shortcut — done.** A prominent card at the top of `RestaurantsScreen`
+(the post-login home screen), hidden entirely for a student with no order history yet.
+
+- **Reused, not duplicated, per the instruction:** the reorder mechanism (live-menu cross-reference,
+  cross-restaurant-replace warning, cart populate) was extracted out of `OrderHistoryScreen` into a
+  shared `useReorder()` hook (`hooks/useReorder.ts`) + `ReorderPreviewSheet` component, generalized
+  to take a flat `{restaurantId, items}` target instead of a full historical order — the same
+  mechanism now drives both history's per-order Reorder button and this new single-item shortcut,
+  with zero logic duplicated between them. `OrderHistoryScreen` itself has zero behavior change,
+  confirmed by re-verifying its existing reorder flow after the extraction.
+- **"Usual" definition, a real judgment call:** the menu item appearing across the most *distinct
+  orders* — not the highest summed quantity. Frequency here is meant to capture a repeat habit
+  ("you keep coming back to this"), not bulk-buying in a single order (3× fries once shouldn't
+  outrank 1× doner ordered on three separate visits). `lib/usual.ts`'s `computeUsual()`.
+- Falls back to the most recent resolvable item (distinct "Order again" copy, not "Your usual") when
+  nothing has actually repeated across separate orders yet — including the simple one-order case,
+  per the explicit instruction not to call a single data point a "usual".
+- **Quantity/notes default, flagged rather than guessed:** the shortcut always adds 1 of the item
+  with no carried-over note, even if a past order had a note or a different quantity — this is a
+  fresh "one of my usual" shortcut, not a replay of one specific past order (replaying an exact past
+  order, notes and quantity included, is what history's own Reorder button is already for).
+- Card uses Mobility Blue — read as *the* primary CTA of this screen (the single fastest path to
+  ordering for a returning student), matching the color rule's existing precedent (e.g. checkout's
+  "Continue"), not a generic static badge. Disabled with "Closed right now" copy, not hidden, when
+  the usual's restaurant is currently closed — same non-hiding precedent as the restaurant list's
+  own Closed badge.
+- Verified live with 3 real students (real Stripe-paid orders): a repeat-pattern student (Chicken
+  Doner ordered in 2 of 3 orders, one different item in between) correctly showed "Your usual:
+  Chicken Doner from Campus Kebab House" and tapping through the Sheet landed it in the cart exactly
+  like history's reorder does; a single-order student showed "Order again" with the correct distinct
+  copy; a zero-history student showed no card at all.
+
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 
 **Decision (revisits an earlier scope choice — read this before assuming PWA-only anymore):** the
