@@ -7,6 +7,7 @@ import { Button, Card, Sheet } from "../components/ui";
 import { restaurantAccent } from "../lib/identity";
 import { flyToCart } from "../lib/flyToCart";
 import { useTheme } from "../context/ThemeContext";
+import { SwipeableRow } from "../components/SwipeableRow";
 
 export function RestaurantMenuScreen() {
   const { id } = useParams<{ id: string }>();
@@ -31,15 +32,21 @@ export function RestaurantMenuScreen() {
   const quantityFor = (menuItemId: number) =>
     cart.restaurant?.id === restaurantId ? cart.lines.find((l) => l.menuItem.id === menuItemId)?.quantity ?? 0 : 0;
 
-  const handleAdd = (menuItem: MenuItem, event: MouseEvent<HTMLButtonElement>) => {
+  // Shared by both the tap "Add"/"+" buttons and the swipe-right shortcut
+  // (SwipeableRow) — same cross-restaurant confirm + fly-to-cart animation
+  // either way, just a different source element for the animation to
+  // originate from.
+  const performAdd = (menuItem: MenuItem, sourceEl: HTMLElement) => {
     if (!menu || !menu.is_active) return;
     const ok = cart.addItem({ id: menu.id, name: menu.name, image_url: menu.image_url }, menuItem);
     if (!ok) {
       setPendingItem(menuItem);
       return;
     }
-    flyToCart(event.currentTarget);
+    flyToCart(sourceEl);
   };
+
+  const handleAdd = (menuItem: MenuItem, event: MouseEvent<HTMLButtonElement>) => performAdd(menuItem, event.currentTarget);
 
   const confirmReplace = () => {
     if (!menu || !pendingItem) return;
@@ -62,9 +69,12 @@ export function RestaurantMenuScreen() {
         <>
           {/* Identity hero: real photo when one exists, otherwise the same
               typographic-plus-accent treatment as RestaurantAvatar, scaled
-              up to Display size. No fake images per CLAUDE.md. */}
+              up to Display size. No fake images per CLAUDE.md. A real photo
+              gets more visual weight (taller) than the gradient fallback —
+              giving photography real weight where it exists, not making the
+              gradient placeholder loom larger than it should. */}
           {menu.image_url ? (
-            <div className="relative mb-4 h-40 rounded-card overflow-hidden shadow-card">
+            <div className="relative mb-4 h-56 rounded-card overflow-hidden shadow-card">
               <img src={menu.image_url} alt={menu.name} className="absolute inset-0 h-full w-full object-cover" />
               <div className="absolute inset-0 bg-gradient-to-t from-graphene/70 to-transparent" />
               <h1 className="absolute bottom-3 left-4 right-4 text-display text-white">{menu.name}</h1>
@@ -89,42 +99,51 @@ export function RestaurantMenuScreen() {
             {menu.menu_items.map((item) => {
               const quantity = quantityFor(item.id);
               return (
-                <Card key={item.id} className={`flex items-center justify-between gap-3 ${menu.is_active ? "" : "opacity-60"}`}>
-                  {/* Item rows stay type-forward (no fake placeholder box) —
-                      a thumbnail only ever appears once image_url is real,
-                      so nothing looks broken today. */}
-                  {item.image_url && (
-                    <img src={item.image_url} alt={item.name} className="h-12 w-12 rounded-lg object-cover shrink-0" />
-                  )}
-                  <div className="flex-1">
-                    <p className="text-base font-medium text-navy">{item.name}</p>
-                    <p className="text-price text-navy/70">&euro;{item.price}</p>
-                  </div>
-
-                  {!menu.is_active ? null : quantity === 0 ? (
-                    <Button variant="secondary" size="sm" onClick={(e) => handleAdd(item, e)}>
-                      Add
-                    </Button>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => cart.updateQuantity(item.id, quantity - 1)}
-                        className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                        aria-label="Decrease quantity"
-                      >
-                        −
-                      </button>
-                      <span className="w-4 text-center font-medium text-navy">{quantity}</span>
-                      <button
-                        onClick={(e) => handleAdd(item, e)}
-                        className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                        aria-label="Increase quantity"
-                      >
-                        +
-                      </button>
+                <SwipeableRow
+                  key={item.id}
+                  direction="right"
+                  actionColor="var(--color-mobility-blue)"
+                  actionLabel="+ Add"
+                  disabled={!menu.is_active}
+                  onTrigger={(rowEl) => performAdd(item, rowEl)}
+                >
+                  <Card className={`flex items-center justify-between gap-3 ${menu.is_active ? "" : "opacity-60"}`}>
+                    {/* Item rows stay type-forward (no fake placeholder box) —
+                        a thumbnail only ever appears once image_url is real,
+                        so nothing looks broken today. */}
+                    {item.image_url && (
+                      <img src={item.image_url} alt={item.name} className="h-16 w-16 rounded-lg object-cover shrink-0" />
+                    )}
+                    <div className="flex-1">
+                      <p className="text-base font-medium text-navy">{item.name}</p>
+                      <p className="text-price text-navy/70">&euro;{item.price}</p>
                     </div>
-                  )}
-                </Card>
+
+                    {!menu.is_active ? null : quantity === 0 ? (
+                      <Button variant="secondary" size="sm" onClick={(e) => handleAdd(item, e)}>
+                        Add
+                      </Button>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => cart.updateQuantity(item.id, quantity - 1)}
+                          className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                          aria-label="Decrease quantity"
+                        >
+                          −
+                        </button>
+                        <span className="w-4 text-center font-medium text-navy">{quantity}</span>
+                        <button
+                          onClick={(e) => handleAdd(item, e)}
+                          className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                          aria-label="Increase quantity"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+                  </Card>
+                </SwipeableRow>
               );
             })}
           </div>

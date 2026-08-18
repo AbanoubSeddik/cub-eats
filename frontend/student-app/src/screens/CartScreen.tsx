@@ -6,6 +6,7 @@ import { useDeliveryLocation } from "../context/LocationContext";
 import { api } from "../lib/api";
 import { formatCents } from "../lib/money";
 import { Button, Card } from "../components/ui";
+import { SwipeableRow } from "../components/SwipeableRow";
 
 export function CartScreen() {
   const cart = useCart();
@@ -39,29 +40,37 @@ export function CartScreen() {
 
       <div className="space-y-sm">
         {cart.lines.map((line) => (
-          <Card key={line.menuItem.id} className="flex items-center justify-between">
-            <div>
-              <p className="text-base font-medium text-navy">{line.menuItem.name}</p>
-              <p className="text-price text-navy/70">&euro;{line.menuItem.price}</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity - 1)}
-                className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                aria-label="Decrease quantity"
-              >
-                −
-              </button>
-              <span className="w-4 text-center font-medium text-navy">{line.quantity}</span>
-              <button
-                onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity + 1)}
-                className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                aria-label="Increase quantity"
-              >
-                +
-              </button>
-            </div>
-          </Card>
+          <SwipeableRow
+            key={line.menuItem.id}
+            direction="left"
+            actionColor="var(--color-diversity-red)"
+            actionLabel="Remove"
+            onTrigger={() => cart.updateQuantity(line.menuItem.id, 0)}
+          >
+            <Card className="flex items-center justify-between">
+              <div>
+                <p className="text-base font-medium text-navy">{line.menuItem.name}</p>
+                <p className="text-price text-navy/70">&euro;{line.menuItem.price}</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity - 1)}
+                  className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                  aria-label="Decrease quantity"
+                >
+                  −
+                </button>
+                <span className="w-4 text-center font-medium text-navy">{line.quantity}</span>
+                <button
+                  onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity + 1)}
+                  className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                  aria-label="Increase quantity"
+                >
+                  +
+                </button>
+              </div>
+            </Card>
+          </SwipeableRow>
         ))}
       </div>
 
