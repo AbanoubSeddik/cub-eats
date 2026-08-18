@@ -591,6 +591,8 @@ further items:
 - ~~Refund handling on refusal~~ — **done**, see Build status below.
 - ~~Order timeout/expiry~~ — **done**, see Build status below (`expired` state, background sweep).
 - ~~Order cancellation before restaurant response~~ — **done**, see Build status below.
+- ~~Basic abuse/fraud guardrails~~ — **done**, see Build status below (OTP + order-placement rate
+  limiting, cancellation/refusal visibility in admin).
 - **Not code — GDPR privacy policy.** Real phone numbers + payments from real EU students requires
   one before pilot launch, not after.
 - **Deliberately deprioritized for pilot scale:** restaurant self-service menu-item availability
@@ -747,6 +749,46 @@ exercise existing UI paths rather than just adding volume:
   thumbnails, all clean; the resulting 5-line checkout review visibly exercises the hairline-divider
   treatment (CLAUDE.md's shape-language goal) with real price-width variation; confirmed via the raw
   API that all 3 unavailable items are absent from their restaurant's public menu response.
+
+**Basic abuse/fraud guardrails — done.** Real students are coming; this was a real gap, not a
+theoretical one.
+
+- **New `CACHES` setting** (`django.core.cache.backends.redis.RedisCache`, Django's built-in
+  backend — no new dependency) backs DRF's throttle state. Points at a separate Redis DB index
+  (`CACHE_URL`, `/1`) from `CHANNEL_LAYERS`'s `/0`, so cache keys and Channels' own keys can never
+  collide on the same Redis instance.
+- **OTP request throttle** (`apps/students/throttling.py`, `PhoneNumberOtpThrottle`) — a custom
+  `SimpleRateThrottle` keyed on the phone number in the request body, not IP/user (there's no
+  session yet at request-otp time, and IP-keying would let campus-wifi neighbors block each other).
+  3/hour, on top of whatever rate-limiting Twilio Verify already does internally — this protects a
+  specific student's phone from repeated SMS, Twilio's own limit protects Twilio's send volume.
+  DRF's default `Throttled` exception already renders "Request was throttled. Expected available in
+  N seconds." — no custom error handling needed for the "try again in X" requirement.
+- **Order placement throttle** (`apps/orders/throttling.py`, `OrderPlacementThrottle`) — DRF's
+  stock `UserRateThrottle` (per the instruction to use DRF's built-in throttling rather than
+  hand-rolling it), subclassed only to set a custom scope, 10/hour. `Student` isn't built on
+  `AbstractBaseUser` (no password/username — auth is purely OTP-issued session tokens), so it
+  didn't have `.is_authenticated`, which `UserRateThrottle.get_cache_key` needs to decide whether
+  to key on the user's pk vs. the request's IP — added `is_authenticated = True` as a class
+  attribute rather than subclassing/overriding the throttle itself, so the stock DRF class works
+  completely unmodified.
+- **Cancellation/refusal visibility** — two new derived (not stored) Django admin columns on
+  `Student`: a live `.count()` per row, not a scoring system, so a pattern like "cancelling
+  repeatedly after payment" is noticeable to a human reviewing the changelist, not auto-acted-on.
+  **Judgment call, flagged rather than silent:** kept as two separate columns (Cancelled, Refused)
+  instead of one merged number — a restaurant refusing an order is a different signal from a
+  student cancelling one, and merging them would make the exact pattern this exists to surface
+  *harder* to read.
+- **Explicitly not built, per scope:** device fingerprinting, IP-based blocking, automated account
+  suspension — flagged as future considerations if warranted, not built now. False positives on a
+  handful of real users would be worse than the abuse itself at this scale.
+- Verified live against the real Twilio/Stripe APIs, not mocked: 4 rapid request-otp calls for the
+  same number — the first 3 reached Twilio, the 4th correctly throttled with the clear "try again"
+  message. 10 real orders (real confirmed Stripe PaymentIntents) placed back-to-back for one student
+  all succeeded — confirming the rate doesn't interfere with normal fast reordering — and the 11th
+  within the same hour was correctly throttled. Admin column logic verified directly (no superuser
+  exists in this environment to check the rendered changelist): a student with 2 cancelled + 1
+  refused order showed exactly that, an unrelated student showed 0/0.
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 

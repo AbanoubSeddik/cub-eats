@@ -9,6 +9,15 @@ class Student(models.Model):
     phone_number = models.CharField(max_length=20, unique=True, help_text="E.164 format, e.g. +4915123456789")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Not built on AbstractBaseUser (no password/username — auth is purely
+    # OTP-issued session tokens, see StudentTokenAuthentication), so this
+    # doesn't come for free. Needed for DRF's stock UserRateThrottle
+    # (see apps/orders/throttling.py), which checks request.user.is_authenticated
+    # to decide whether to key on the user's pk vs. the request's IP —
+    # StudentTokenAuthentication only ever returns a real Student here, so
+    # this is always true in practice, not conditional per-instance.
+    is_authenticated = True
+
     def __str__(self):
         return self.phone_number
 

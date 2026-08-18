@@ -93,6 +93,22 @@ CHANNEL_LAYERS = {
     }
 }
 
+# Backs DRF's throttle state (see apps/students/throttling.py,
+# apps/orders/throttling.py) — needs to be shared across processes/workers,
+# so the plain per-process default (LocMemCache) isn't good enough once
+# this runs as more than a single `manage.py runserver`. Django's built-in
+# Redis backend (no extra package beyond the `redis` client already
+# installed for Channels) — a separate DB index (/1, not /0) from
+# CHANNEL_LAYERS above, so cache keys and channel-layer keys can never
+# collide on the same Redis instance.
+CACHE_URL = env("CACHE_URL", default="redis://127.0.0.1:6379/1")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": CACHE_URL,
+    }
+}
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -119,6 +135,15 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    # No DEFAULT_THROTTLE_CLASSES here deliberately — throttling is opted
+    # into per-view (RequestOtpView, PlaceOrderView) via throttle_classes,
+    # not applied blanket-wide to every endpoint (colleges/restaurants/menu
+    # reads, dashboard actions, ... don't need it). Rates below are just the
+    # scope->rate lookup table those per-view throttle classes read from.
+    "DEFAULT_THROTTLE_RATES": {
+        "otp_request": "3/hour",
+        "order_placement": "10/hour",
+    },
 }
 
 # Vite dev server origins for the student PWA (5173) / restaurant dashboard

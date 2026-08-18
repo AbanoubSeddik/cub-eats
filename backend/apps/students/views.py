@@ -7,6 +7,7 @@ from . import otp_client
 from .models import Student, StudentSession
 from .otp_client import OtpError
 from .serializers import RequestOtpSerializer, VerifyOtpSerializer
+from .throttling import PhoneNumberOtpThrottle
 
 
 class RequestOtpView(APIView):
@@ -15,6 +16,7 @@ class RequestOtpView(APIView):
     registered on first successful verify, not here."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [PhoneNumberOtpThrottle]
 
     def post(self, request):
         serializer = RequestOtpSerializer(data=request.data)

@@ -26,6 +26,7 @@ from .serializers import (
     OrderHistorySerializer,
     OrderRefuseSerializer,
 )
+from .throttling import OrderPlacementThrottle
 
 
 class PlaceOrderView(APIView):
@@ -42,6 +43,7 @@ class PlaceOrderView(APIView):
 
     authentication_classes = [StudentTokenAuthentication]
     permission_classes = [IsAuthenticatedStudent]
+    throttle_classes = [OrderPlacementThrottle]
 
     def post(self, request):
         serializer = OrderCreateSerializer(data=request.data)
