@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./components/RequireAuth";
+import { DashboardLayout } from "./components/DashboardLayout";
 import { LoginScreen } from "./screens/LoginScreen";
 import { QueueScreen } from "./screens/QueueScreen";
+import { ManageScreen } from "./screens/ManageScreen";
 import { useAuth } from "./context/AuthContext";
 
 function Home() {
@@ -17,7 +19,10 @@ function App() {
       <Route path="/login/:token" element={<LoginScreen />} />
 
       <Route element={<RequireAuth />}>
-        <Route path="/queue" element={<QueueScreen />} />
+        <Route element={<DashboardLayout />}>
+          <Route path="/queue" element={<QueueScreen />} />
+          <Route path="/manage" element={<ManageScreen />} />
+        </Route>
       </Route>
     </Routes>
   );

@@ -1,4 +1,4 @@
-import type { Order, WhoAmI } from "./types";
+import type { MenuItem, Order, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -15,10 +15,15 @@ export class ApiError extends Error {
 }
 
 async function request<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+  // FormData bodies (menu-item create/update, when an image is attached)
+  // must NOT get an explicit Content-Type — the browser sets its own with
+  // the multipart boundary the server needs to parse it. Every other call
+  // site still sends plain JSON, unaffected.
+  const isFormData = init?.body instanceof FormData;
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       Authorization: `Bearer ${token}`,
       ...init?.headers,
     },
@@ -63,4 +68,33 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ message }),
     }),
+
+  listMenuItems: (token: string) => request<MenuItem[]>(token, "/api/dashboard/menu-items/"),
+
+  createMenuItem: (token: string, data: { name: string; price: string; image?: File }) => {
+    const form = new FormData();
+    form.append("name", data.name);
+    form.append("price", data.price);
+    if (data.image) form.append("image", data.image);
+    return request<MenuItem>(token, "/api/dashboard/menu-items/", { method: "POST", body: form });
+  },
+
+  // FormData for every field, not just when an image is attached — a
+  // plain availability toggle (no image) works exactly the same way
+  // through this one call, no branching needed on the caller's side.
+  updateMenuItem: (
+    token: string,
+    id: number,
+    changes: { name?: string; price?: string; is_available?: boolean; image?: File },
+  ) => {
+    const form = new FormData();
+    if (changes.name !== undefined) form.append("name", changes.name);
+    if (changes.price !== undefined) form.append("price", changes.price);
+    if (changes.is_available !== undefined) form.append("is_available", String(changes.is_available));
+    if (changes.image) form.append("image", changes.image);
+    return request<MenuItem>(token, `/api/dashboard/menu-items/${id}/`, { method: "PATCH", body: form });
+  },
+
+  deleteMenuItem: (token: string, id: number) =>
+    request<void>(token, `/api/dashboard/menu-items/${id}/`, { method: "DELETE" }),
 };

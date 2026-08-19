@@ -4,7 +4,7 @@ import { Button, Card } from "./ui";
 
 const DEFAULT_MESSAGE_HINT = "we're not busy — order now for faster delivery!";
 
-export function RushHourAlertPanel({ token, onClose }: { token: string; onClose: () => void }) {
+export function RushHourAlertPanel({ token, onClose }: { token: string; onClose?: () => void }) {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<string | null>(null);
@@ -32,9 +32,11 @@ export function RushHourAlertPanel({ token, onClose }: { token: string; onClose:
     <Card className="mb-4">
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-title text-navy">Rush hour alert</h2>
-        <button onClick={onClose} className="text-sm text-navy/50 hover:text-navy">
-          Close
-        </button>
+        {onClose && (
+          <button onClick={onClose} className="text-sm text-navy/50 hover:text-navy">
+            Close
+          </button>
+        )}
       </div>
       <p className="text-sm text-navy/60 mb-3">
         Push a nudge to every student with notifications on — no discount, just a heads-up that you're quiet right

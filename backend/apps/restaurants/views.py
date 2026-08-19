@@ -1,8 +1,13 @@
+from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import Restaurant
-from .serializers import RestaurantListSerializer, RestaurantMenuSerializer
+from .authentication import DashboardTokenAuthentication
+from .models import MenuItem, Restaurant
+from .permissions import IsDashboardRestaurant
+from .serializers import DashboardMenuItemWriteSerializer, MenuItemSerializer, RestaurantListSerializer, RestaurantMenuSerializer
 
 
 class RestaurantListView(ListAPIView):
@@ -25,3 +30,78 @@ class RestaurantMenuView(RetrieveAPIView):
     permission_classes = [AllowAny]
     serializer_class = RestaurantMenuSerializer
     queryset = Restaurant.objects.all().prefetch_related("menu_items")
+
+
+class DashboardMenuItemsView(APIView):
+    """GET/POST /api/dashboard/menu-items/ — the authenticated restaurant's
+    own menu items. Unlike RestaurantMenuView's public menu (which filters
+    to is_available=True only), this returns *every* item — staff need to
+    see and re-enable an unavailable item, not just the ones a student
+    currently sees. POST creates a new item scoped to this restaurant; a
+    restaurant can never create an item under another restaurant's name
+    since `restaurant` isn't a client-supplied field (see save() below)."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        items = request.user.menu_items.all().order_by("name")
+        return Response(MenuItemSerializer(items, many=True, context={"request": request}).data)
+
+    def post(self, request):
+        # Real bug, caught live: DRF's base Field.get_value() treats an
+        # HTML-style payload (multipart — the only way to attach an image)
+        # specially — a boolean field absent from a *non-partial* serializer
+        # is read as an unchecked checkbox and defaults to False, not "not
+        # provided". A JSON-only create (no image) never hits this, since
+        # JSON bodies aren't treated as HTML input; a create WITH a photo
+        # would otherwise silently land as unavailable with no error and
+        # nothing in the response to suggest why. PATCH is unaffected — it's
+        # always partial=True, which this same DRF codepath explicitly
+        # exempts. Defaulting here (before validation) keeps "new item ⇒
+        # available" true regardless of content type, while still letting
+        # an explicit is_available in the payload override it either way.
+        data = request.data.copy()
+        data.setdefault("is_available", True)
+        serializer = DashboardMenuItemWriteSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        item = serializer.save(restaurant=request.user)
+        return Response(MenuItemSerializer(item, context={"request": request}).data, status=status.HTTP_201_CREATED)
+
+
+class DashboardMenuItemDetailView(APIView):
+    """PATCH/DELETE /api/dashboard/menu-items/<id>/ — scoped to the
+    authenticated restaurant's own items only, same cross-restaurant
+    protection pattern as apps/orders/views.py's
+    _DashboardOrderActionView.get_scoped_order (404, not a 403, when the
+    item exists but belongs to someone else — doesn't confirm/deny whether
+    the id exists at all to another restaurant's dashboard).
+
+    Deleting a menu item is safe for order history: OrderItem.menu_item is
+    on_delete=SET_NULL (see apps/orders/models.py) precisely because a
+    historical order's name/price/qty is already snapshotted at order
+    time, not a live reference — deleting the MenuItem here never alters
+    or breaks a past order.
+    """
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get_scoped_item(self, request, pk):
+        return MenuItem.objects.filter(pk=pk, restaurant=request.user).first()
+
+    def patch(self, request, pk):
+        item = self.get_scoped_item(request, pk)
+        if item is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        serializer = DashboardMenuItemWriteSerializer(item, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(MenuItemSerializer(item, context={"request": request}).data)
+
+    def delete(self, request, pk):
+        item = self.get_scoped_item(request, pk)
+        if item is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        item.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

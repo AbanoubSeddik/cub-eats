@@ -17,6 +17,23 @@ def resolve_image_url(request, image_field, legacy_url):
     return legacy_url or None
 
 
+class DashboardMenuItemWriteSerializer(serializers.ModelSerializer):
+    """Create/update for a restaurant's own menu items (see dashboard
+    views below). `name`/`price` are required on create (no model default,
+    blank=False) and optional on update since the view always passes
+    partial=True for PATCH; `is_available` (has a model default) and
+    `image` (blank=True/null=True) are optional either way — DRF's
+    ModelSerializer infers all of this automatically, no extra_kwargs
+    needed. Accepts either JSON (fields-only) or multipart (image
+    included) bodies — DRF's default parsers already support both, so the
+    same endpoint/serializer handles a plain availability toggle and a
+    full edit-with-new-photo without any special-casing."""
+
+    class Meta:
+        model = MenuItem
+        fields = ["name", "price", "is_available", "image"]
+
+
 class MenuItemSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
 

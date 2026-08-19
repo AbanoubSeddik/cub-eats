@@ -30,9 +30,13 @@ WebSocket/MQTT device clients, or print-job payloads. That work happens in a sep
 **Driver app is deferred.** No driver PWA, no dispatch logic yet. The state machine intentionally
 stops at `out_for_delivery` for now (see State Machine below).
 
-**Admin panel is deferred.** No restaurant/menu onboarding UI, no cross-restaurant monitor, no
-analytics dashboard yet. Restaurant and menu data will be seeded directly for the MVP's known
-restaurants.
+**Admin panel is deferred — partially un-deferred.** Founder-facing cross-restaurant monitoring/
+analytics is still deferred, and restaurant *onboarding* (creating a new Restaurant row, issuing its
+dashboard_token) still happens via Django admin, not self-service. But a restaurant managing its
+*own* existing data — its menu items, its open/closed status, its rush-hour alerts — is now
+self-service via the dashboard's Manage tab (see Restaurant dashboard section below). This was a
+deliberate, scoped un-deferral: the founder-facing piece of the original admin panel idea stays
+paused, only the single-restaurant-manages-itself slice shipped.
 
 **Current focus, in priority order:**
 
@@ -42,8 +46,9 @@ restaurants.
 
 ## Restaurant dashboard — exact behavior
 
-No WhatsApp integration, no physical device. A web dashboard shows a live queue of order cards.
-Each card has three states:
+No WhatsApp integration, no physical device. A web dashboard, two tabs: **Queue** and **Manage**.
+
+**Queue tab** shows a live queue of order cards. Each card has three states:
 
 1. **New order:** "Order #XXXX" + item list + `[Accept]` `[Refuse]` buttons
 2. **After Accept:** same card updates in place to item list + `[Out for Delivery]` button
@@ -54,6 +59,59 @@ Each card has three states:
 Tapping `[Out for Delivery]` triggers `confirmed → out_for_delivery`. **Stop here for MVP** — no
 `[Delivered]` button, no further transitions yet. This is a deliberate simplification of the
 originally-designed 6-state machine.
+
+**Manage tab — DONE.** Restaurant self-service, deliberately scoped to the restaurant's *own*
+existing data (see Current build scope above — the founder-facing cross-restaurant admin panel
+stays deferred; this un-defers only that one slice).
+
+- Full CRUD on the restaurant's own menu items: add (name, price, optional image upload reusing the
+  existing `ImageField` mechanism — see Imagery policy section), edit, remove, and toggle
+  availability (`MenuItem.is_available`) per item. Genuinely new — no self-service item management
+  existed anywhere before this; Django admin had been the only way.
+- The open/closed toggle and the rush-hour alert trigger both relocated here from Queue's header —
+  identical behavior, just moved. Rush-hour alert now renders as an always-visible section (not a
+  click-to-reveal panel behind a header button) now that it has a dedicated page to live on;
+  `RushHourAlertPanel`'s `onClose` prop became optional to support this without touching its actual
+  send/throttle logic.
+- Deals/Offers (Stage 2 of the Rush hour alerts + Deals/Offers priority, not yet built) has its
+  structural home here too, right alongside rush-hour alert.
+- Backend: `DashboardMenuItemsView` (GET all of the restaurant's own items — including unavailable
+  ones, unlike the public menu endpoint which filters to available-only; POST creates) and
+  `DashboardMenuItemDetailView` (PATCH partial-update, DELETE) in `apps/restaurants/`, scoped to
+  `request.user` (the authenticated Restaurant) with the same 404-not-403 cross-restaurant
+  protection pattern as the existing dashboard order-action views. Deleting a menu item is safe for
+  order history since `OrderItem.menu_item` is already `on_delete=SET_NULL` — a past order's
+  name/price/qty was snapshotted at order time, never a live reference.
+- **Real bug found and fixed during live verification, not theoretical**: DRF's base
+  `Field.get_value()` treats multipart/form-encoded payloads (the only way to attach an image) as
+  HTML-form input, and for a *non-partial* serializer, a boolean field absent from that payload is
+  read as an unchecked checkbox and silently defaults to `False` — not "not provided." This meant
+  creating a menu item with a photo (multipart, by necessity) landed as unavailable with zero
+  indication why, even though `MenuItem.is_available` defaults to `True`. PATCH is unaffected since
+  it's always `partial=True`, which DRF explicitly exempts from this behavior — only reproduced on
+  CREATE. Fixed by defaulting `is_available` to `True` in the request data before validation in
+  `DashboardMenuItemsView.post()`, while still letting an explicit value in the payload override it
+  either way. Verified all three cases directly against the running server: multipart create with no
+  `is_available` (→ `True`, the fix), JSON create with no `is_available` (→ `True`, was already
+  correct), and multipart create with an explicit `is_available=false` (→ `False`, still respected).
+- Frontend: `DashboardLayout` (new shared header — restaurant name, Queue/Manage tab nav, log out)
+  wraps both screens; `QueueScreen` trimmed to just its own content (the WS "Live" status dot moved
+  from the shared header into Queue's own content, since it's Queue-specific state a shared layout
+  has no business owning). New `Switch` UI primitive extracts the pre-existing open/closed toggle's
+  pill visual (healthy-green/navy-20, not Mobility Blue — a routine on/off flip, not a destructive
+  action or a CTA) into a reusable component, used for both the relocated open/closed toggle context
+  and the new per-item availability toggles. `api.ts`'s shared `request()` helper now skips the
+  default JSON `Content-Type` header when the body is `FormData`, so the browser can set its own
+  multipart boundary — the one change needed to support image upload at all; every existing JSON
+  call site is unaffected.
+- **Verified live, fully end-to-end, nothing mocked**: added a real menu item (name, price, no
+  image, since this sandbox's file-picker automation can't attach a real file — the multipart bug
+  above was instead verified directly against the API), edited its name/price, toggled it
+  unavailable and confirmed via the real `GET /api/restaurants/13/menu/` public endpoint that it
+  disappeared from the actual student-facing menu, then removed it entirely. Separately drove a real
+  order through placed→confirmed via the Queue tab (WS-pushed live, Accept clicked) to confirm the
+  tab restructure didn't touch Queue's own functionality. Toggled open/closed and sent a real
+  rush-hour alert from their new Manage-tab location, both confirmed against the real API responses.
 
 ## Order state machine (current MVP scope)
 
@@ -745,11 +803,28 @@ Capacitor work, and is a useful sanity check even after it's built.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
-**Consent question resolved and DONE: a Settings screen with granular per-category notification
+**Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope
+creep.** The dashboard is gaining a "Manage" tab (alongside the existing live "Queue," which stays
+untouched) housing menu item CRUD (add/edit/remove/toggle availability — genuinely new, previously
+Django-admin-only), the relocated rush-hour-alert trigger, the relocated open/closed toggle, and
+Deals/Offers management. This is specifically the *restaurant self-service* slice of the originally
+"deferred admin panel" decision — founder-facing cross-restaurant admin/analytics remains deferred,
+this is scoped to a restaurant managing only their own data. Sent to Claude Code as its own slice
+before Deals/Offers Stage 2, since Stage 2's UI should live inside this new Manage tab rather than
+a standalone panel. Not yet confirmed built — check status.
+
+**Bundling/combo pricing (e.g. "burger + fries + drink for €8") — confirmed addable later without
+reworking the flat-discount Deal model**, they're architecturally separate (a Deal discounts
+whatever's in the cart; a bundle would be its own model — a defined item set at a fixed combined
+price, detected against the cart at checkout). Deliberately kept as a separate future stage rather
+than folded into Stage 2, to keep that slice bounded.
+
+**Consent question resolved: a Settings screen with granular per-category notification
 preferences** (not a binary ship-as-is-or-gate decision). Two independently toggleable categories —
 "Order updates" (out_for_delivery) and "Restaurant offers & alerts" (rush-hour/deals) — plus a
 master convenience toggle. Also houses the dark/light mode control (duplicated from the existing
-header toggle, not replacing it). See the Staged plan below for full details.
+header toggle, not replacing it). Sent to Claude Code, not yet confirmed built — check status before
+assuming done.
 
 **Two genuinely separate features, clarified through discussion:**
 
@@ -776,91 +851,10 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
 
 **Staged plan:**
 
-- **Stage 1 — DONE.** Web Push infrastructure (VAPID keys, subscription storage, a
-  `send_push_to_students()` utility), migrated the existing `out_for_delivery` notification onto it
-  (fixing the app-closed gap), and built the rush-hour alert feature on top (rate-limited per
-  restaurant to prevent notification fatigue).
-  - Backend: real VAPID EC key pair (see `.env.example` for the regenerate command), served to the
-    frontend via `GET /api/push/config/` (same config-endpoint pattern as the Stripe fee config). New
-    `PushSubscription` model (Student FK, endpoint/p256dh/auth — exactly what the browser's
-    `PushSubscription.toJSON()` returns) + `POST /api/push/subscribe/`, upserted on `endpoint` (not
-    per-student) so a subscription migrating to a different logged-in student on the same browser
-    reassigns instead of duplicating. `send_push_to_students()` (`apps/students/push.py`) uses
-    pywebpush; a clean 404/410 from the push service (dead subscription) deletes the row; a broad
-    `except Exception` around each individual send (found live: a malformed key raises a bare
-    `ValueError`, an unreachable host raises `requests.exceptions.ConnectionError` — neither is a
-    `WebPushException`, so either would otherwise abort the whole broadcast) keeps failures scoped to
-    one subscription. `out_for_delivery` fires `send_push_to_students()` from
-    `transition_order_status`, deferred to `transaction.on_commit` — best-effort, never blocks the
-    transition.
-  - Rush-hour alert: `POST /api/dashboard/rush-hour-alert/` (dashboard-token scoped), a
-    `RushHourAlertThrottle` (3/day default, configurable via `RUSH_HOUR_ALERTS_PER_DAY`) — needed
-    `Restaurant.is_authenticated = True` added (same reason as `Student.is_authenticated`).
-    Broadcasts campus-wide (v1 scope). Dashboard has a "Rush hour alert" header button + inline panel
-    (optional custom message).
-  - Frontend: switched `vite-plugin-pwa` from `generateSW` to `injectManifest` (`src/sw.ts`) so a
-    real `'push'` event handler exists at all — `generateSW`'s auto-generated service worker has no
-    hook for one. New `tsconfig.sw.json` (`WebWorker` lib) keeps the SW's types isolated from the
-    main app's DOM-lib tsconfig. `lib/push.ts`'s `ensurePushSubscription()` runs right after
-    `Notification.requestPermission()` resolves `"granted"` in `OrderStatusScreen`'s existing
-    permission-request effect (same timing as before — the `confirmed` transition). Removed the old
-    local `showNotification()` call that fired on a hidden tab — real server push now covers
-    hidden-and-open *and* fully-closed alike, so keeping both would've double-notified; the on-screen
-    `OutForDeliveryBanner` for the tab-open case is untouched.
-  - **Verified live** against the real FCM endpoint (a well-formed subscription with a bogus token
-    correctly got a dead-subscription response and was cleaned up; malformed-key/unreachable-host
-    failure modes reproduced and confirmed not to crash the batch) and both real trigger paths (the
-    actual `POST /api/dashboard/rush-hour-alert/` endpoint, and a real order driven through
-    `out-for-delivery`). One environment limitation flagged, not glossed over: this sandbox's browser
-    automation has `Notification.permission` hard-denied with no path to grant it, so an actual
-    OS-level notification on a genuinely closed browser instance couldn't be directly observed —
-    same category of limitation as the project's documented Stripe PCI-iframe restriction.
-  - **Granular notification preferences — DONE (extends Stage 1).** New Settings screen
-    (`/settings`, `frontend/student-app/src/screens/SettingsScreen.tsx`), reachable via a "Settings"
-    row on the existing Profile screen. **Judgment call, flagged**: built as its own separate screen
-    rather than a section grafted onto `ProfileScreen` — once both existed side by side, Profile read
-    as "who you are" (phone, referral code, credits) and Settings as "how the app behaves" (theme,
-    notifications), and combining them made Profile noticeably longer without a clear reason two
-    different mental models should share one screen. The existing header sun/moon `ThemeToggle` is
-    untouched — Settings duplicates the same `ThemeContext` control, doesn't replace it.
-    - Backend: `Student.order_status_notifications` (default `True`, matches prior always-on
-      behavior) and `Student.promotional_notifications` (default `False` — a flagged, deliberate
-      choice: restaurant nudges are marketing-style content, not a transactional update the student
-      is actively waiting on, and defaulting marketing push to opt-in is the safer choice for a small
-      pilot that depends on the channel not feeling spammy; the master toggle still gives a one-tap
-      way to opt in to both). `PATCH /api/students/me/` (partial — only the touched field is sent)
-      updates them; `GET` now also returns them. No backend field for the "master" toggle — per spec
-      it's a pure frontend convenience (computed as both-true, and setting it PATCHes both fields at
-      once), not a hidden third state that could fight the two real ones.
-    - `send_push_to_students()` itself stays category-agnostic; each call site filters its own
-      queryset before calling it — `out_for_delivery`'s trigger in `transition_order_status` adds
-      `order_status_notifications=True`, `RushHourAlertView` adds `promotional_notifications=True`.
-    - Frontend: new `Switch` UI primitive (`components/ui/Switch.tsx`) — deliberately **not**
-      Mobility Blue for the "on" state (CLAUDE.md reserves that for the primary CTA per screen and
-      things genuinely "in motion," neither of which a settings toggle is); uses the same fixed
-      `--color-navy-solid` token already established for the checkout's selected-payment-method chip,
-      for the same kind of "selected/active" state.
-    - **Correctly handles the two-layer permission model the spec called out**: browser/OS
-      Notification permission (all-or-nothing) is separate from these per-category DB preferences.
-      Turning a category ON for the first time calls `requestNotificationPermission()` then
-      `ensurePushSubscription()` before PATCHing the flag — never just flips a DB flag with no real
-      subscription behind it. Turning a category OFF is a plain PATCH, no permission dance, and
-      deliberately does **not** unsubscribe the browser's `PushSubscription` — since the backend
-      already filters by these flags at send time, leaving the subscription registered while a
-      category is off is simpler and avoids unnecessary subscribe/unsubscribe churn if the student
-      flips it back. When permission is `"denied"` (or unsupported), all three switches render
-      disabled with honest explanatory copy instead of silently doing nothing — this exact path was
-      exercised for real in this sandbox, since its browser automation has permission hard-denied.
-    - **Verified live against real send attempts, not just DB flags**: created a real-format
-      `PushSubscription` pointed at the real FCM endpoint (bogus token, so any real attempt gets
-      cleaned up as a dead subscription) for a test student, then for each of the four
-      True/False × {order_status, promotional} combinations, drove the actual trigger (a real order
-      through `out-for-delivery`, or the actual `POST /api/dashboard/rush-hour-alert/` endpoint) and
-      confirmed the subscription was cleaned up (attempt made) when the relevant flag was `True` and
-      left untouched (no attempt) when `False` — all four cases matched expectations. Confirmed the
-      real `PATCH /api/students/me/` endpoint updates exactly the field sent, leaving the other
-      untouched. Dark mode toggle confirmed to flip identically and stay in sync from both the header
-      and the new Settings switch, in both directions.
+- Stage 1: Web Push infrastructure (VAPID keys, subscription storage, a `send_push_to_students()`
+  utility), migrate the existing `out_for_delivery` notification onto it (fixing the app-closed
+  gap), and build the rush-hour alert feature on top (rate-limited per restaurant to prevent
+  notification fatigue, since that would undermine the channel for everyone).
 - Stage 2 (after Stage 1): Deals/Offers — new `Deal` model (restaurant FK, title, discount
   type/value, start/end), restaurant dashboard UI to create/manage them, automatic checkout
   application, discounted totals shown consistently on both student and restaurant views, Order

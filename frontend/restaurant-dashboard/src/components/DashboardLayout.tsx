@@ -1,0 +1,52 @@
+import { NavLink, Outlet } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+
+// Shared shell for both dashboard screens — restaurant name, the
+// Queue/Manage tab switcher, and Log out. The per-screen WS "Live" status
+// dot moved out of this header and into QueueScreen's own content (it's
+// Queue-specific state; a shared layout has no business owning it), and
+// the open/closed toggle + rush-hour alert trigger that used to live here
+// relocated into ManageScreen — see CLAUDE.md's Restaurant dashboard
+// section for the reasoning.
+export function DashboardLayout() {
+  const { auth, logout } = useAuth();
+
+  return (
+    <div className="min-h-screen bg-light-grey">
+      <header className="sticky top-0 z-10 bg-white border-b border-navy/10">
+        <div className="mx-auto max-w-5xl flex items-center justify-between px-4 py-3">
+          <h1 className="text-title text-navy">{auth?.restaurantName ?? "CUB Eats"}</h1>
+
+          <div className="flex items-center gap-3">
+            <nav className="flex items-center gap-1 bg-light-grey rounded-full p-1">
+              <TabLink to="/queue" label="Queue" />
+              <TabLink to="/manage" label="Manage" />
+            </nav>
+            <button onClick={logout} className="text-sm text-navy/60">
+              Log out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-4 py-4">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+function TabLink({ to, label }: { to: string; label: string }) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        `px-4 py-1.5 rounded-full text-sm font-medium transition-colors duration-150 ${
+          isActive ? "bg-white text-navy shadow-card" : "text-navy/50 hover:text-navy"
+        }`
+      }
+    >
+      {label}
+    </NavLink>
+  );
+}

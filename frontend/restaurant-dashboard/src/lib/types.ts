@@ -37,3 +37,11 @@ export interface WhoAmI {
   name: string;
   is_active: boolean;
 }
+
+export interface MenuItem {
+  id: number;
+  name: string;
+  price: string;
+  is_available: boolean;
+  image_url: string | null;
+}
