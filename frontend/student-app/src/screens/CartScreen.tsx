@@ -4,10 +4,10 @@ import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { useDeliveryLocation } from "../context/LocationContext";
 import { api } from "../lib/api";
-import { formatCents } from "../lib/money";
+import { computeDiscountCents, formatCents } from "../lib/money";
 import { Button, Card } from "../components/ui";
 import { SwipeableRow } from "../components/SwipeableRow";
-import type { PaymentConfigResponse } from "../lib/types";
+import type { ActiveDeal, PaymentConfigResponse } from "../lib/types";
 
 export function CartScreen() {
   const cart = useCart();
@@ -18,6 +18,7 @@ export function CartScreen() {
   const { selected } = useDeliveryLocation();
   const navigate = useNavigate();
   const [feeConfig, setFeeConfig] = useState<PaymentConfigResponse | null>(null);
+  const [activeDeal, setActiveDeal] = useState<ActiveDeal | null>(null);
   // Notes live here in the cart, not on the menu row — the one-tap Add
   // flow (RestaurantMenuScreen's Add button, swipe-to-add) stays exactly
   // as fast as it was, with zero new UI in its path. Editable up until
@@ -30,6 +31,24 @@ export function CartScreen() {
     if (!auth) return;
     api.getPaymentConfig(auth.token).then(setFeeConfig).catch(() => {});
   }, [auth]);
+
+  // Deal discount is food price only — entirely separate from the service
+  // fee above. Re-fetched whenever the cart's restaurant changes (not just
+  // on mount), same as feeConfig, so switching carts never shows a stale
+  // deal from a different restaurant.
+  useEffect(() => {
+    if (!cart.restaurant) {
+      setActiveDeal(null);
+      return;
+    }
+    api
+      .getActiveDeal(cart.restaurant.id)
+      .then((r) => setActiveDeal(r.active_deal))
+      .catch(() => setActiveDeal(null));
+  }, [cart.restaurant]);
+
+  const discountCents = activeDeal ? computeDiscountCents(cart.totalCents, activeDeal) : 0;
+  const foodTotalCents = cart.totalCents - discountCents;
 
   const startEditingNote = (menuItemId: number, currentNote: string) => {
     setDraftNote(currentNote);
@@ -136,8 +155,24 @@ export function CartScreen() {
         <div className="mx-auto max-w-2xl">
           <div className="flex justify-between text-sm text-navy/60 mb-1">
             <span>Subtotal (food, paid on delivery)</span>
-            <span className="text-price text-navy">&euro;{formatCents(cart.totalCents)}</span>
+            {activeDeal ? (
+              <span className="flex items-center gap-1.5">
+                <span className="text-price text-navy/40 line-through">&euro;{formatCents(cart.totalCents)}</span>
+                <span className="text-price text-navy font-semibold">&euro;{formatCents(foodTotalCents)}</span>
+              </span>
+            ) : (
+              <span className="text-price text-navy">&euro;{formatCents(cart.totalCents)}</span>
+            )}
           </div>
+          {/* Deal discount is food price only — a separate line, kept
+              visually apart from the service fee below it, so the two
+              discounts (this one and the referral credit) are never
+              conflated. */}
+          {activeDeal && (
+            <p className="text-xs text-navy/50 mb-2">
+              {activeDeal.title} &mdash; &euro;{formatCents(discountCents)} off applied
+            </p>
+          )}
           <div className="flex justify-between text-sm text-navy/60 mb-3">
             <span>Service fee {feeConfig?.credit_available ? "(credit applied)" : "(paid now)"}</span>
             {feeConfig === null ? (

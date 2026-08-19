@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
@@ -6,6 +7,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.payments import stripe_client
+from apps.restaurants.models import Deal
 from apps.students.models import Referral, Student
 from apps.students.push import send_push_to_students
 
@@ -85,6 +87,18 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
         locked_student.free_service_fee_credits -= 1
         locked_student.save(update_fields=["free_service_fee_credits"])
 
+    # Auto-applied deal, if the restaurant currently has one active — food
+    # price only, entirely separate from service_fee_amount above (which
+    # the referral-credit logic already handled). Computed from `items`
+    # directly (not from the OrderItem rows created below) since those
+    # don't exist yet; materialized to a list first since it's iterated
+    # twice (here, then again for OrderItem.objects.bulk_create below) and
+    # callers may pass a one-shot generator.
+    items = list(items)
+    food_subtotal = sum((menu_item.price * quantity for menu_item, quantity, notes in items), Decimal("0"))
+    deal = Deal.objects.filter(restaurant_id=restaurant_id, starts_at__lte=timezone.now(), ends_at__gte=timezone.now()).first()
+    discount_amount = deal.compute_discount(food_subtotal) if deal else Decimal("0")
+
     order = Order.objects.create(
         student=student,
         restaurant_id=restaurant_id,
@@ -92,6 +106,9 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
         payment_method=payment_method,
         service_fee_amount=service_fee_amount,
         stripe_payment_reference=stripe_payment_reference,
+        deal=deal,
+        deal_title=deal.title if deal else "",
+        discount_amount=discount_amount,
     )
 
     OrderItem.objects.bulk_create(

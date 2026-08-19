@@ -73,8 +73,8 @@ stays deferred; this un-defers only that one slice).
   click-to-reveal panel behind a header button) now that it has a dedicated page to live on;
   `RushHourAlertPanel`'s `onClose` prop became optional to support this without touching its actual
   send/throttle logic.
-- Deals/Offers (Stage 2 of the Rush hour alerts + Deals/Offers priority, not yet built) has its
-  structural home here too, right alongside rush-hour alert.
+- Deals/Offers (Stage 2 of the Rush hour alerts + Deals/Offers priority) now lives here too,
+  right alongside rush-hour alert — see "Rush hour alerts + Deals/Offers" below for full detail.
 - Backend: `DashboardMenuItemsView` (GET all of the restaurant's own items — including unavailable
   ones, unlike the public menu endpoint which filters to available-only; POST creates) and
   `DashboardMenuItemDetailView` (PATCH partial-update, DELETE) in `apps/restaurants/`, scoped to
@@ -804,14 +804,15 @@ Capacitor work, and is a useful sanity check even after it's built.
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope
-creep.** The dashboard is gaining a "Manage" tab (alongside the existing live "Queue," which stays
-untouched) housing menu item CRUD (add/edit/remove/toggle availability — genuinely new, previously
-Django-admin-only), the relocated rush-hour-alert trigger, the relocated open/closed toggle, and
-Deals/Offers management. This is specifically the *restaurant self-service* slice of the originally
-"deferred admin panel" decision — founder-facing cross-restaurant admin/analytics remains deferred,
-this is scoped to a restaurant managing only their own data. Sent to Claude Code as its own slice
-before Deals/Offers Stage 2, since Stage 2's UI should live inside this new Manage tab rather than
-a standalone panel. Not yet confirmed built — check status.
+creep — DONE, committed `d41f403`.** The dashboard gained a "Manage" tab (alongside the existing
+live "Queue," which stayed untouched) housing menu item CRUD (add/edit/remove/toggle availability —
+genuinely new, previously Django-admin-only), the relocated rush-hour-alert trigger, and the
+relocated open/closed toggle. This is specifically the *restaurant self-service* slice of the
+originally "deferred admin panel" decision — founder-facing cross-restaurant admin/analytics
+remains deferred, this is scoped to a restaurant managing only their own data. Full detail in
+"Restaurant dashboard — exact behavior" above. Sent as its own slice before Deals/Offers Stage 2 so
+Stage 2's UI would have a home to live inside — see Stage 2 below, also now done, built into this
+same Manage tab as intended.
 
 **Bundling/combo pricing (e.g. "burger + fries + drink for €8") — confirmed addable later without
 reworking the flat-discount Deal model**, they're architecturally separate (a Deal discounts
@@ -820,11 +821,14 @@ price, detected against the cart at checkout). Deliberately kept as a separate f
 than folded into Stage 2, to keep that slice bounded.
 
 **Consent question resolved: a Settings screen with granular per-category notification
-preferences** (not a binary ship-as-is-or-gate decision). Two independently toggleable categories —
-"Order updates" (out_for_delivery) and "Restaurant offers & alerts" (rush-hour/deals) — plus a
-master convenience toggle. Also houses the dark/light mode control (duplicated from the existing
-header toggle, not replacing it). Sent to Claude Code, not yet confirmed built — check status before
-assuming done.
+preferences — DONE, committed `1269242`.** (Not a binary ship-as-is-or-gate decision.) Two
+independently toggleable categories — "Order updates" (out_for_delivery) and "Restaurant offers &
+alerts" (rush-hour/deals) — plus a master convenience toggle, backed by real fields on `Student`
+(`order_status_notifications` default `True`, `promotional_notifications` default `False` — a
+flagged opt-in choice for the promotional category specifically) and gating both push send paths
+server-side, not just hiding UI client-side. Also houses the dark/light mode control (duplicated
+from the existing header toggle, not replacing it). Verified live: toggling each category off
+correctly suppressed that push type while the other kept working.
 
 **Two genuinely separate features, clarified through discussion:**
 
@@ -851,16 +855,69 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
 
 **Staged plan:**
 
-- Stage 1: Web Push infrastructure (VAPID keys, subscription storage, a `send_push_to_students()`
-  utility), migrate the existing `out_for_delivery` notification onto it (fixing the app-closed
-  gap), and build the rush-hour alert feature on top (rate-limited per restaurant to prevent
-  notification fatigue, since that would undermine the channel for everyone).
-- Stage 2 (after Stage 1): Deals/Offers — new `Deal` model (restaurant FK, title, discount
-  type/value, start/end), restaurant dashboard UI to create/manage them, automatic checkout
-  application, discounted totals shown consistently on both student and restaurant views, Order
-  records what discount was actually applied (audit-trail consistent with how menu item prices are
-  already snapshotted at order time). Optionally lets a restaurant announce a new deal via the same
-  push mechanism as rush hour.
+- **Stage 1 — DONE, committed `aa13159`.** Web Push infrastructure (VAPID keys, `PushSubscription`
+  model, a `send_push_to_students()` utility), migrated the existing `out_for_delivery` notification
+  onto it (fixing the app-closed gap — it's now a true server-initiated push, not a local
+  `showNotification()` off an open WebSocket), and built the rush-hour alert feature on top
+  (dashboard-token-scoped, rate-limited per restaurant to prevent notification fatigue). Verified
+  live against a fully-closed app on a real device.
+- **Stage 2 — DONE.** Deals/Offers, built inside the Manage tab per the restructure above rather
+  than a standalone panel.
+  - **Backend**: `Deal` model (`apps/restaurants/models.py`) — restaurant FK, title, `discount_type`
+    (percentage/flat via `DiscountType` TextChoices), `discount_value`, `starts_at`/`ends_at`, plus
+    a `compute_discount(subtotal)` method (percentage-of-subtotal or flat EUR, always capped at the
+    subtotal so a discount can never exceed the order itself, `Decimal.quantize()`d to cents).
+    Applies to the whole order's food subtotal, not per-item — matches the flat-discount, no-
+    bundling v1 scope. `Order` gained `deal` (FK, `on_delete=SET_NULL`, reference-only),
+    `deal_title`, and `discount_amount` — the same snapshot/audit-trail pattern already used for
+    `OrderItem`'s name/price (a third use of this pattern in the codebase now), so a deal that's
+    later edited or expires never retroactively changes a past order's recorded total.
+    `place_order()` looks up the restaurant's currently-active deal (`starts_at <= now <= ends_at`)
+    at order-creation time and freezes the computed discount onto the order.
+  - **Flagged decision — only one active deal per restaurant, enforced at creation/edit time, not
+    resolved at checkout.** A restaurant can't create or update a deal whose window overlaps an
+    already-active one (`DashboardDealWriteSerializer.validate()`, interval-overlap query) — rejected
+    immediately with a clear error, rather than allowing overlaps and picking "the best one" at
+    checkout time. Chosen because it's simpler and fully predictable on both sides: the restaurant
+    gets an immediate, understandable error instead of a silently-ignored second deal, and
+    `place_order()`'s active-deal lookup never needs tie-break logic since the invariant is enforced
+    upstream.
+  - **Public endpoint**: `GET /api/restaurants/<id>/active-deal/` — a lightweight config-style
+    endpoint (mirrors `PaymentConfigView`/`PushConfigView`) so the student app can read the active
+    deal without fetching the whole menu.
+  - **Dashboard**: `GET/POST /api/dashboard/deals/` + `PATCH/DELETE /api/dashboard/deals/<id>/`,
+    same 404-not-403 cross-restaurant scoping pattern as the existing menu-item endpoints. Create
+    accepts an optional `announce: true` to push-notify students immediately, reusing
+    `send_push_to_students()` and gated on `promotional_notifications` exactly like the rush-hour
+    alert. **Deliberately left un-throttled** (unlike rush-hour alerts), flagged inline: a deal is
+    already naturally rate-limited by the one-active-deal-at-a-time rule above, so repeated "new
+    deal" spam is much higher-friction than rush-hour's single-tap nudge.
+  - **Restaurant dashboard UI**: new "Deals & Offers" section in the Manage tab (`DealForm` +
+    `DealRow`) — create/edit a deal (title, discount type/value, start/end via `datetime-local`
+    inputs), clear current-status label ("Active until 9pm" / "Starts…" / "Ended"), optional
+    "Announce via push" checkbox on create. `OrderCard` on the Queue tab now shows a discount line
+    (deal title + amount) whenever an order carries one, so the kitchen sees the same total the
+    student was actually charged.
+  - **Student app**: active deal shown as a navy-tinted banner on `RestaurantMenuScreen` (a
+    discovery signal before anything's added to cart — deliberately not also duplicated onto the
+    `RestaurantsScreen` list cards, to keep the slice bounded; flagged as a placement call, not
+    silently decided). `CartScreen` and `CheckoutScreen` both show the food subtotal struck through
+    with the discounted total plus an explicit "{deal title} — €X off applied" line, kept visually
+    separate from the service-fee line below it so the deal discount and the (unrelated) referral
+    credit are never conflated. A client-side `computeDiscountCents()` (`lib/money.ts`) mirrors the
+    backend's `compute_discount()` exactly for this preview — safe specifically because food payment
+    is cash/card at delivery and never processed by the platform, unlike the Stripe-verified service
+    fee, which never trusts a client-computed amount. `OrderStatusScreen`'s tracking view shows the
+    order's own frozen `deal_title`/`discount_amount` (never recomputed live), so it stays correct
+    even if the underlying deal has since changed.
+  - **Verified live, end-to-end, nothing mocked**: created a real deal via the actual dashboard UI,
+    placed a real order during its active window (credit-covered checkout to skip Stripe, the
+    established sandbox pattern) and confirmed the exact same discount (title + €1.30 on a €6.50
+    item, 20% deal) rendered identically on Cart → Checkout → the resulting tracking screen's frozen
+    fields → the restaurant dashboard's live WebSocket-pushed Queue card, through Accept. Separately
+    confirmed via `place_order()` directly that an order placed outside a deal's window gets
+    `discount_amount = 0` and `deal_title = ""`, i.e. is correctly unaffected. All test data (order,
+    student, deal) cleaned up after verification.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 

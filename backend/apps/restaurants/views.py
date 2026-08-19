@@ -4,10 +4,22 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.students.models import Student
+from apps.students.push import send_push_to_students
+
 from .authentication import DashboardTokenAuthentication
-from .models import MenuItem, Restaurant
+from .models import Deal, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
-from .serializers import DashboardMenuItemWriteSerializer, MenuItemSerializer, RestaurantListSerializer, RestaurantMenuSerializer
+from .serializers import (
+    ActiveDealSerializer,
+    DashboardDealWriteSerializer,
+    DashboardMenuItemWriteSerializer,
+    DealSerializer,
+    MenuItemSerializer,
+    RestaurantListSerializer,
+    RestaurantMenuSerializer,
+    get_active_deal,
+)
 
 
 class RestaurantListView(ListAPIView):
@@ -104,4 +116,91 @@ class DashboardMenuItemDetailView(APIView):
         if item is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         item.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RestaurantActiveDealView(APIView):
+    """GET /api/restaurants/<id>/active-deal/ — public, lightweight config-
+    style endpoint (same pattern as PaymentConfigView/PushConfigView) so
+    CartScreen/CheckoutScreen can show the live discount without fetching
+    the whole menu, which they don't otherwise need."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        try:
+            restaurant = Restaurant.objects.get(pk=pk)
+        except Restaurant.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        deal = get_active_deal(restaurant)
+        return Response({"active_deal": ActiveDealSerializer(deal).data if deal else None})
+
+
+class DashboardDealsView(APIView):
+    """GET/POST /api/dashboard/deals/ — the authenticated restaurant's own
+    deals, past/current/future alike (Manage needs to show a deal's full
+    lifecycle, not just what's active right now — see DealSerializer).
+    POST creates one, scoped to this restaurant same as menu items.
+
+    Optional (CLAUDE.md: "only if time allows"): pass `announce: true` to
+    also broadcast a push about the new deal, reusing the exact same
+    send_push_to_students()/promotional_notifications gate as
+    RushHourAlertView. Deliberately NOT throttled the way rush-hour alerts
+    are — flagged choice: a deal is naturally rate-limited already by the
+    one-active-deal-at-a-time rule (see Deal's docstring), so spamming
+    "new deal" announcements would require actually creating and deleting
+    real deals over and over, a much higher-friction abuse path than
+    rush-hour's single-tap nudge.
+    """
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        deals = request.user.deals.all()
+        return Response(DealSerializer(deals, many=True).data)
+
+    def post(self, request):
+        serializer = DashboardDealWriteSerializer(data=request.data, context={"restaurant": request.user})
+        serializer.is_valid(raise_exception=True)
+        deal = serializer.save(restaurant=request.user)
+
+        response_data = DealSerializer(deal).data
+        if str(request.data.get("announce", "")).lower() in ("true", "1"):
+            students = Student.objects.filter(promotional_notifications=True)
+            body = f"{deal.title} — new deal at {request.user.name}!"
+            response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: new deal!", body)
+
+        return Response(response_data, status=status.HTTP_201_CREATED)
+
+
+class DashboardDealDetailView(APIView):
+    """PATCH/DELETE /api/dashboard/deals/<id>/ — same cross-restaurant
+    404-not-403 scoping as DashboardMenuItemDetailView. Deleting a deal
+    that past orders already reference is safe: Order.deal is
+    on_delete=SET_NULL, and deal_title/discount_amount are already
+    snapshotted onto the order at placement time (see apps/orders/models.py)."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get_scoped_deal(self, request, pk):
+        return Deal.objects.filter(pk=pk, restaurant=request.user).first()
+
+    def patch(self, request, pk):
+        deal = self.get_scoped_deal(request, pk)
+        if deal is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        serializer = DashboardDealWriteSerializer(
+            deal, data=request.data, partial=True, context={"restaurant": request.user},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(DealSerializer(deal).data)
+
+    def delete(self, request, pk):
+        deal = self.get_scoped_deal(request, pk)
+        if deal is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        deal.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

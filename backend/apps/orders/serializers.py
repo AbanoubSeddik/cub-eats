@@ -92,6 +92,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "payment_method",
             "service_fee_amount",
             "refund_status",
+            "deal_title",
+            "discount_amount",
             "items",
             "placed_at",
             "confirmed_at",
@@ -143,6 +145,8 @@ class OrderHistorySerializer(serializers.ModelSerializer):
             "status",
             "payment_method",
             "service_fee_amount",
+            "deal_title",
+            "discount_amount",
             "items",
             "placed_at",
         ]

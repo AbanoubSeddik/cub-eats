@@ -1,9 +1,10 @@
 import uuid
+from decimal import Decimal
 
 from django.db import models
 
 from apps.locations.models import DropPoint
-from apps.restaurants.models import MenuItem, Restaurant
+from apps.restaurants.models import Deal, MenuItem, Restaurant
 from apps.students.models import Student
 
 
@@ -60,6 +61,23 @@ class Order(models.Model):
     stripe_payment_reference = models.CharField(
         max_length=255, blank=True, null=True, unique=True,
         help_text="Stripe PaymentIntent id for the service fee only. Unique so the same payment can't be replayed onto a second order.",
+    )
+
+    # Deal auto-applied at order time (see apps/orders/services.place_order),
+    # if the restaurant had one active — discounts food price only, entirely
+    # separate from service_fee_amount above. `deal` is a reference-only FK
+    # (SET_NULL — same pattern as OrderItem.menu_item); `deal_title` and
+    # `discount_amount` are the actual snapshot, same audit-trail principle
+    # as OrderItem's own name/price snapshotting, so a deal being edited or
+    # deleted later can never retroactively change what a past order shows.
+    deal = models.ForeignKey(
+        Deal, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="orders", help_text="Reference only, for analytics — not authoritative",
+    )
+    deal_title = models.CharField(max_length=150, blank=True, default="")
+    discount_amount = models.DecimalField(
+        max_digits=6, decimal_places=2, default=Decimal("0"),
+        help_text="Food-price discount actually applied at order time, from deal_title's deal (0 if none was active).",
     )
 
     # Set on refusal: transition_order_status() flips this to PENDING in the

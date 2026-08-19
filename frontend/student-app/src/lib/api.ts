@@ -1,4 +1,5 @@
 import type {
+  ActiveDeal,
   College,
   CreatePaymentIntentResponse,
   NotificationPreferencesUpdate,
@@ -60,6 +61,12 @@ export const api = {
   listColleges: () => request<College[]>("/api/colleges/"),
   listRestaurants: () => request<RestaurantSummary[]>("/api/restaurants/"),
   getRestaurantMenu: (restaurantId: number) => request<RestaurantMenu>(`/api/restaurants/${restaurantId}/menu/`),
+
+  // Lightweight config-style endpoint (same pattern as getPaymentConfig) so
+  // CartScreen/CheckoutScreen can show the live food discount without
+  // fetching the whole menu, which they don't otherwise need.
+  getActiveDeal: (restaurantId: number) =>
+    request<{ active_deal: ActiveDeal | null }>(`/api/restaurants/${restaurantId}/active-deal/`),
 
   requestOtp: (phoneNumber: string) =>
     request<{ status: string }>("/api/auth/request-otp/", {

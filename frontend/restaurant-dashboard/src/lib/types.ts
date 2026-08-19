@@ -22,6 +22,8 @@ export interface Order {
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;
+  deal_title: string;
+  discount_amount: string;
   items: OrderItem[];
   placed_at: string;
   confirmed_at: string | null;
@@ -44,4 +46,15 @@ export interface MenuItem {
   price: string;
   is_available: boolean;
   image_url: string | null;
+}
+
+export type DiscountType = "percentage" | "flat";
+
+export interface Deal {
+  id: number;
+  title: string;
+  discount_type: DiscountType;
+  discount_value: string;
+  starts_at: string;
+  ends_at: string;
 }

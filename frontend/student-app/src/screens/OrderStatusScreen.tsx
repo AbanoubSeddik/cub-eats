@@ -230,6 +230,16 @@ export function OrderStatusScreen() {
             </li>
           ))}
         </ul>
+        {/* Uses the order's own frozen deal_title/discount_amount — never
+            recomputed live — so this stays correct even if the deal that
+            applied has since been edited or expired (see
+            apps/orders/models.py's snapshot fields). */}
+        {parseFloat(order.discount_amount) > 0 && (
+          <div className="flex justify-between text-sm text-navy/50 border-t border-navy/10 mt-2 pt-2">
+            <span>{order.deal_title}</span>
+            <span>&minus;&euro;{parseFloat(order.discount_amount).toFixed(2)}</span>
+          </div>
+        )}
       </Card>
 
       <Card className="mb-sm">

@@ -85,6 +85,19 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
         ))}
       </ul>
 
+      {/* Kitchen/order view needs to agree with what the student was
+          actually charged/owes on delivery — same deal_title/discount_amount
+          the student's own checkout/tracking screens show, not recomputed
+          here (a deal could be edited or expire after this order was
+          placed; the order already has its own frozen snapshot). Navy, not
+          a semantic status color — same reasoning as the notes chip above. */}
+      {parseFloat(order.discount_amount) > 0 && (
+        <div className="flex justify-between text-sm font-medium text-navy bg-navy/8 rounded-md px-2 py-1.5 -mt-0.5 mb-1">
+          <span>{order.deal_title}</span>
+          <span>&minus;&euro;{order.discount_amount}</span>
+        </div>
+      )}
+
       {error && <p className="text-sm text-diversity-red">{error}</p>}
 
       {refusing ? (

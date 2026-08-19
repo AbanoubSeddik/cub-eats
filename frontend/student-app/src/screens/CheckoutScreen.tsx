@@ -6,13 +6,13 @@ import { useCart } from "../context/CartContext";
 import { useDeliveryLocation } from "../context/LocationContext";
 import { useAuth } from "../context/AuthContext";
 import { api, ApiError } from "../lib/api";
-import { formatCents } from "../lib/money";
+import { computeDiscountCents, formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
 import { StepProgress } from "../components/StepProgress";
 import { Button, Card } from "../components/ui";
 import { useTheme } from "../context/ThemeContext";
-import type { PaymentConfigResponse } from "../lib/types";
+import type { ActiveDeal, PaymentConfigResponse } from "../lib/types";
 
 const STEP_LABELS = ["Payment method", "Service fee"];
 
@@ -29,6 +29,7 @@ export function CheckoutScreen() {
   const [loading, setLoading] = useState(false);
   const [checkout, setCheckout] = useState<{ clientSecret: string; stripePromise: Promise<Stripe | null> } | null>(null);
   const [feeConfig, setFeeConfig] = useState<PaymentConfigResponse | null>(null);
+  const [activeDeal, setActiveDeal] = useState<ActiveDeal | null>(null);
   // Set synchronously (not state) right before placeOrder() clears the cart
   // and navigates to the confirmation screen. Without this, clearing the
   // cart makes this component briefly see cartEmpty=true while it's still
@@ -54,6 +55,21 @@ export function CheckoutScreen() {
     if (!auth) return;
     api.getPaymentConfig(auth.token).then(setFeeConfig).catch(() => {});
   }, [auth]);
+
+  // Food-price deal — separate from feeConfig above (that's the service
+  // fee only). Mirrors CartScreen's same fetch, since a student can reach
+  // Checkout directly from Cart without this component ever having seen
+  // the deal before.
+  useEffect(() => {
+    if (!cart.restaurant) {
+      setActiveDeal(null);
+      return;
+    }
+    api
+      .getActiveDeal(cart.restaurant.id)
+      .then((r) => setActiveDeal(r.active_deal))
+      .catch(() => setActiveDeal(null));
+  }, [cart.restaurant]);
 
   // Step 2 (index 1, the last step) starts the Stripe PaymentIntent as soon
   // as it's reached, instead of behind its own extra "continue to payment"
@@ -161,8 +177,24 @@ export function CheckoutScreen() {
         </ul>
         <div className="flex justify-between text-sm font-medium text-navy border-t border-navy/10 pt-2">
           <span>Food subtotal (pay on delivery)</span>
-          <span className="text-price">&euro;{formatCents(cart.totalCents)}</span>
+          {activeDeal ? (
+            <span className="flex items-center gap-1.5">
+              <span className="text-price text-navy/40 line-through">&euro;{formatCents(cart.totalCents)}</span>
+              <span className="text-price">&euro;{formatCents(cart.totalCents - computeDiscountCents(cart.totalCents, activeDeal))}</span>
+            </span>
+          ) : (
+            <span className="text-price">&euro;{formatCents(cart.totalCents)}</span>
+          )}
         </div>
+        {/* Same "not silent" treatment as the referral credit further down
+            this screen — the deal's name and exact discount stay visible,
+            not just a smaller final number. Kept as its own line, entirely
+            separate from the service fee Card below. */}
+        {activeDeal && (
+          <p className="text-xs text-navy/50 mt-1">
+            {activeDeal.title} &mdash; &euro;{formatCents(computeDiscountCents(cart.totalCents, activeDeal))} off applied
+          </p>
+        )}
       </Card>
 
       <Card className="mb-md">

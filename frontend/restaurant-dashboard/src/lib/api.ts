@@ -1,4 +1,4 @@
-import type { MenuItem, Order, WhoAmI } from "./types";
+import type { Deal, DiscountType, MenuItem, Order, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -97,4 +97,19 @@ export const api = {
 
   deleteMenuItem: (token: string, id: number) =>
     request<void>(token, `/api/dashboard/menu-items/${id}/`, { method: "DELETE" }),
+
+  listDeals: (token: string) => request<Deal[]>(token, "/api/dashboard/deals/"),
+
+  createDeal: (
+    token: string,
+    data: { title: string; discount_type: DiscountType; discount_value: string; starts_at: string; ends_at: string; announce?: boolean },
+  ) => request<Deal & { announced_to?: number }>(token, "/api/dashboard/deals/", { method: "POST", body: JSON.stringify(data) }),
+
+  updateDeal: (
+    token: string,
+    id: number,
+    changes: Partial<{ title: string; discount_type: DiscountType; discount_value: string; starts_at: string; ends_at: string }>,
+  ) => request<Deal>(token, `/api/dashboard/deals/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }),
+
+  deleteDeal: (token: string, id: number) => request<void>(token, `/api/dashboard/deals/${id}/`, { method: "DELETE" }),
 };

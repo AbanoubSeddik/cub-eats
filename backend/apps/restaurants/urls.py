@@ -1,10 +1,21 @@
 from django.urls import path
 
-from .views import DashboardMenuItemDetailView, DashboardMenuItemsView, RestaurantListView, RestaurantMenuView
+from .views import (
+    DashboardDealDetailView,
+    DashboardDealsView,
+    DashboardMenuItemDetailView,
+    DashboardMenuItemsView,
+    RestaurantActiveDealView,
+    RestaurantListView,
+    RestaurantMenuView,
+)
 
 urlpatterns = [
     path("restaurants/", RestaurantListView.as_view(), name="restaurant-list"),
     path("restaurants/<int:pk>/menu/", RestaurantMenuView.as_view(), name="restaurant-menu"),
+    path("restaurants/<int:pk>/active-deal/", RestaurantActiveDealView.as_view(), name="restaurant-active-deal"),
     path("dashboard/menu-items/", DashboardMenuItemsView.as_view(), name="dashboard-menu-items"),
     path("dashboard/menu-items/<int:pk>/", DashboardMenuItemDetailView.as_view(), name="dashboard-menu-item-detail"),
+    path("dashboard/deals/", DashboardDealsView.as_view(), name="dashboard-deals"),
+    path("dashboard/deals/<int:pk>/", DashboardDealDetailView.as_view(), name="dashboard-deal-detail"),
 ]

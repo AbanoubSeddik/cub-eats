@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from django.db import models
 
@@ -55,3 +56,54 @@ class MenuItem(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.restaurant.name})"
+
+
+class DiscountType(models.TextChoices):
+    PERCENTAGE = "percentage", "Percentage"
+    FLAT = "flat", "Flat amount"
+
+
+class Deal(models.Model):
+    """Restaurant-created discount on the whole order's *food* subtotal —
+    not per-item, not the platform's service fee, not menu-item bundling
+    (see CLAUDE.md's Rush hour alerts + Deals/Offers section: v1 is flat
+    %/amount discounts only, real bundling is explicitly deferred to a
+    separate later stage). Auto-applied at checkout by
+    apps/orders/services.place_order() for whichever deal is active
+    (starts_at <= now <= ends_at) at order time — no code entry needed.
+
+    Only one deal may be active at a restaurant at a time (see
+    DashboardDealWriteSerializer's overlap validation) — a deliberate,
+    flagged v1 choice: a second overlapping deal is *rejected at creation*
+    rather than the two somehow being combined or the "better" one picked.
+    Simpler and fully predictable for both the restaurant creating deals
+    and place_order()'s lookup (which can then just take the one match
+    instead of needing tie-break logic)."""
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="deals")
+    title = models.CharField(max_length=150, help_text="Shown to students, e.g. \"Happy Hour\" or \"20% off lunch\".")
+    discount_type = models.CharField(max_length=10, choices=DiscountType.choices)
+    discount_value = models.DecimalField(
+        max_digits=6, decimal_places=2,
+        help_text="Percentage (0-100) or flat EUR amount, depending on discount_type.",
+    )
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-starts_at"]
+
+    def __str__(self):
+        return f"{self.title} ({self.restaurant.name})"
+
+    def compute_discount(self, subtotal: Decimal) -> Decimal:
+        """EUR amount to knock off `subtotal` (the food subtotal — sum of
+        OrderItem price*quantity — never the service fee). Capped at the
+        subtotal itself so a flat discount larger than the order can never
+        produce a negative total."""
+        if self.discount_type == DiscountType.PERCENTAGE:
+            raw = subtotal * self.discount_value / Decimal("100")
+        else:
+            raw = self.discount_value
+        return min(raw, subtotal).quantize(Decimal("0.01"))

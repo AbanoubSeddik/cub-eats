@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import type { MenuItem, RestaurantMenu } from "../lib/types";
+import type { ActiveDeal, MenuItem, RestaurantMenu } from "../lib/types";
 import { useCart } from "../context/CartContext";
 import { Button, Card, Sheet } from "../components/ui";
 import { restaurantAccent } from "../lib/identity";
 import { flyToCart } from "../lib/flyToCart";
 import { useTheme } from "../context/ThemeContext";
 import { SwipeableRow } from "../components/SwipeableRow";
+
+function dealDiscountLabel(deal: ActiveDeal): string {
+  return deal.discount_type === "percentage" ? `${deal.discount_value}% off` : `€${deal.discount_value} off`;
+}
 
 export function RestaurantMenuScreen() {
   const { id } = useParams<{ id: string }>();
@@ -92,6 +96,20 @@ export function RestaurantMenuScreen() {
           {!menu.is_active && (
             <div className="mb-4 rounded-card bg-diversity-red/10 px-4 py-3 text-center">
               <p className="text-sm font-medium text-diversity-red">This restaurant is closed right now — ordering is unavailable.</p>
+            </div>
+          )}
+
+          {/* Navy-tinted, not a semantic status color (those are reserved —
+              see CLAUDE.md color rules) or Mobility Blue (reserved for the
+              primary CTA/motion) — same "important but not semantic"
+              treatment as the order note chip elsewhere in this app.
+              Auto-applied at checkout, no code needed — this is purely a
+              discovery signal so a student knows before adding anything to
+              cart. */}
+          {menu.active_deal && (
+            <div className="mb-4 rounded-card bg-navy/8 px-4 py-3 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-navy">{menu.active_deal.title}</p>
+              <p className="text-sm font-medium text-navy/70">{dealDiscountLabel(menu.active_deal)}</p>
             </div>
           )}
 

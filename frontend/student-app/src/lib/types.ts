@@ -29,12 +29,23 @@ export interface MenuItem {
   image_url: string | null;
 }
 
+export type DiscountType = "percentage" | "flat";
+
+export interface ActiveDeal {
+  id: number;
+  title: string;
+  discount_type: DiscountType;
+  discount_value: string;
+  ends_at: string;
+}
+
 export interface RestaurantMenu {
   id: number;
   name: string;
   image_url: string | null;
   is_active: boolean;
   menu_items: MenuItem[];
+  active_deal: ActiveDeal | null;
 }
 
 export type PaymentMethod = "cash" | "card";
@@ -65,6 +76,8 @@ export interface Order {
   payment_method: PaymentMethod;
   service_fee_amount: string;
   refund_status: RefundStatus;
+  deal_title: string;
+  discount_amount: string;
   items: OrderItem[];
   placed_at: string;
   confirmed_at: string | null;
@@ -93,6 +106,8 @@ export interface OrderHistoryEntry {
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;
+  deal_title: string;
+  discount_amount: string;
   items: OrderHistoryItem[];
   placed_at: string;
 }

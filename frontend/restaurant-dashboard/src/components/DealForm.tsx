@@ -1,0 +1,114 @@
+import { useState } from "react";
+import { api, ApiError } from "../lib/api";
+import type { Deal, DiscountType } from "../lib/types";
+import { Button, Card, Input } from "./ui";
+
+interface Props {
+  token: string;
+  deal?: Deal; // undefined = create mode
+  onSaved: (deal: Deal) => void;
+  onCancel: () => void;
+}
+
+// datetime-local has no timezone of its own — the browser treats the value
+// as local time, so new Date(value)/.toISOString() round-trips correctly
+// through UTC without any manual offset math.
+function toDatetimeLocal(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function DealForm({ token, deal, onSaved, onCancel }: Props) {
+  const [title, setTitle] = useState(deal?.title ?? "");
+  const [discountType, setDiscountType] = useState<DiscountType>(deal?.discount_type ?? "percentage");
+  const [discountValue, setDiscountValue] = useState(deal?.discount_value ?? "");
+  const [startsAt, setStartsAt] = useState(deal ? toDatetimeLocal(deal.starts_at) : "");
+  const [endsAt, setEndsAt] = useState(deal ? toDatetimeLocal(deal.ends_at) : "");
+  // Only offered on create — announcing an edit to an already-live deal
+  // isn't "a new deal", and keeps this optional feature's scope minimal.
+  const [announce, setAnnounce] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const valid = title.trim().length > 0 && discountValue.trim().length > 0 && !!startsAt && !!endsAt;
+
+  const save = async () => {
+    if (!valid) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const payload = {
+        title: title.trim(),
+        discount_type: discountType,
+        discount_value: discountValue.trim(),
+        starts_at: new Date(startsAt).toISOString(),
+        ends_at: new Date(endsAt).toISOString(),
+      };
+      const saved = deal ? await api.updateDeal(token, deal.id, payload) : await api.createDeal(token, { ...payload, announce });
+      onSaved(saved);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Couldn't save this deal. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card className="mb-3">
+      <h3 className="text-label text-navy/50 mb-2">{deal ? "Edit deal" : "New deal"}</h3>
+      <Input placeholder="Title, e.g. Happy Hour" value={title} onChange={(e) => setTitle(e.target.value)} className="mb-2" />
+
+      <div className="flex gap-2 mb-2">
+        <select
+          value={discountType}
+          onChange={(e) => setDiscountType(e.target.value as DiscountType)}
+          className="rounded-input border border-navy/15 px-3 py-2 text-sm text-navy bg-white"
+        >
+          <option value="percentage">% off</option>
+          <option value="flat">€ off</option>
+        </select>
+        <Input
+          placeholder={discountType === "percentage" ? "e.g. 20" : "e.g. 2.00"}
+          value={discountValue}
+          onChange={(e) => setDiscountValue(e.target.value)}
+          inputMode="decimal"
+          className="flex-1"
+        />
+      </div>
+
+      <label className="block text-xs text-navy/50 mb-1">Starts</label>
+      <input
+        type="datetime-local"
+        value={startsAt}
+        onChange={(e) => setStartsAt(e.target.value)}
+        className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm text-navy mb-2"
+      />
+      <label className="block text-xs text-navy/50 mb-1">Ends</label>
+      <input
+        type="datetime-local"
+        value={endsAt}
+        onChange={(e) => setEndsAt(e.target.value)}
+        className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm text-navy mb-3"
+      />
+
+      {!deal && (
+        <label className="flex items-center gap-2 mb-3 text-sm text-navy/70">
+          <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
+          Announce this deal via push
+        </label>
+      )}
+
+      {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
+
+      <div className="flex gap-2">
+        <Button variant="secondary" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+        <Button onClick={save} disabled={saving || !valid}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </Card>
+  );
+}

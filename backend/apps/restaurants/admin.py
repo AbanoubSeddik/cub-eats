@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import MenuItem, Restaurant
+from .models import Deal, MenuItem, Restaurant
 
 
 def image_preview(obj):
@@ -42,3 +42,9 @@ class MenuItemAdmin(admin.ModelAdmin):
     list_display = ("name", "restaurant", "price", "is_available", image_preview)
     list_filter = ("restaurant", "is_available")
     readonly_fields = (image_preview,)
+
+
+@admin.register(Deal)
+class DealAdmin(admin.ModelAdmin):
+    list_display = ("title", "restaurant", "discount_type", "discount_value", "starts_at", "ends_at")
+    list_filter = ("restaurant", "discount_type")
