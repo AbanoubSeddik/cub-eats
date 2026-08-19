@@ -12,8 +12,9 @@ from apps.payments.stripe_client import (
     create_service_fee_intent,
     verify_payment_succeeded,
 )
-from apps.restaurants.authentication import DashboardTokenAuthentication
-from apps.restaurants.permissions import IsDashboardRestaurant
+from apps.restaurants.authentication import DashboardTokenAuthentication, DriverTokenAuthentication
+from apps.restaurants.models import Driver
+from apps.restaurants.permissions import IsAuthenticatedDriver, IsDashboardRestaurant
 from apps.restaurants.throttling import RushHourAlertThrottle
 from apps.students.authentication import StudentTokenAuthentication
 from apps.students.models import Student
@@ -275,6 +276,96 @@ class OutForDeliveryView(_DashboardOrderActionView):
             return Response(status=status.HTTP_404_NOT_FOUND)
         try:
             order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.OUT_FOR_DELIVERY, actor=OrderActor.RESTAURANT)
+        except services.InvalidTransitionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(OrderDashboardSerializer(order).data)
+
+
+class AssignOrderToDriverView(APIView):
+    """POST /api/dashboard/orders/<order_id>/assign/ — body: {"driver_id": <int>}.
+    Sets Order.driver without changing status (see services.assign_order_to_driver
+    for the actual validation/logic — this view is just the HTTP wrapper)."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request, order_id):
+        driver_id = request.data.get("driver_id")
+        if not driver_id:
+            return Response({"detail": "driver_id is required"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            order = services.assign_order_to_driver(order_id=order_id, driver_id=driver_id, restaurant=request.user)
+        except (Order.DoesNotExist, Driver.DoesNotExist):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        except services.InvalidTransitionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(OrderDashboardSerializer(order).data)
+
+
+class UnassignOrderFromDriverView(APIView):
+    """POST /api/dashboard/orders/<order_id>/unassign/ — the "drag back out
+    of a driver's zone" case, before dispatch. Idempotent."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request, order_id):
+        try:
+            order = services.unassign_order_from_driver(order_id=order_id, restaurant=request.user)
+        except Order.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(OrderDashboardSerializer(order).data)
+
+
+class BatchDispatchView(APIView):
+    """POST /api/dashboard/drivers/<driver_id>/dispatch/ — transitions every
+    one of that driver's currently-assigned confirmed orders to
+    out_for_delivery in one atomic operation (see services.batch_dispatch).
+    """
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request, driver_id):
+        try:
+            orders = services.batch_dispatch(driver_id=driver_id, restaurant=request.user)
+        except Driver.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(OrderDashboardSerializer(orders, many=True).data)
+
+
+class DriverMyOrdersView(APIView):
+    """GET /api/driver/orders/ — a driver's own currently out_for_delivery
+    orders, authenticated via their own token (DriverTokenAuthentication),
+    not the restaurant's dashboard token."""
+
+    authentication_classes = [DriverTokenAuthentication]
+    permission_classes = [IsAuthenticatedDriver]
+
+    def get(self, request):
+        orders = (
+            Order.objects.filter(driver=request.user, status=OrderStatus.OUT_FOR_DELIVERY)
+            .select_related("drop_point__college", "student")
+            .prefetch_related("items")
+            .order_by("out_for_delivery_at")
+        )
+        return Response(OrderDashboardSerializer(orders, many=True).data)
+
+
+class DriverMarkDeliveredView(APIView):
+    """POST /api/driver/orders/<order_id>/delivered/ — scoped to the
+    authenticated driver's own assigned order, same 404-not-403 pattern as
+    the restaurant dashboard's cross-restaurant scoping."""
+
+    authentication_classes = [DriverTokenAuthentication]
+    permission_classes = [IsAuthenticatedDriver]
+
+    def post(self, request, order_id):
+        order = Order.objects.filter(pk=order_id, driver=request.user).first()
+        if order is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.DELIVERED, actor=OrderActor.DRIVER)
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(OrderDashboardSerializer(order).data)

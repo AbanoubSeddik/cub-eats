@@ -1,7 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Deal, DiscountType, MenuItem, Restaurant
+from .models import Deal, DiscountType, Driver, MenuItem, Restaurant
 
 
 def resolve_image_url(request, image_field, legacy_url):
@@ -155,3 +155,26 @@ class DashboardDealWriteSerializer(serializers.ModelSerializer):
                     "only one deal can be active at a time."
                 )
         return attrs
+
+
+class DriverSerializer(serializers.ModelSerializer):
+    """Full driver detail for the restaurant's own dashboard — includes the
+    driver's magic-link token so staff can copy it to hand to the driver.
+    Same "treat as a secret, only ever shown to the owning restaurant"
+    posture as Restaurant.dashboard_token, which Django admin already
+    exposes the same way (a readonly field visible for copying, never
+    logged)."""
+
+    class Meta:
+        model = Driver
+        fields = ["id", "name", "token", "is_active"]
+
+
+class DriverWriteSerializer(serializers.ModelSerializer):
+    """Create/update for a restaurant's own driver roster. `name` required
+    on create, optional on update (view always passes partial=True for
+    PATCH) — same pattern as DashboardMenuItemWriteSerializer."""
+
+    class Meta:
+        model = Driver
+        fields = ["name", "is_active"]

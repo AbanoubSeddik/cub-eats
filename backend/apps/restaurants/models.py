@@ -107,3 +107,33 @@ class Deal(models.Model):
         else:
             raw = self.discount_value
         return min(raw, subtotal).quantize(Decimal("0.01"))
+
+
+class Driver(models.Model):
+    """Restaurant-scoped driver identity — same magic-link token pattern as
+    Restaurant.dashboard_token (see CLAUDE.md's Auth section): no account
+    system, no OTP, just a bearer token a restaurant hands to their driver.
+
+    Deliberately NOT `DriverAssignment`, the join-model CLAUDE.md originally
+    sketched for this: in this v1 an order can only ever be "with" one
+    driver at a time (no multi-driver handoff, no assignment history), so a
+    single nullable `Order.driver` FK is sufficient and simpler — flagged
+    as a scope decision, not an oversight."""
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="drivers")
+    name = models.CharField(max_length=150)
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    is_active = models.BooleanField(default=True, help_text="An inactive driver can't authenticate — use this to remove a driver without losing their delivery history.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    # Same reasoning as Restaurant.is_authenticated above — needed for any
+    # future DRF UserRateThrottle keyed on request.user, and
+    # DriverTokenAuthentication only ever returns a real Driver here.
+    is_authenticated = True
+
+    def __str__(self):
+        return f"{self.name} ({self.restaurant.name})"
+
+    def regenerate_token(self):
+        self.token = uuid.uuid4()
+        self.save(update_fields=["token"])

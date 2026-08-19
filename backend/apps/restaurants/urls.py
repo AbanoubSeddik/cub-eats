@@ -3,6 +3,8 @@ from django.urls import path
 from .views import (
     DashboardDealDetailView,
     DashboardDealsView,
+    DashboardDriverDetailView,
+    DashboardDriversView,
     DashboardMenuItemDetailView,
     DashboardMenuItemsView,
     RestaurantActiveDealView,
@@ -18,4 +20,6 @@ urlpatterns = [
     path("dashboard/menu-items/<int:pk>/", DashboardMenuItemDetailView.as_view(), name="dashboard-menu-item-detail"),
     path("dashboard/deals/", DashboardDealsView.as_view(), name="dashboard-deals"),
     path("dashboard/deals/<int:pk>/", DashboardDealDetailView.as_view(), name="dashboard-deal-detail"),
+    path("dashboard/drivers/", DashboardDriversView.as_view(), name="dashboard-drivers"),
+    path("dashboard/drivers/<int:pk>/", DashboardDriverDetailView.as_view(), name="dashboard-driver-detail"),
 ]

@@ -8,13 +8,15 @@ from apps.students.models import Student
 from apps.students.push import send_push_to_students
 
 from .authentication import DashboardTokenAuthentication
-from .models import Deal, MenuItem, Restaurant
+from .models import Deal, Driver, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
 from .serializers import (
     ActiveDealSerializer,
     DashboardDealWriteSerializer,
     DashboardMenuItemWriteSerializer,
     DealSerializer,
+    DriverSerializer,
+    DriverWriteSerializer,
     MenuItemSerializer,
     RestaurantListSerializer,
     RestaurantMenuSerializer,
@@ -203,4 +205,54 @@ class DashboardDealDetailView(APIView):
         if deal is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         deal.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DashboardDriversView(APIView):
+    """GET/POST /api/dashboard/drivers/ — the authenticated restaurant's own
+    driver roster. This is the API the Manage tab's driver section will
+    call once its UI lands in a later driver-flow stage — built now, ahead
+    of that UI, per the Stage 1 spec ("build the API now even though the
+    UI comes later")."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        drivers = request.user.drivers.all().order_by("name")
+        return Response(DriverSerializer(drivers, many=True).data)
+
+    def post(self, request):
+        serializer = DriverWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        driver = serializer.save(restaurant=request.user)
+        return Response(DriverSerializer(driver).data, status=status.HTTP_201_CREATED)
+
+
+class DashboardDriverDetailView(APIView):
+    """PATCH/DELETE /api/dashboard/drivers/<id>/ — same cross-restaurant
+    404-not-403 scoping as menu items/deals. Deleting a driver never
+    corrupts order history: Order.driver is on_delete=SET_NULL, same
+    reasoning as MenuItem/Deal deletion elsewhere in this file."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get_scoped_driver(self, request, pk):
+        return Driver.objects.filter(pk=pk, restaurant=request.user).first()
+
+    def patch(self, request, pk):
+        driver = self.get_scoped_driver(request, pk)
+        if driver is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        serializer = DriverWriteSerializer(driver, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(DriverSerializer(driver).data)
+
+    def delete(self, request, pk):
+        driver = self.get_scoped_driver(request, pk)
+        if driver is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        driver.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

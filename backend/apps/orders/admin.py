@@ -28,7 +28,7 @@ class OrderAdmin(admin.ModelAdmin):
     list_filter = ("status", "refund_status", "restaurant", "payment_method")
     search_fields = ("order_number", "student__phone_number")
     readonly_fields = (
-        "order_number", "placed_at", "confirmed_at", "out_for_delivery_at", "refused_at",
+        "order_number", "placed_at", "confirmed_at", "out_for_delivery_at", "delivered_at", "refused_at",
         "cancelled_at", "expired_at", "refund_status", "stripe_refund_reference",
     )
     inlines = [OrderItemInline, OrderStatusEventInline]

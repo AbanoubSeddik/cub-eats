@@ -7,7 +7,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.payments import stripe_client
-from apps.restaurants.models import Deal
+from apps.restaurants.models import Deal, Driver
 from apps.students.models import Referral, Student
 from apps.students.push import send_push_to_students
 
@@ -16,15 +16,15 @@ from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent,
 
 logger = logging.getLogger(__name__)
 
-# placed -> confirmed -> out_for_delivery
+# placed -> confirmed -> out_for_delivery -> delivered (driver marks it)
 # placed -> refused
 # placed -> cancelled (student, before the restaurant responds)
 # placed -> expired (system, restaurant never responded — see expire_stale_orders)
-# (delivered is deliberately not in scope yet — see CLAUDE.md)
 ALLOWED_TRANSITIONS = {
     OrderStatus.PLACED: {OrderStatus.CONFIRMED, OrderStatus.REFUSED, OrderStatus.CANCELLED, OrderStatus.EXPIRED},
     OrderStatus.CONFIRMED: {OrderStatus.OUT_FOR_DELIVERY},
-    OrderStatus.OUT_FOR_DELIVERY: set(),
+    OrderStatus.OUT_FOR_DELIVERY: {OrderStatus.DELIVERED},
+    OrderStatus.DELIVERED: set(),
     OrderStatus.REFUSED: set(),
     OrderStatus.CANCELLED: set(),
     OrderStatus.EXPIRED: set(),
@@ -34,6 +34,7 @@ ALLOWED_TRANSITIONS = {
 STATUS_TIMESTAMP_FIELD = {
     OrderStatus.CONFIRMED: "confirmed_at",
     OrderStatus.OUT_FOR_DELIVERY: "out_for_delivery_at",
+    OrderStatus.DELIVERED: "delivered_at",
     OrderStatus.REFUSED: "refused_at",
     OrderStatus.CANCELLED: "cancelled_at",
     OrderStatus.EXPIRED: "expired_at",
@@ -305,5 +306,67 @@ def expire_stale_orders():
             logger.info("Skipped expiring order #%s — status changed before the sweep reached it", order_id)
         else:
             expired_count += 1
+
+    return expired_count
+
+
+@transaction.atomic
+def assign_order_to_driver(*, order_id, driver_id, restaurant):
+    """The only place Order.driver is ever set. Scoped to `restaurant` (the
+    caller has already authenticated as this restaurant, via
+    DashboardTokenAuthentication) so cross-restaurant assignment is
+    impossible.
+
+    Assignment is deliberately NOT a status change — the order stays
+    `confirmed`, just "sitting in that driver's zone" per the driver-flow
+    spec; batch_dispatch below is what actually moves it to
+    out_for_delivery. Raises Order.DoesNotExist / Driver.DoesNotExist (the
+    view maps both to 404) and InvalidTransitionError if the order isn't
+    confirmed yet — assigning a still-`placed` order, before the kitchen
+    has even accepted it, doesn't make sense.
+    """
+    order = Order.objects.select_for_update().get(pk=order_id, restaurant=restaurant)
+    if order.status != OrderStatus.CONFIRMED:
+        raise InvalidTransitionError(f"Order #{order.order_number} must be confirmed before it can be assigned to a driver.")
+
+    driver = Driver.objects.get(pk=driver_id, restaurant=restaurant, is_active=True)
+    order.driver = driver
+    order.save(update_fields=["driver"])
+    realtime.notify_assignment_changed(order)
+    return order
+
+
+@transaction.atomic
+def unassign_order_from_driver(*, order_id, restaurant):
+    """The "drag back out of a driver's zone" case — clears Order.driver
+    without touching status. Idempotent: unassigning an already-unassigned
+    order is a harmless no-op, no duplicate broadcast."""
+    order = Order.objects.select_for_update().get(pk=order_id, restaurant=restaurant)
+    if order.driver_id is not None:
+        order.driver = None
+        order.save(update_fields=["driver"])
+        realtime.notify_assignment_changed(order)
+    return order
+
+
+@transaction.atomic
+def batch_dispatch(*, driver_id, restaurant):
+    """Transitions every one of `driver`'s currently-assigned `confirmed`
+    orders to `out_for_delivery` in one atomic operation. Each order still
+    gets its own OrderStatusEvent — transition_order_status is called once
+    per order, same idempotent/audit-logged pattern as every other
+    transition — but the whole batch is wrapped in one transaction, so
+    nothing dispatches unless the whole batch can. The realtime/push
+    on_commit callbacks queued inside each transition_order_status call
+    only fire once this outer transaction actually commits, so a mid-batch
+    failure can never leave some orders broadcast as dispatched while
+    others silently weren't.
+    """
+    driver = Driver.objects.get(pk=driver_id, restaurant=restaurant)
+    order_ids = list(Order.objects.filter(driver=driver, status=OrderStatus.CONFIRMED).values_list("id", flat=True))
+    return [
+        transition_order_status(order_id=order_id, to_status=OrderStatus.OUT_FOR_DELIVERY, actor=OrderActor.RESTAURANT)
+        for order_id in order_ids
+    ]
 
     return expired_count

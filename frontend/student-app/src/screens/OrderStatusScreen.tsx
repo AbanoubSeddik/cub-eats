@@ -7,6 +7,7 @@ import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
 import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
+import { DeliveredBanner } from "../components/DeliveredBanner";
 
 // Shared by the cancelled/expired/refused terminal screens — same honest,
 // state-driven refund copy in every case, just the surrounding framing
@@ -214,6 +215,7 @@ export function OrderStatusScreen() {
       )}
 
       {order.status === "out_for_delivery" && <OutForDeliveryBanner dropOffLabel={dropOffLabel} />}
+      {order.status === "delivered" && <DeliveredBanner />}
 
       <Card className="mb-sm">
         <h2 className="text-label text-navy/50 mb-2">Items</h2>

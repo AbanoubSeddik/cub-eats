@@ -64,3 +64,26 @@ def notify_status_changed(order):
         order_group_name(order.id),
         {"type": "order.status_changed", "payload": payload},
     )
+
+
+def notify_assignment_changed(order):
+    """Push a driver assignment/unassignment change to the restaurant's
+    dashboard clients only (multi-staff-tab sync) — unlike
+    notify_status_changed above, this deliberately does NOT also push to
+    the order's own student-facing group: assignment doesn't change
+    `status` (see services.assign_order_to_driver/unassign_order_from_driver),
+    and the student doesn't need to know which driver an order is sitting
+    with before it's actually dispatched."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    payload = {
+        "event": "order.assignment_changed",
+        "id": order.id,
+        "driver_id": order.driver_id,
+        "driver_name": order.driver.name if order.driver_id else None,
+    }
+    async_to_sync(channel_layer.group_send)(
+        restaurant_group_name(order.restaurant_id),
+        {"type": "order.assignment_changed", "payload": payload},
+    )

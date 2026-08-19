@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import Deal, MenuItem, Restaurant
+from .models import Deal, Driver, MenuItem, Restaurant
 
 
 def image_preview(obj):
@@ -48,3 +48,18 @@ class MenuItemAdmin(admin.ModelAdmin):
 class DealAdmin(admin.ModelAdmin):
     list_display = ("title", "restaurant", "discount_type", "discount_value", "starts_at", "ends_at")
     list_filter = ("restaurant", "discount_type")
+
+
+@admin.action(description="Regenerate driver token (invalidates the old link)")
+def regenerate_driver_token(modeladmin, request, queryset):
+    for driver in queryset:
+        driver.regenerate_token()
+    modeladmin.message_user(request, f"Regenerated token for {queryset.count()} driver(s).")
+
+
+@admin.register(Driver)
+class DriverAdmin(admin.ModelAdmin):
+    list_display = ("name", "restaurant", "is_active", "token")
+    list_filter = ("restaurant", "is_active")
+    readonly_fields = ("token",)
+    actions = [regenerate_driver_token]

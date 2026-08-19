@@ -5,6 +5,7 @@ const STEPS: { status: OrderStatus; label: string }[] = [
   { status: "placed", label: "Placed" },
   { status: "confirmed", label: "Confirmed" },
   { status: "out_for_delivery", label: "Out for delivery" },
+  { status: "delivered", label: "Delivered" },
 ];
 
 // Same semantic mapping as StatusChip: confirmed/out_for_delivery = green,

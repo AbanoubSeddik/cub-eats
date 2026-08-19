@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.db import models
 
 from apps.locations.models import DropPoint
-from apps.restaurants.models import Deal, MenuItem, Restaurant
+from apps.restaurants.models import Deal, Driver, MenuItem, Restaurant
 from apps.students.models import Student
 
 
@@ -12,6 +12,11 @@ class OrderStatus(models.TextChoices):
     PLACED = "placed", "Placed"
     CONFIRMED = "confirmed", "Confirmed"
     OUT_FOR_DELIVERY = "out_for_delivery", "Out for delivery"
+    # Only reachable from OUT_FOR_DELIVERY, via the driver-authenticated
+    # mark-delivered endpoint (see services.ALLOWED_TRANSITIONS) — this is
+    # the driver flow's un-deferral of the state machine's original stop
+    # point (see CLAUDE.md's "Driver flow" section).
+    DELIVERED = "delivered", "Delivered"
     REFUSED = "refused", "Refused"
     # Both only reachable from PLACED — once a restaurant has responded
     # (confirmed/refused), neither applies (see services.ALLOWED_TRANSITIONS).
@@ -27,6 +32,7 @@ class PaymentMethod(models.TextChoices):
 class OrderActor(models.TextChoices):
     STUDENT = "student", "Student"
     RESTAURANT = "restaurant", "Restaurant"
+    DRIVER = "driver", "Driver"
     SYSTEM = "system", "System"
 
 
@@ -50,6 +56,15 @@ class Order(models.Model):
     # which restaurant's queue an order belongs to — flagged for confirmation.
     restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="orders")
     drop_point = models.ForeignKey(DropPoint, on_delete=models.PROTECT, related_name="orders")
+
+    # Currently-assigned driver, if any. SET_NULL — losing the Driver record
+    # (e.g. a restaurant removing them from their roster) must never corrupt
+    # order history; the order simply becomes unassigned again. Assignment
+    # itself doesn't change `status` (see services.assign_order_to_driver) —
+    # it's a separate "which driver's zone is this sitting in" concern.
+    driver = models.ForeignKey(
+        Driver, on_delete=models.SET_NULL, null=True, blank=True, related_name="orders",
+    )
 
     payment_method = models.CharField(max_length=10, choices=PaymentMethod.choices)
     status = models.CharField(max_length=20, choices=OrderStatus.choices, default=OrderStatus.PLACED)
@@ -96,6 +111,7 @@ class Order(models.Model):
     placed_at = models.DateTimeField(auto_now_add=True)
     confirmed_at = models.DateTimeField(null=True, blank=True)
     out_for_delivery_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
     refused_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     expired_at = models.DateTimeField(null=True, blank=True)

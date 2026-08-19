@@ -1,6 +1,6 @@
 from rest_framework.permissions import BasePermission
 
-from .models import Restaurant
+from .models import Driver, Restaurant
 
 
 class IsDashboardRestaurant(BasePermission):
@@ -10,3 +10,11 @@ class IsDashboardRestaurant(BasePermission):
 
     def has_permission(self, request, view):
         return isinstance(request.user, Restaurant)
+
+
+class IsAuthenticatedDriver(BasePermission):
+    """Passes only when DriverTokenAuthentication resolved request.user to
+    a Driver — same reasoning as IsDashboardRestaurant above."""
+
+    def has_permission(self, request, view):
+        return isinstance(request.user, Driver)

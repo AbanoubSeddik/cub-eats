@@ -10,10 +10,11 @@ const STATUS_CONFIG: Record<Order["status"], { label: string; color: string }> =
   placed: { label: "New", color: "var(--color-shiny-yellow)" },
   confirmed: { label: "Confirmed", color: "var(--color-healthy-green)" },
   out_for_delivery: { label: "Out for delivery", color: "var(--color-healthy-green)" },
-  refused: { label: "Refused", color: "var(--color-diversity-red)" },
   // Rarely render in practice — QueueScreen removes the card from view the
-  // instant either status arrives over WS — but still needed for type
-  // completeness and the brief moment before that removal.
+  // instant any of these arrive over WS (see TERMINAL_STATUSES) — but still
+  // needed for type completeness and the brief moment before that removal.
+  delivered: { label: "Delivered", color: "var(--color-healthy-green)" },
+  refused: { label: "Refused", color: "var(--color-diversity-red)" },
   cancelled: { label: "Cancelled", color: "var(--color-diversity-red)" },
   expired: { label: "Expired", color: "var(--color-diversity-red)" },
 };

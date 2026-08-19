@@ -55,6 +55,9 @@ class RestaurantDashboardConsumer(AsyncJsonWebsocketConsumer):
     async def order_status_changed(self, event):
         await self.send_json(event["payload"])
 
+    async def order_assignment_changed(self, event):
+        await self.send_json(event["payload"])
+
 
 class OrderStatusConsumer(AsyncJsonWebsocketConsumer):
     """One group per order. The student app subscribes to its own order

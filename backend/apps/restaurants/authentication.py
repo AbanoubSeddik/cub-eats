@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
-from .models import Restaurant
+from .models import Driver, Restaurant
 
 
 class DashboardTokenAuthentication(BaseAuthentication):
@@ -37,3 +37,28 @@ class DashboardTokenAuthentication(BaseAuthentication):
             raise AuthenticationFailed("Invalid dashboard token")
 
         return (restaurant, None)
+
+
+class DriverTokenAuthentication(BaseAuthentication):
+    """A driver's own auth via `Authorization: Bearer <driver.token>` — same
+    magic-link pattern as DashboardTokenAuthentication above, just for the
+    driver's own token instead of the restaurant's. Unlike that one, this
+    DOES filter by is_active: a driver removed from the roster should be
+    locked out immediately (a closed *restaurant* still needs its own
+    dashboard to reopen itself, but a removed driver has no equivalent
+    self-service need)."""
+
+    keyword = "Bearer"
+
+    def authenticate(self, request):
+        auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+        if not auth_header.startswith(f"{self.keyword} "):
+            return None
+
+        token = auth_header[len(self.keyword) + 1 :].strip()
+        try:
+            driver = Driver.objects.select_related("restaurant").get(token=token, is_active=True)
+        except (Driver.DoesNotExist, ValueError, ValidationError):
+            raise AuthenticationFailed("Invalid driver token")
+
+        return (driver, None)

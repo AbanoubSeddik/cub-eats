@@ -98,6 +98,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "placed_at",
             "confirmed_at",
             "out_for_delivery_at",
+            "delivered_at",
             "refused_at",
             "cancelled_at",
             "expired_at",
@@ -164,6 +165,14 @@ class OrderDashboardSerializer(OrderDetailSerializer):
     dashboard-token-authenticated views below use this one."""
 
     student_phone_number = serializers.CharField(source="student.phone_number", read_only=True)
+    # SerializerMethodField rather than source="driver.name" — a plain
+    # CharField with a dotted source raises AttributeError serializing an
+    # unassigned order (driver is None), it doesn't just come back null.
+    driver_id = serializers.IntegerField(read_only=True)
+    driver_name = serializers.SerializerMethodField()
+
+    def get_driver_name(self, order):
+        return order.driver.name if order.driver_id else None
 
     class Meta(OrderDetailSerializer.Meta):
-        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number"]
+        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number", "driver_id", "driver_name"]

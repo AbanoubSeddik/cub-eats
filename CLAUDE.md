@@ -27,8 +27,13 @@ validated — right now only a small per-order service fee is in scope (see Paym
 thermal printer) was designed but is NOT part of the current build. Do not build device pairing,
 WebSocket/MQTT device clients, or print-job payloads. That work happens in a separate track later.
 
-**Driver app is deferred.** No driver PWA, no dispatch logic yet. The state machine intentionally
-stops at `out_for_delivery` for now (see State Machine below).
+**Driver app is deferred — partially un-deferred.** Stage 1 (backend foundation) is DONE — see
+"Driver flow" below: a `Driver` model, order assignment/batch-dispatch, the driver-authenticated
+mark-delivered endpoint, and the state machine's `out_for_delivery -> delivered` transition are all
+real and built. What's still deferred: any actual driver-facing app/UI (drivers currently have no
+screen of their own — Stage 1 is backend-only, deliberately, so its endpoints exist for a driver
+frontend to call in a later stage), and the restaurant dashboard's drag-and-drop assign/dispatch UI
+(the Manage tab has no driver section yet — Stage 1 built the API it will call).
 
 **Admin panel is deferred — partially un-deferred.** Founder-facing cross-restaurant monitoring/
 analytics is still deferred, and restaurant *onboarding* (creating a new Restaurant row, issuing its
@@ -116,19 +121,22 @@ stays deferred; this un-defers only that one slice).
 ## Order state machine (current MVP scope)
 
 ```
-placed → confirmed → out_for_delivery   (end of current scope)
+placed → confirmed → out_for_delivery → delivered   (delivered: driver-authenticated mark-delivered)
 placed → refused
+placed → cancelled   (student backs out pre-confirm)
+placed → expired     (restaurant never responds — timeout sweep)
 ```
+
+All four terminal-from-`placed` exits (`refused`/`cancelled`/`expired`, plus the earlier-built
+refund-on-terminal-exit mechanism) and the driver flow's `out_for_delivery → delivered` step are
+DONE — this section had gone stale relative to Build status/Pre-pilot sections below for some time;
+corrected here rather than left as a "not yet in scope" note describing work finished sessions ago.
 
 Design principles carried over from the original (hardware-oriented) design, still valid:
 
 - One function/service is the only place status ever changes (idempotent — safe to retry)
 - Every transition is logged as an audit event (actor, timestamp), not just a denormalized status
   field on the Order row
-
-Not yet in scope but noted for later: `cancelled` (student backs out pre-confirm), `expired`
-(restaurant never responds — timeout sweep), `delivered` (needs a driver flow or restaurant-side
-close-out button — undecided which).
 
 ## Data models (current scope)
 
@@ -153,9 +161,18 @@ close-out button — undecided which).
 - **DropPoint** — child of College, nullable block label (A/B/C or null), lat/lng. Every College
   has at least one DropPoint (single-point colleges get one implicit unlabeled row too), keeping
   `Order.drop_point` a single uniform FK regardless of whether the college has sub-blocks.
+- **Driver** — restaurant FK, name, `token` (UUID magic-link, same pattern as
+  `dashboard_token`), `is_active`. `Order.driver` is a nullable FK (`SET_NULL`) — the currently-
+  assigned driver, if any; assignment doesn't itself change `Order.status` (see "Driver flow"
+  below). No `DriverAssignment` join model — see that section for why a single FK was chosen
+  instead of the originally-sketched join model.
 
-**Explicitly NOT in current scope:** `Device`, `DriverAssignment` (hardware/driver-flow models —
-paused, do not build yet).
+(Menu item photos, `Deal`, and the referral/notification/session fields added to `Student` in later
+sessions aren't relisted here individually — this section tracks the original core model set;
+see Build status and the feature-specific sections below for everything added since.)
+
+**Explicitly NOT in current scope:** `Device` (hardware — paused, do not build yet). A driver-facing
+app/UI is also still not built (see "Driver flow" below) — only its backend.
 
 All of the above registered in Django admin as an internal ops/seeding tool (not the deferred
 restaurant/menu onboarding UI — just a free internal utility, keep it going forward).
@@ -918,6 +935,97 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     confirmed via `place_order()` directly that an order placed outside a deal's window gets
     `discount_amount = 0` and `deal_title = ""`, i.e. is correctly unaffected. All test data (order,
     student, deal) cleaned up after verification.
+
+## Driver flow (un-defers `DriverAssignment` and the `delivered` state)
+
+Both were explicitly out-of-scope since project start (see "Current build scope" above) — this is a
+deliberate, founder-requested un-deferral, same pattern as the earlier admin-panel and driver-app
+partial un-deferrals elsewhere in this file. **Stage 1 (backend foundation) — DONE.**
+
+- **`Driver` model** (`apps/restaurants/models.py`) — restaurant FK, name, `token` (UUID magic-link,
+  same pattern as `Restaurant.dashboard_token` — no account system, no OTP), `is_active`.
+  **Flagged decision, not an oversight**: deliberately NOT `DriverAssignment`, the join-model
+  originally sketched for this. An order can only ever be "with" one driver at a time in this v1 —
+  no multi-driver handoff, no assignment history needed — so a single nullable `Order.driver` FK
+  (`on_delete=SET_NULL`, same "losing the record must never corrupt order history" reasoning as
+  `OrderItem.menu_item`/`Order.deal`) is sufficient and simpler. If multi-driver handoff or an
+  assignment audit trail is ever needed, that's the trigger to revisit this as a real join model —
+  not before.
+- **State machine**: `OrderStatus` gains `DELIVERED`, only reachable from `OUT_FOR_DELIVERY` (see
+  `services.ALLOWED_TRANSITIONS`) — the un-deferral of the state machine's original stop point.
+  `OrderActor` gains `DRIVER` (was previously conflated with `RESTAURANT` for out_for_delivery-style
+  actions) so the audit log correctly attributes a mark-delivered event to the driver who actually
+  did it, not the restaurant. Same idempotent/audit-logged pattern as every other transition — a
+  retried mark-delivered call is a harmless no-op, not an error.
+- **Assignment is explicitly NOT a status change** — `services.assign_order_to_driver()` only sets
+  `Order.driver` while `status` stays `confirmed` ("sitting in that driver's zone" per spec);
+  `services.batch_dispatch()` is the one function that actually moves a driver's whole batch of
+  assigned `confirmed` orders to `out_for_delivery`, wrapped in one outer transaction so the
+  WS/push `on_commit` callbacks queued by each individual `transition_order_status()` call only fire
+  once the whole batch has actually committed — a mid-batch failure can never leave some orders
+  broadcast as dispatched while others silently weren't. `services.unassign_order_from_driver()` is
+  the "drag back out of a driver's zone" case, idempotent.
+- **Auth**: `DriverTokenAuthentication` (`Authorization: Bearer <driver.token>`) — same magic-link
+  pattern as `DashboardTokenAuthentication`, but (unlike that one) DOES filter by `is_active`: a
+  driver removed from the roster is locked out immediately, whereas a closed *restaurant* still
+  needs its own dashboard to reopen itself. `IsAuthenticatedDriver` mirrors `IsDashboardRestaurant`.
+- **Endpoints** — restaurant-scoped (`DashboardTokenAuthentication`, same 404-not-403
+  cross-restaurant pattern as menu items/deals): `GET/POST /api/dashboard/drivers/` +
+  `PATCH/DELETE /api/dashboard/drivers/<id>/` (roster CRUD — this is what the Manage tab's driver
+  section will call once its UI lands in a later stage, built now per the spec: "build the API now
+  even though the UI comes later"), `POST /api/orders/<id>/assign/` (body `{driver_id}`),
+  `POST /api/orders/<id>/unassign/`, `POST /api/dashboard/drivers/<id>/dispatch/` (batch). Driver-
+  scoped (`DriverTokenAuthentication`, own token not the restaurant's): `GET /api/driver/orders/`
+  (their own current `out_for_delivery` orders), `POST /api/driver/orders/<id>/delivered/`.
+- **`OrderDashboardSerializer`** gains `driver_id`/`driver_name` (`SerializerMethodField` for the
+  name, not a dotted `source=` — that raises `AttributeError` serializing an unassigned order
+  instead of just returning null).
+- **Realtime**: a new `notify_assignment_changed()` pushes assignment/unassignment changes to the
+  restaurant's dashboard group only (multi-staff-tab sync) — deliberately NOT also to the student's
+  order group, since assignment doesn't change `status` and a student doesn't need to know which
+  driver an order is sitting with pre-dispatch. `delivered` transitions need no new realtime code —
+  they flow through the existing generic `notify_status_changed()` unchanged, reaching both the
+  restaurant dashboard and the student's tracking screen automatically.
+- **Real bug found and fixed, not theoretical, surfaced by this stage's own backend change**: the
+  restaurant dashboard's `QueueScreen` receives every `order.status_changed` WS push for its
+  restaurant regardless of target status (not just the ones it currently cares about), and its
+  `StatusChip`/`STATUS_CONFIG` is a `Record` keyed by every known status — a `delivered` push
+  arriving for a card still visibly sitting in the Queue tab (from the pre-existing "no removal on
+  `out_for_delivery`" relabel-in-place behavior) would have looked up an undefined `STATUS_CONFIG`
+  entry and thrown, since `delivered` didn't exist in either the dashboard's status union type or
+  that config before this stage. Fixed by adding `delivered` to `TERMINAL_STATUSES` (so the card is
+  removed, matching refused/cancelled/expired's existing removal behavior) alongside the required
+  `StatusChip`/type-level additions — a minimal, defensive fix, not a dashboard layout change (the
+  task's explicit "no dashboard layout changes" scope for this stage is otherwise honored: no
+  drag-and-drop UI, no driver section in Manage, nothing else touched). Reproduced and confirmed
+  fixed live (see verification below): before the fix this would have crashed the Queue tab's render
+  the instant a dispatched order still on-screen was marked delivered by its driver.
+- **Student app**: `RouteProgress` extended to a 4th waypoint (Delivered) — exactly the "designed to
+  extend cleanly" case flagged when it was originally built (see Slice C notes). New
+  `DeliveredBanner` component, deliberately calmer than `OutForDeliveryBanner` (flagged treatment
+  choice): the out-for-delivery banner exists because the student needs to physically act, but
+  delivered is just confirming something that already happened, no action required — and it stays
+  on the normal tracking layout rather than replacing the whole screen the way refused/cancelled/
+  expired do, since this is the successful path, not an exit; the items/delivery cards below still
+  read as a receipt. `StatusChip`, `OrderStatus`, and `Order.delivered_at` all gained `delivered`
+  support the same way as the dashboard side above.
+- **Verified live, end-to-end, nothing mocked**: created a real driver via the actual dashboard API,
+  assigned a real `confirmed` order to them, batch-dispatched (confirmed `out_for_delivery` reached
+  the student's tracking screen live over WS, banner and route-fill updating with zero refresh,
+  exactly as before this stage), then called the driver-token-authenticated mark-delivered endpoint
+  and confirmed the 4th waypoint filled and the `DeliveredBanner` rendered live over WS, again zero
+  refresh. Separately reproduced the dashboard crash bug above with the Queue tab actually open
+  (order accepted, assigned, dispatched, then delivered while the card was on-screen) and confirmed
+  the fix: the card disappears cleanly, no console errors. Confirmed the assign/unassign/dispatch
+  endpoints' validation (409 assigning a non-`confirmed` order, 403 on an invalid/deactivated driver
+  token) and that a retried mark-delivered call is a harmless idempotent no-op. All test data
+  (orders, student, driver) cleaned up after verification. `manage.py check` +
+  `makemigrations --check` clean; both frontends' `tsc -b` + `vite build` clean.
+
+**Not yet built (explicitly out of scope for Stage 1, per spec)**: any driver-facing app/UI (drivers
+have no screen of their own yet — Stage 1 is backend-only, its endpoints exist for a later stage's
+frontend to call), the restaurant dashboard's assign/dispatch UI (no drag-and-drop, no driver
+section in Manage — Stage 1 built the API it will call), GPS/location tracking of any kind.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 

@@ -8,6 +8,7 @@ const STATUS_ORDER: Record<Order["status"], number> = {
   placed: 0,
   confirmed: 1,
   out_for_delivery: 2,
+  delivered: 3,
   refused: 3,
   cancelled: 3,
   expired: 3,
@@ -16,8 +17,13 @@ const STATUS_ORDER: Record<Order["status"], number> = {
 // Once an order reaches any of these it's gone for good, and the queue
 // only ever shows placed/confirmed orders anyway (see the initial GET's
 // server-side filter) — a card should disappear the instant one of these
-// arrives, not just relabel itself and sit there.
-const TERMINAL_STATUSES: ReadonlySet<Order["status"]> = new Set(["refused", "cancelled", "expired"]);
+// arrives, not just relabel itself and sit there. delivered added
+// alongside the others for the same reason, plus a real one: a card can
+// still be locally sitting in this screen's state as out_for_delivery (see
+// the comment on that transition not being in this set) when its delivered
+// push arrives — without removing it here that WS push would otherwise
+// just relabel the card in place instead of clearing it.
+const TERMINAL_STATUSES: ReadonlySet<Order["status"]> = new Set(["delivered", "refused", "cancelled", "expired"]);
 
 export function QueueScreen() {
   const { auth } = useAuth();

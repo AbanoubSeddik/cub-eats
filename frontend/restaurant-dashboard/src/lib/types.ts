@@ -1,4 +1,4 @@
-export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "refused" | "cancelled" | "expired";
+export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "delivered" | "refused" | "cancelled" | "expired";
 export type PaymentMethod = "cash" | "card";
 
 export interface OrderItem {
@@ -28,10 +28,13 @@ export interface Order {
   placed_at: string;
   confirmed_at: string | null;
   out_for_delivery_at: string | null;
+  delivered_at: string | null;
   refused_at: string | null;
   cancelled_at: string | null;
   expired_at: string | null;
   student_phone_number: string;
+  driver_id: number | null;
+  driver_name: string | null;
 }
 
 export interface WhoAmI {
