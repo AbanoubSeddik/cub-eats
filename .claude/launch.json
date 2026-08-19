@@ -21,6 +21,13 @@
       "runtimeArgs": ["run", "preview", "--", "--host", "--port", "4173"],
       "cwd": "frontend/student-app",
       "port": 4173
+    },
+    {
+      "name": "driver-app",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--host"],
+      "cwd": "frontend/driver-app",
+      "port": 5175
     }
   ]
 }

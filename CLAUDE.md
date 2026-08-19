@@ -823,7 +823,6 @@ the driver app as a possible later upgrade for reliable background tracking, sam
 student app.
 
 **Staged plan:**
-
 - **Stage 1 — DONE, committed `a97ed24`.** Backend foundation only, no UI for any of this yet.
   - `Driver` model (`apps/restaurants/`): restaurant FK, name, `token` (UUID, same magic-link
     pattern as `Restaurant.dashboard_token`), `is_active`.
@@ -855,66 +854,87 @@ student app.
     waypoint RouteProgress advancing correctly), then marked delivered via the driver-authenticated
     endpoint (not the restaurant's token) with the live WS push reaching the student and the 4th
     waypoint filling. Both frontends and backend build/check clean throughout.
-- **Stage 2 — DONE.** Dashboard restructure + driver roster UI — the frontend that calls Stage 1's
-  already-built API.
-  - **Driver roster UI**: new "Drivers" section in the Manage tab (`DriverForm` + `DriverRow`),
-    same list/add/edit/deactivate CRUD pattern as menu items and deals. Each row shows the driver's
-    magic-link token in a copyable field. **Flagged decision**: no driver app exists yet (Stage 3),
-    so there's no real login link to hand out today — what's shown/copied is the raw token, with an
-    explicit on-screen note saying so. Building a fake `/driver/login/<token>` URL now would point
-    staff at a page that doesn't exist; once Stage 3 ships, this becomes a real link with no change
-    needed here. Same clipboard-with-visible-fallback pattern as the student app's referral-code
-    copy (`ProfileScreen`) — a denied clipboard permission just means copying by hand, not a broken
-    feature.
-  - **Queue tab restructure**: the flat order list became 3 regions — new/unassigned (unchanged
-    accept/refuse), accepted-awaiting-driver (bottom-left), one dashed-border zone per active driver
-    (bottom-right), each with its own batch "Out for Delivery" button. Dashed zones are the one new
-    visual pattern this stage introduces; everything else (Card spacing, Button) reused as-is.
-  - **Drag and drop: plain HTML5 native DnD, no new dependency.** Evaluated against pulling in a
-    library first, per the brief — this is a desktop/tablet staff tool, not the mobile-first student
-    app, so `draggable` + `dataTransfer` was sufficient and simpler. Cards in the unassigned list and
-    inside each zone are draggable; both the unassigned region and every zone are drop targets.
-    Dragging a card back out of a zone (or an explicit "Remove from zone" link, the non-drag
-    alternative) unassigns it. A shared `DraggableOrderCard` wrapper carries the drag mechanics so
-    `OrderCard` itself stays untouched.
-  - **Real gap found and fixed, surfaced directly by the 3-region model**: the queue previously kept
-    a dispatched (`out_for_delivery`) order sitting on-screen, relabeled in place — a pre-existing
-    quirk, harmless in the old flat-list layout but actively wrong now, since `out_for_delivery`
-    doesn't belong in any of the three regions. Extended the removal set (was just the terminal
-    statuses added in Driver flow Stage 1) to include `out_for_delivery` too — a batch dispatch now
-    correctly clears the order from view, on every open tab, the same way refused/cancelled/
-    expired/delivered already did.
-  - **Real-time sync**: reuses Stage 1's `order.assignment_changed` WS broadcast (restaurant group
-    only) for drag/drop, and the existing `order.status_changed` broadcast for dispatch — no new
-    backend work needed this stage. A driver added or renamed on the Manage tab does *not* push live
-    to an already-open Queue tab (needs a reload to appear) — a deliberate scope line, flagged not
-    silently decided: roster changes happen rarely enough mid-shift that a second WS event type
-    for this stage wasn't worth it, unlike order assignment, which is the actual moment-to-moment
-    drag/drop workflow this stage is about.
-  - **Defensive-only edge case handled**: a driver deactivated mid-shift while still holding
-    assigned orders still gets a zone rendered (their orders would otherwise become invisible — not
-    in the unassigned list since they still have a driver, not in any zone since inactive drivers
-    are normally filtered out). Not live-verified (deliberately out of the stage's core scope), but
-    the fallback is in place and reasoned through.
-  - **Verified live, end-to-end, nothing mocked**: created a real driver through the actual roster
-    UI (name, active toggle, copy-token button — no console errors). Accepted a real order into
-    "Awaiting driver," then assigned it to the driver's zone via a genuine HTML5 drag-and-drop
-    sequence — dispatched with real `DragEvent`/`DataTransfer` objects against the live DOM (mouse-
-    simulated dragging doesn't reliably trigger native HTML5 DnD in this sandbox's browser
-    automation, so this was the faithful way to exercise the actual wired-up handlers rather than
-    just calling the API directly) — and confirmed via the network log that a real
-    `POST /api/orders/<id>/assign/` fired and the card moved into the zone. Used "Remove from zone"
-    to unassign, then re-assigned by drag. Opened a second dashboard tab logged into the same
-    restaurant and confirmed both directions (assign and unassign) performed on the first tab
-    appeared live on the second, with zero reload, via the WS broadcast. Clicked the zone's batch
-    "Out for Delivery" and confirmed: the order disappeared from both dashboard tabs' Queue view
-    (the `out_for_delivery`-removal fix above), and the student's tracking screen — open and
-    watched throughout — advanced live to "Out for delivery" with zero refresh, exactly as Stage 1
-    verified. All test data (order, student, driver, plus one unrelated stale test deal found
-    left over from an earlier session) cleaned up after verification. `tsc -b` + `vite build` clean.
-- **Stage 3: the driver's own app.** New minimal frontend, token/magic-link access, college-
-  grouped/color-coded/block-sorted list, tap-to-call, mark-delivered UI (backend already supports
-  this from Stage 1). Not started.
+- **Stage 2 — DONE, committed `1c0d83b`.** Dashboard restructure + driver roster UI.
+  - Driver roster UI added to the Manage tab (same CRUD pattern as menu items/deals) — each row
+    shows a copyable token. **Deliberately a raw token, not a fabricated login link** — Stage 3 (the
+    driver's own app) doesn't exist yet, so a real URL would just 404; becomes a real link
+    automatically once Stage 3 ships.
+  - Queue tab restructured into the 3 regions as specified: new/unassigned orders (top, unchanged
+    accept/refuse logic), accepted-awaiting-driver (bottom-left), one dashed-border zone per active
+    driver (bottom-right) with its own batch-dispatch "Out for Delivery" button.
+  - Drag-and-drop built on the **native HTML5 Drag and Drop API — no new dependency**, reasonable
+    given this is a staff-operated desktop/tablet dashboard, not the mobile-first student context.
+    Supports both assign (drag into a zone) and unassign ("Remove from zone" action).
+  - **Real bug found and fixed**: dispatched (`out_for_delivery`) orders used to stay on-screen,
+    relabeled in place — harmless in the old flat list, but wrong in the new 3-region model since
+    `out_for_delivery` doesn't belong in any of the three regions. Fixed by extending the removal
+    set so a batch dispatch clears the card from every open tab immediately.
+  - **Verified live, thoroughly**: a real driver created through the UI, a real order dragged into
+    their zone using genuine `DragEvent`/`DataTransfer` objects (mouse-simulated dragging doesn't
+    reliably trigger native HTML5 DnD, so real drag events were dispatched directly against the live
+    DOM), confirmed via network logs that the actual assign endpoint fired (not just a UI state
+    change), cross-tab live sync verified in **both directions** (assign and unassign) across two
+    genuinely separate open dashboard tabs with zero reload, and batch-dispatch confirmed to update
+    both dashboard tabs and the student's tracking screen live. Frontend-only change (restaurant-
+    dashboard), confirmed no backend/student-app files touched.
+- **Stage 3 — DONE.** New `frontend/driver-app`, same scaffold pattern as `restaurant-dashboard`
+  (Vite + React + TS + Tailwind v4, ported design tokens, port 5175) but deliberately not a copy in
+  spirit — a driver uses this one-handed, outdoors, possibly on a bike/scooter, so it's one screen,
+  large tap targets, minimal chrome, no tabs.
+  - **Auth**: `/login/<token>` magic-link, same no-account pattern as the restaurant dashboard —
+    this is what turns Stage 2's copyable driver token into a real working link. New
+    `DriverWhoAmIView` (`GET /api/driver/me/`) added to resolve a token to a name for the login
+    screen, mirroring `DashboardWhoAmIView`.
+  - **Backend**: `DriverOrderSerializer`/`DriverDropPointSerializer` (`apps/orders/serializers.py`)
+    — a driver-scoped order view separate from `OrderDashboardSerializer`, exposing the student's
+    phone number and the college's id/name/`primary_color`, scoped to the driver actually assigned
+    (same not-leaked-beyond-who-needs-it posture as the dashboard's own phone exposure). Only
+    `primary_color` is surfaced, not `secondary_color` — checked what's actually used elsewhere
+    first (the location picker, the campus map markers) and found every real usage site only ever
+    renders `primary_color`; matched that precedent instead of inventing a two-tone treatment
+    nothing else in the app has, even though `secondary_color` exists on the model (Nordmetall has
+    one). `DriverMyOrdersView`/`DriverMarkDeliveredView` swapped onto this new serializer.
+  - **Real-time**: new `DriverConsumer` (`ws/driver/<token>/`), same token-auth pattern as
+    `RestaurantDashboardConsumer`, one group per driver. `realtime.notify_status_changed()` — the
+    single existing choke point every status transition already flows through — gained one more
+    push: if an order has a driver assigned, its current state (via `DriverOrderSerializer`) is
+    also sent to that driver's group. This one addition covers both directions for free: a fresh
+    batch-dispatch (order enters the driver app's list on the `out_for_delivery` transition) and
+    mark-delivered (order leaves it), including from a second device for the same driver, with no
+    separate call site needed for either.
+  - **Screen**: orders grouped by college, college name colored via `primary_color`, sorted by
+    block within a college (nulls-first for single-point colleges). Each card leads with the block
+    letter at Display scale — "the single most important piece of information," not a corner
+    label — falling back to "•" for single-point colleges. Call is a real `tel:` link (hand-styled
+    to match `Button`'s visual output, since `Button` only renders a `<button>` and `tel:` needs a
+    real `<a>`); Delivered calls the Stage 1 endpoint and removes the card from the local list on
+    success, with the WS push above independently confirming the same removal.
+  - **Color-usage decision, flagged**: this app's `Button` primary variant stays Mobility Blue
+    (matching the other two apps — used for the login screen's submit action), and Healthy Green
+    is its own separate `success` variant used *only* for Delivered — genuinely caught myself about
+    to make Delivered's Healthy Green the default primary color for every button in the app before
+    writing this, which would have quietly broken CLAUDE.md's "Healthy Green reserved for
+    confirmed/out_for_delivery/delivered" rule the moment a second button existed on any screen.
+  - **Real bug found and fixed, not theoretical**: the driver app's dev origin (`localhost:5175`)
+    wasn't in `CORS_ALLOWED_ORIGINS`' default list, so the very first login attempt failed with a
+    browser CORS error, not a clean 401/403 — the request never reached Django at all. Added it
+    alongside the restaurant dashboard's own origin in `config/settings.py`; also added a
+    `driver-app` entry to `.claude/launch.json` (port 5175) so it launches the same way the other
+    two apps do.
+  - **Verified live, end-to-end, nothing mocked**: logged in via the actual magic-link URL (using a
+    real driver token created through Stage 2's roster UI). Placed and accepted 3 real orders
+    across 3 different colleges (Krupp Block B, Mercator Block A, Nordmetall — no block), assigned
+    and batch-dispatched all three to the driver from the restaurant dashboard while the driver
+    app sat open and un-refreshed — all three arrived live via the new WS push, correctly grouped
+    (3 sections, alphabetical), color-coded (Krupp red, Mercator blue, Nordmetall yellow), and
+    block-sorted, with Nordmetall's card correctly showing "•" for its null block. Confirmed each
+    order's `tel:` link resolved to that order's actual student phone number. Marked the Krupp
+    order delivered: it disappeared from the driver's own list immediately, and the student's
+    tracking screen — open and watched the whole time, never reloaded — advanced live to
+    "Delivered" with the 4th waypoint filling, closing the full loop from dispatch to delivery.
+    Backend checks (`manage.py check`, `makemigrations --check`) and both frontend builds
+    (`tsc -b` + `vite build`) clean throughout. All test data (3 orders, 3 students, 1 driver)
+    cleaned up after verification.
 - **Stage 4: real GPS live tracking**, both student app and restaurant dashboard. Deliberately last,
   biggest and most novel technical piece — see the foreground-only-tracking flag above. Not started.
 

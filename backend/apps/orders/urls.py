@@ -17,6 +17,7 @@ urlpatterns = [
     path("dashboard/status/", views.DashboardSetActiveView.as_view(), name="dashboard-set-active"),
     path("dashboard/rush-hour-alert/", views.RushHourAlertView.as_view(), name="dashboard-rush-hour-alert"),
     path("dashboard/drivers/<int:driver_id>/dispatch/", views.BatchDispatchView.as_view(), name="driver-batch-dispatch"),
+    path("driver/me/", views.DriverWhoAmIView.as_view(), name="driver-whoami"),
     path("driver/orders/", views.DriverMyOrdersView.as_view(), name="driver-my-orders"),
     path("driver/orders/<int:order_id>/delivered/", views.DriverMarkDeliveredView.as_view(), name="driver-mark-delivered"),
     path("payments/create-intent/", views.CreatePaymentIntentView.as_view(), name="payment-create-intent"),

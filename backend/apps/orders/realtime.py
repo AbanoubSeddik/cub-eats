@@ -10,6 +10,10 @@ def order_group_name(order_id):
     return f"order_{order_id}"
 
 
+def driver_group_name(driver_id):
+    return f"driver_{driver_id}"
+
+
 def _serialize_order(order):
     return {
         "id": order.id,
@@ -64,6 +68,23 @@ def notify_status_changed(order):
         order_group_name(order.id),
         {"type": "order.status_changed", "payload": payload},
     )
+
+    # Also push to the assigned driver's own group, if any — covers both a
+    # fresh batch-dispatch (order enters the driver app's active list, on
+    # transition to out_for_delivery) and mark-delivered (order leaves it),
+    # from the same single choke point every other status push already
+    # goes through. Local import to avoid realtime.py importing
+    # serializers.py at module load time — this module is reached via
+    # apps.py's ready() -> signals.py -> realtime import chain, and a
+    # function-scoped import here is the safe way to sidestep any import-
+    # ordering risk from that, not just a style preference.
+    if order.driver_id:
+        from .serializers import DriverOrderSerializer
+
+        async_to_sync(channel_layer.group_send)(
+            driver_group_name(order.driver_id),
+            {"type": "order.updated", "payload": {"event": "order.updated", "order": DriverOrderSerializer(order).data}},
+        )
 
 
 def notify_assignment_changed(order):

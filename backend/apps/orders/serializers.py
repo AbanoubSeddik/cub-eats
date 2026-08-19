@@ -176,3 +176,42 @@ class OrderDashboardSerializer(OrderDetailSerializer):
 
     class Meta(OrderDetailSerializer.Meta):
         fields = OrderDetailSerializer.Meta.fields + ["student_phone_number", "driver_id", "driver_name"]
+
+
+class DriverDropPointSerializer(serializers.ModelSerializer):
+    """Same DropPoint fields as DropPointSummarySerializer, plus the
+    college's id/name/primary_color — the driver app groups, color-codes,
+    and sorts by college+block (see CLAUDE.md's Driver flow Stage 3), and
+    reuses College.primary_color rather than inventing a new palette.
+    secondary_color exists on the model (Nordmetall has one) but isn't
+    surfaced here: every other existing usage site (the location picker,
+    the campus map markers) only ever renders primary_color too — matched
+    that real precedent instead of inventing a two-tone treatment nothing
+    else in the app has."""
+
+    college_id = serializers.IntegerField(source="college.id")
+    college_name = serializers.CharField(source="college.name")
+    college_primary_color = serializers.CharField(source="college.primary_color")
+
+    class Meta:
+        model = DropPoint
+        fields = ["id", "college_id", "college_name", "college_primary_color", "block_label"]
+
+
+class DriverOrderSerializer(serializers.ModelSerializer):
+    """A driver's own view of one of their currently out_for_delivery
+    orders. Deliberately separate from OrderDashboardSerializer (the
+    restaurant's view) — a driver doesn't need deal/discount/driver-
+    assignment fields, and the student's phone number is exposed here
+    scoped to only the driver actually assigned to the order (see
+    DriverMyOrdersView/DriverMarkDeliveredView's driver=request.user
+    filtering), same not-leaked-beyond-who-needs-it posture as
+    OrderDashboardSerializer's own phone exposure to restaurants."""
+
+    items = OrderItemSerializer(many=True, read_only=True)
+    drop_point = DriverDropPointSerializer(read_only=True)
+    student_phone_number = serializers.CharField(source="student.phone_number", read_only=True)
+
+    class Meta:
+        model = Order
+        fields = ["id", "order_number", "status", "payment_method", "drop_point", "items", "student_phone_number"]

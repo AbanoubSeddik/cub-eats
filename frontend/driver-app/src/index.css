@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme {
+  /* --------------------------------------------------------------------
+   * Typography — "The Short Walk" design system. Ported verbatim from
+   * the student app's Slice A (same tokens/utilities, same source of
+   * truth) — see frontend/student-app/src/index.css.
+   * ------------------------------------------------------------------ */
+  --font-sans: "InterVariable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --text-display: 2rem; /* 32px */
+  --text-display--line-height: 2.25rem;
+  --text-title: 1.375rem; /* 22px — screen headers */
+  --text-title--line-height: 1.75rem;
+  --text-body: 1rem; /* 16px — default */
+  --text-body--line-height: 1.5rem;
+  --text-label: 0.75rem; /* 12px — uppercase section labels */
+  --text-label--line-height: 1rem;
+  --text-price: 1rem; /* 16px — tabular-nums, see @utility */
+  --text-price--line-height: 1.25rem;
+  --text-status: 0.75rem; /* 12px — status chip text */
+  --text-status--line-height: 1rem;
+
+  --tracking-label: 0.08em;
+  --tracking-status: 0.04em;
+
+  /* --------------------------------------------------------------------
+   * Color — official Constructor University tokens (CLAUDE.md "Design
+   * system — The Short Walk"). Same values as the other two apps.
+   * ------------------------------------------------------------------ */
+  --color-navy: #00204d;
+  --color-mobility-blue: #00b2ff;
+  --color-healthy-green: #00d19e;
+  --color-diversity-red: #eb1700;
+  --color-shiny-yellow: #ffc700;
+  --color-graphene: #141414;
+  --color-light-grey: #f9f9f9;
+
+  /* --------------------------------------------------------------------
+   * Spacing — same 8px-based scale as the other two apps.
+   * ------------------------------------------------------------------ */
+  --spacing-xs: 0.5rem; /* 8px — base unit */
+  --spacing-sm: 1rem; /* 16px */
+  --spacing-md: 1.5rem; /* 24px */
+  --spacing-lg: 2rem; /* 32px */
+  --spacing-page: 1.25rem; /* 20px — content margin */
+
+  /* --------------------------------------------------------------------
+   * Shape — radius + elevation tokens for the shared UI primitives.
+   * ------------------------------------------------------------------ */
+  --radius-input: 0.625rem; /* 10px */
+  --radius-card: 1rem; /* 16px */
+
+  --shadow-card: 0 1px 2px rgba(0, 32, 77, 0.06), 0 4px 16px rgba(0, 32, 77, 0.08);
+}
+
+/* Named type styles — same set as the other two apps. Display/Price carry
+ * tabular-nums. */
+@utility text-display {
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility text-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 700;
+}
+
+@utility text-body {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 400;
+}
+
+@utility text-label {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+@utility text-price {
+  font-size: var(--text-price);
+  line-height: var(--text-price--line-height);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility text-status {
+  font-size: var(--text-status);
+  line-height: var(--text-status--line-height);
+  font-weight: 700;
+  letter-spacing: var(--tracking-status);
+  text-transform: uppercase;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}

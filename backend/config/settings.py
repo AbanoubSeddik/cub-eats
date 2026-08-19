@@ -161,6 +161,9 @@ CORS_ALLOWED_ORIGINS = env.list(
     default=[
         "http://localhost:5173", "http://127.0.0.1:5173",
         "http://localhost:5174", "http://127.0.0.1:5174",
+        # frontend/driver-app (Driver flow Stage 3) — same reasoning as the
+        # restaurant dashboard's own origin above, just a third dev server.
+        "http://localhost:5175", "http://127.0.0.1:5175",
         "capacitor://localhost", "http://localhost",
     ],
 )

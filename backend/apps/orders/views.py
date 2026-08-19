@@ -24,6 +24,7 @@ from apps.students.push import send_push_to_students
 from . import services
 from .models import Order, OrderActor, OrderStatus
 from .serializers import (
+    DriverOrderSerializer,
     OrderCreateSerializer,
     OrderDashboardSerializer,
     OrderDetailSerializer,
@@ -334,10 +335,26 @@ class BatchDispatchView(APIView):
         return Response(OrderDashboardSerializer(orders, many=True).data)
 
 
+class DriverWhoAmIView(APIView):
+    """GET /api/driver/me/ — resolves a driver token to a name, so the
+    driver app can show "Logged in as X" and validate a pasted/linked
+    token before entering the orders screen. Same purpose as the
+    restaurant dashboard's DashboardWhoAmIView."""
+
+    authentication_classes = [DriverTokenAuthentication]
+    permission_classes = [IsAuthenticatedDriver]
+
+    def get(self, request):
+        return Response({"id": request.user.id, "name": request.user.name})
+
+
 class DriverMyOrdersView(APIView):
     """GET /api/driver/orders/ — a driver's own currently out_for_delivery
     orders, authenticated via their own token (DriverTokenAuthentication),
-    not the restaurant's dashboard token."""
+    not the restaurant's dashboard token. Uses DriverOrderSerializer, not
+    OrderDashboardSerializer — the driver app doesn't need deal/discount/
+    driver-assignment fields, and this keeps the phone-number exposure
+    scoped to its own dedicated serializer (see that class's docstring)."""
 
     authentication_classes = [DriverTokenAuthentication]
     permission_classes = [IsAuthenticatedDriver]
@@ -349,7 +366,7 @@ class DriverMyOrdersView(APIView):
             .prefetch_related("items")
             .order_by("out_for_delivery_at")
         )
-        return Response(OrderDashboardSerializer(orders, many=True).data)
+        return Response(DriverOrderSerializer(orders, many=True).data)
 
 
 class DriverMarkDeliveredView(APIView):
@@ -368,7 +385,7 @@ class DriverMarkDeliveredView(APIView):
             order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.DELIVERED, actor=OrderActor.DRIVER)
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(OrderDashboardSerializer(order).data)
+        return Response(DriverOrderSerializer(order).data)
 
 
 class RushHourAlertView(APIView):
