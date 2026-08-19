@@ -13,6 +13,15 @@ class VerifyOtpSerializer(serializers.Serializer):
     referral_code = serializers.CharField(max_length=12, required=False, allow_blank=True, allow_null=True, default="")
 
 
+class NotificationPreferencesSerializer(serializers.Serializer):
+    """Both fields optional (partial update) — the Settings screen PATCHes
+    only the category the student actually touched, so toggling one never
+    risks clobbering the other with a stale client-side value."""
+
+    order_status_notifications = serializers.BooleanField(required=False)
+    promotional_notifications = serializers.BooleanField(required=False)
+
+
 class PushSubscriptionInputSerializer(serializers.Serializer):
     """Mirrors exactly what the browser's PushSubscription.toJSON() returns
     — endpoint + a nested keys.{p256dh,auth} — so the frontend can forward

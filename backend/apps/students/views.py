@@ -9,7 +9,12 @@ from .authentication import StudentTokenAuthentication
 from .models import PushSubscription, Student, StudentSession
 from .otp_client import OtpError
 from .permissions import IsAuthenticatedStudent
-from .serializers import PushSubscriptionInputSerializer, RequestOtpSerializer, VerifyOtpSerializer
+from .serializers import (
+    NotificationPreferencesSerializer,
+    PushSubscriptionInputSerializer,
+    RequestOtpSerializer,
+    VerifyOtpSerializer,
+)
 from .services import apply_referral_code
 from .throttling import PhoneNumberOtpThrottle
 
@@ -86,20 +91,38 @@ class VerifyOtpView(APIView):
 
 
 class StudentProfileView(APIView):
-    """GET /api/students/me/ — backs the new minimal profile screen: the
-    student's own referral code (to share) and current credit balance."""
+    """GET /api/students/me/ — the student's own referral code, credit
+    balance, and notification preferences (see Settings screen). PATCH
+    updates just the notification preferences — the other fields here
+    (phone number, referral code, credits) aren't student-editable, so a
+    dedicated preferences-only PATCH is simpler and safer than a general
+    partial-update endpoint that would need to reject edits to those."""
 
     authentication_classes = [StudentTokenAuthentication]
     permission_classes = [IsAuthenticatedStudent]
 
     def get(self, request):
-        return Response(
-            {
-                "phone_number": request.user.phone_number,
-                "referral_code": request.user.referral_code,
-                "free_service_fee_credits": request.user.free_service_fee_credits,
-            }
-        )
+        return Response(self._serialize(request.user))
+
+    def patch(self, request):
+        serializer = NotificationPreferencesSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        fields = list(serializer.validated_data.keys())
+        for field, value in serializer.validated_data.items():
+            setattr(request.user, field, value)
+        if fields:
+            request.user.save(update_fields=fields)
+        return Response(self._serialize(request.user))
+
+    @staticmethod
+    def _serialize(student):
+        return {
+            "phone_number": student.phone_number,
+            "referral_code": student.referral_code,
+            "free_service_fee_credits": student.free_service_fee_credits,
+            "order_status_notifications": student.order_status_notifications,
+            "promotional_notifications": student.promotional_notifications,
+        }
 
 
 class PushConfigView(APIView):

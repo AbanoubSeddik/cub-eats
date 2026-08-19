@@ -31,9 +31,12 @@ class StudentAdmin(admin.ModelAdmin):
         "created_at",
         "referral_code",
         "free_service_fee_credits",
+        "order_status_notifications",
+        "promotional_notifications",
         "cancelled_orders_count",
         "refused_orders_count",
     )
+    list_filter = ("order_status_notifications", "promotional_notifications")
     readonly_fields = ("referral_code",)
     inlines = [StudentSessionInline]
 

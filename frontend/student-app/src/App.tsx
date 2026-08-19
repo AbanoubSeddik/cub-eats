@@ -11,6 +11,7 @@ import { OrderConfirmedScreen } from "./screens/OrderConfirmedScreen";
 import { OrderStatusScreen } from "./screens/OrderStatusScreen";
 import { OrderHistoryScreen } from "./screens/OrderHistoryScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
 import { DesignSystemDemo } from "./dev/DesignSystemDemo";
 
 function App() {
@@ -44,6 +45,7 @@ function App() {
           <Route path="/checkout" element={<CheckoutScreen />} />
           <Route path="/history" element={<OrderHistoryScreen />} />
           <Route path="/profile" element={<ProfileScreen />} />
+          <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/orders/:id/confirmed" element={<OrderConfirmedScreen />} />
           <Route path="/orders/:id" element={<OrderStatusScreen />} />
         </Route>

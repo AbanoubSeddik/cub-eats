@@ -4,3 +4,4 @@ export { Input } from "./Input";
 export { Badge } from "./Badge";
 export { StatusChip, type OrderStatusValue } from "./StatusChip";
 export { Sheet } from "./Sheet";
+export { Switch } from "./Switch";

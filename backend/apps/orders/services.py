@@ -217,9 +217,13 @@ def _apply_transition(*, order_id, to_status, actor, reason):
         # failure (dead subscription, network blip) is swallowed inside
         # send_push_to_students itself and must never affect the transition
         # that already succeeded.
+        # order_status_notifications=True filters this to nothing if the
+        # student turned this category off in Settings — send_push_to_students
+        # itself is category-agnostic, so each caller is responsible for
+        # applying its own preference filter before calling it.
         transaction.on_commit(
             lambda order=order: send_push_to_students(
-                Student.objects.filter(pk=order.student_id),
+                Student.objects.filter(pk=order.student_id, order_status_notifications=True),
                 "Out for delivery",
                 f"Order #{order.order_number} is on its way — head to your drop-off point.",
             )

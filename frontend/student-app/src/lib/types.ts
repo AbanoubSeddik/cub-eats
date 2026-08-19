@@ -123,6 +123,13 @@ export interface StudentProfile {
   phone_number: string;
   referral_code: string;
   free_service_fee_credits: number;
+  order_status_notifications: boolean;
+  promotional_notifications: boolean;
+}
+
+export interface NotificationPreferencesUpdate {
+  order_status_notifications?: boolean;
+  promotional_notifications?: boolean;
 }
 
 export interface PushConfigResponse {

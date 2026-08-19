@@ -35,6 +35,29 @@ class Student(models.Model):
     # this is always true in practice, not conditional per-instance.
     is_authenticated = True
 
+    # Granular push-notification category preferences (see Settings screen
+    # + apps/students/push.py callers) — a separate, DB-level layer from
+    # the browser's own all-or-nothing Notification permission. A student
+    # can have permission granted and a real PushSubscription on file but
+    # still have either category off; both apps/orders/services.py's
+    # out_for_delivery trigger and RushHourAlertView filter on these
+    # before ever calling send_push_to_students(), so "off" is honored at
+    # send time regardless of what the frontend does or doesn't gate.
+    # order_status_notifications defaults True to match this app's
+    # pre-existing behavior (out_for_delivery already pushed unconditionally
+    # once subscribed). promotional_notifications defaults False — a
+    # deliberate choice, flagged rather than mirrored from the other field:
+    # restaurant nudges are marketing-style content, not a transactional
+    # status update the student is actively waiting on, and defaulting
+    # marketing push to opt-in (rather than opt-out) is the safer choice
+    # for a small pilot that depends on the channel not feeling spammy —
+    # CLAUDE.md's rush-hour throttle note ("an unlimited channel degrades
+    # for everyone") applies to over-defaulting just as much as over-rate.
+    # The master toggle on the Settings screen still gives a one-tap way to
+    # opt in to both at once.
+    order_status_notifications = models.BooleanField(default=True)
+    promotional_notifications = models.BooleanField(default=False)
+
     def __str__(self):
         return self.phone_number
 

@@ -284,10 +284,10 @@ class RushHourAlertView(APIView):
     """POST /api/dashboard/rush-hour-alert/ — restaurant-triggered,
     immediate, no discount (see CLAUDE.md's Rush hour alerts + Deals/Offers
     section). Broadcasts a real push to every student with an active
-    PushSubscription, campus-wide rather than restaurant-followers-only
-    (v1 scope). Rate-limited per restaurant (RushHourAlertThrottle) since
-    an unlimited channel degrades for every restaurant using it, not just
-    the one that over-sends.
+    PushSubscription *and* promotional_notifications on, campus-wide rather
+    than restaurant-followers-only (v1 scope). Rate-limited per restaurant
+    (RushHourAlertThrottle) since an unlimited channel degrades for every
+    restaurant using it, not just the one that over-sends.
     """
 
     authentication_classes = [DashboardTokenAuthentication]
@@ -302,7 +302,11 @@ class RushHourAlertView(APIView):
         restaurant_name = request.user.name
         body = custom_message or f"{restaurant_name} is quiet right now — order now for faster delivery!"
 
-        sent = send_push_to_students(Student.objects.all(), f"{restaurant_name}: we're not busy!", body)
+        # promotional_notifications=True: this is the "Restaurant offers &
+        # alerts" category from Settings — a student who turned it off is
+        # excluded here, before send_push_to_students ever sees them.
+        students = Student.objects.filter(promotional_notifications=True)
+        sent = send_push_to_students(students, f"{restaurant_name}: we're not busy!", body)
         return Response({"sent": sent})
 
 

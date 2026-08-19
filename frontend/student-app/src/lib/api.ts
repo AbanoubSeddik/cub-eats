@@ -1,6 +1,7 @@
 import type {
   College,
   CreatePaymentIntentResponse,
+  NotificationPreferencesUpdate,
   Order,
   OrderHistoryEntry,
   OtpVerifyResponse,
@@ -78,6 +79,13 @@ export const api = {
   getPaymentConfig: (token: string) => request<PaymentConfigResponse>("/api/payments/config/", { headers: authHeader(token) }),
 
   getStudentProfile: (token: string) => request<StudentProfile>("/api/students/me/", { headers: authHeader(token) }),
+
+  updateNotificationPreferences: (token: string, prefs: NotificationPreferencesUpdate) =>
+    request<StudentProfile>("/api/students/me/", {
+      method: "PATCH",
+      body: JSON.stringify(prefs),
+      headers: authHeader(token),
+    }),
 
   placeOrder: (
     token: string,

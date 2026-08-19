@@ -745,6 +745,12 @@ Capacitor work, and is a useful sanity check even after it's built.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
+**Consent question resolved and DONE: a Settings screen with granular per-category notification
+preferences** (not a binary ship-as-is-or-gate decision). Two independently toggleable categories —
+"Order updates" (out_for_delivery) and "Restaurant offers & alerts" (rush-hour/deals) — plus a
+master convenience toggle. Also houses the dark/light mode control (duplicated from the existing
+header toggle, not replacing it). See the Staged plan below for full details.
+
 **Two genuinely separate features, clarified through discussion:**
 
 1. **Rush hour alert** — restaurant-triggered, immediate, no discount. Pure push notification nudge
@@ -780,54 +786,81 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     `PushSubscription.toJSON()` returns) + `POST /api/push/subscribe/`, upserted on `endpoint` (not
     per-student) so a subscription migrating to a different logged-in student on the same browser
     reassigns instead of duplicating. `send_push_to_students()` (`apps/students/push.py`) uses
-    pywebpush; a clean 404/410 from the push service (dead subscription — uninstalled, permission
-    revoked) deletes the row. **Real bug caught during live verification, not theoretical**: the
-    first version only caught `WebPushException`, but a malformed `p256dh`/`auth` pair raises a bare
-    `ValueError` from the encryption step (and a genuinely unreachable host raises
-    `requests.exceptions.ConnectionError`) — neither is a `WebPushException`, so either would have
-    propagated out of the loop and aborted the push to every *other* student in the same broadcast.
-    Broadened to a catch-all around each individual send, logged (not silently swallowed) since unlike
-    a clean 404/410 this could be a real bug. `out_for_delivery` now also fires
-    `send_push_to_students()` from `transition_order_status`, deferred to `transaction.on_commit`
-    (same rollback-safety pattern as the existing WS notify and the refund attempt) — best-effort,
-    never blocks the transition itself.
-  - Rush-hour alert: `POST /api/dashboard/rush-hour-alert/` (dashboard-token scoped, same auth as the
-    other dashboard endpoints), a `RushHourAlertThrottle` (DRF `UserRateThrottle`, custom scope,
-    `RUSH_HOUR_ALERTS_PER_DAY` — 3/day default, configurable) — needed `Restaurant.is_authenticated =
-    True` added (same reason as the pre-existing `Student.is_authenticated`: `UserRateThrottle` needs
-    it to decide whether to key on `request.user.pk`). Broadcasts campus-wide (all students with a
-    subscription, not restaurant-followers — v1 scope per the spec above). Dashboard gets a simple
-    "Rush hour alert" header button that expands an inline panel (optional custom message, defaults to
-    a generic "quiet right now" nudge naming the restaurant) — no new component library needed, reused
-    the existing `Card`/`Button`.
-  - Frontend: switched `vite-plugin-pwa` from `generateSW` to `injectManifest` (`src/sw.ts`) —
-    `generateSW`'s auto-generated Workbox service worker has no hook for custom event listeners, and a
-    real `'push'` handler is the entire point. New `tsconfig.sw.json` (separate `WebWorker` lib,
-    `self` in a service worker isn't `Window`) referenced from the root `tsconfig.json`, `sw.ts`
-    excluded from the app's own `tsconfig.app.json` to avoid a `lib` conflict. `lib/push.ts`'s
-    `ensurePushSubscription()` is called right after `Notification.requestPermission()` resolves
-    `"granted"` in `OrderStatusScreen`'s existing permission-request effect (unchanged timing — still
-    fires at the `confirmed` transition) — `requestPermission()` alone doesn't subscribe anything, this
-    turns a granted permission into an actual `PushSubscription` and POSTs it to the backend.
-    **Removed** the old local `showNotification()` call that fired from the WS handler when the tab
-    was hidden — it's now fully superseded by the real server push (which covers hidden-but-open AND
-    fully-closed alike, the local call didn't), and keeping both would have double-notified. The
-    on-screen `OutForDeliveryBanner` (for when the tab is actually open) is untouched — push is
-    specifically the closed-app case, per the spec above.
-  - **Verified live, with one real environment limitation flagged, not glossed over**: this sandbox's
-    browser automation has `Notification.permission` hard-denied with no path to grant it (same
-    category of limitation as the project's already-documented Stripe PCI-iframe and clipboard-write
-    restrictions) — so an actual OS-level notification on a genuinely closed browser instance couldn't
-    be observed directly through this tool. What *was* verified for real, not mocked: `send_push_to_students()`
-    against a real, well-formed EC keypair subscription pointed at the real FCM endpoint
-    (`fcm.googleapis.com`) with a bogus token correctly got a real dead-subscription response and
-    cleaned up the row; the malformed-key and unreachable-host failure modes were reproduced for real
-    and confirmed to no longer crash the batch (the bug above); and both real trigger paths — hitting
-    the actual `POST /api/dashboard/rush-hour-alert/` HTTP endpoint, and driving a real order through
-    `POST /api/orders/<id>/out-for-delivery/` — were confirmed to correctly invoke the full send
-    pipeline end-to-end against that real FCM endpoint. The one link not closed here is the final "a
-    real closed browser instance shows a real system notification" hop, which needs a real device/
-    browser outside this sandbox to confirm.
+    pywebpush; a clean 404/410 from the push service (dead subscription) deletes the row; a broad
+    `except Exception` around each individual send (found live: a malformed key raises a bare
+    `ValueError`, an unreachable host raises `requests.exceptions.ConnectionError` — neither is a
+    `WebPushException`, so either would otherwise abort the whole broadcast) keeps failures scoped to
+    one subscription. `out_for_delivery` fires `send_push_to_students()` from
+    `transition_order_status`, deferred to `transaction.on_commit` — best-effort, never blocks the
+    transition.
+  - Rush-hour alert: `POST /api/dashboard/rush-hour-alert/` (dashboard-token scoped), a
+    `RushHourAlertThrottle` (3/day default, configurable via `RUSH_HOUR_ALERTS_PER_DAY`) — needed
+    `Restaurant.is_authenticated = True` added (same reason as `Student.is_authenticated`).
+    Broadcasts campus-wide (v1 scope). Dashboard has a "Rush hour alert" header button + inline panel
+    (optional custom message).
+  - Frontend: switched `vite-plugin-pwa` from `generateSW` to `injectManifest` (`src/sw.ts`) so a
+    real `'push'` event handler exists at all — `generateSW`'s auto-generated service worker has no
+    hook for one. New `tsconfig.sw.json` (`WebWorker` lib) keeps the SW's types isolated from the
+    main app's DOM-lib tsconfig. `lib/push.ts`'s `ensurePushSubscription()` runs right after
+    `Notification.requestPermission()` resolves `"granted"` in `OrderStatusScreen`'s existing
+    permission-request effect (same timing as before — the `confirmed` transition). Removed the old
+    local `showNotification()` call that fired on a hidden tab — real server push now covers
+    hidden-and-open *and* fully-closed alike, so keeping both would've double-notified; the on-screen
+    `OutForDeliveryBanner` for the tab-open case is untouched.
+  - **Verified live** against the real FCM endpoint (a well-formed subscription with a bogus token
+    correctly got a dead-subscription response and was cleaned up; malformed-key/unreachable-host
+    failure modes reproduced and confirmed not to crash the batch) and both real trigger paths (the
+    actual `POST /api/dashboard/rush-hour-alert/` endpoint, and a real order driven through
+    `out-for-delivery`). One environment limitation flagged, not glossed over: this sandbox's browser
+    automation has `Notification.permission` hard-denied with no path to grant it, so an actual
+    OS-level notification on a genuinely closed browser instance couldn't be directly observed —
+    same category of limitation as the project's documented Stripe PCI-iframe restriction.
+  - **Granular notification preferences — DONE (extends Stage 1).** New Settings screen
+    (`/settings`, `frontend/student-app/src/screens/SettingsScreen.tsx`), reachable via a "Settings"
+    row on the existing Profile screen. **Judgment call, flagged**: built as its own separate screen
+    rather than a section grafted onto `ProfileScreen` — once both existed side by side, Profile read
+    as "who you are" (phone, referral code, credits) and Settings as "how the app behaves" (theme,
+    notifications), and combining them made Profile noticeably longer without a clear reason two
+    different mental models should share one screen. The existing header sun/moon `ThemeToggle` is
+    untouched — Settings duplicates the same `ThemeContext` control, doesn't replace it.
+    - Backend: `Student.order_status_notifications` (default `True`, matches prior always-on
+      behavior) and `Student.promotional_notifications` (default `False` — a flagged, deliberate
+      choice: restaurant nudges are marketing-style content, not a transactional update the student
+      is actively waiting on, and defaulting marketing push to opt-in is the safer choice for a small
+      pilot that depends on the channel not feeling spammy; the master toggle still gives a one-tap
+      way to opt in to both). `PATCH /api/students/me/` (partial — only the touched field is sent)
+      updates them; `GET` now also returns them. No backend field for the "master" toggle — per spec
+      it's a pure frontend convenience (computed as both-true, and setting it PATCHes both fields at
+      once), not a hidden third state that could fight the two real ones.
+    - `send_push_to_students()` itself stays category-agnostic; each call site filters its own
+      queryset before calling it — `out_for_delivery`'s trigger in `transition_order_status` adds
+      `order_status_notifications=True`, `RushHourAlertView` adds `promotional_notifications=True`.
+    - Frontend: new `Switch` UI primitive (`components/ui/Switch.tsx`) — deliberately **not**
+      Mobility Blue for the "on" state (CLAUDE.md reserves that for the primary CTA per screen and
+      things genuinely "in motion," neither of which a settings toggle is); uses the same fixed
+      `--color-navy-solid` token already established for the checkout's selected-payment-method chip,
+      for the same kind of "selected/active" state.
+    - **Correctly handles the two-layer permission model the spec called out**: browser/OS
+      Notification permission (all-or-nothing) is separate from these per-category DB preferences.
+      Turning a category ON for the first time calls `requestNotificationPermission()` then
+      `ensurePushSubscription()` before PATCHing the flag — never just flips a DB flag with no real
+      subscription behind it. Turning a category OFF is a plain PATCH, no permission dance, and
+      deliberately does **not** unsubscribe the browser's `PushSubscription` — since the backend
+      already filters by these flags at send time, leaving the subscription registered while a
+      category is off is simpler and avoids unnecessary subscribe/unsubscribe churn if the student
+      flips it back. When permission is `"denied"` (or unsupported), all three switches render
+      disabled with honest explanatory copy instead of silently doing nothing — this exact path was
+      exercised for real in this sandbox, since its browser automation has permission hard-denied.
+    - **Verified live against real send attempts, not just DB flags**: created a real-format
+      `PushSubscription` pointed at the real FCM endpoint (bogus token, so any real attempt gets
+      cleaned up as a dead subscription) for a test student, then for each of the four
+      True/False × {order_status, promotional} combinations, drove the actual trigger (a real order
+      through `out-for-delivery`, or the actual `POST /api/dashboard/rush-hour-alert/` endpoint) and
+      confirmed the subscription was cleaned up (attempt made) when the relevant flag was `True` and
+      left untouched (no attempt) when `False` — all four cases matched expectations. Confirmed the
+      real `PATCH /api/students/me/` endpoint updates exactly the field sent, leaving the other
+      untouched. Dark mode toggle confirmed to flip identically and stay in sync from both the header
+      and the new Settings switch, in both directions.
 - Stage 2 (after Stage 1): Deals/Offers — new `Deal` model (restaurant FK, title, discount
   type/value, start/end), restaurant dashboard UI to create/manage them, automatic checkout
   application, discounted totals shown consistently on both student and restaurant views, Order

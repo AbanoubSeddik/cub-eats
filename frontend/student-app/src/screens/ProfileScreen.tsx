@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api, ApiError } from "../lib/api";
 import type { StudentProfile } from "../lib/types";
@@ -75,7 +76,7 @@ export function ProfileScreen() {
             </Button>
           </Card>
 
-          <Card>
+          <Card className="mb-sm">
             <h2 className="text-label text-navy/50 mb-1">Free service fee credits</h2>
             <p className="text-display text-navy mb-1">{profile.free_service_fee_credits}</p>
             <p className="text-sm text-navy/60">
@@ -84,6 +85,13 @@ export function ProfileScreen() {
                 : "Refer a friend to earn one."}
             </p>
           </Card>
+
+          <Link to="/settings" className="block">
+            <Card className="flex items-center justify-between hover:bg-navy/5 transition-colors duration-150">
+              <span className="text-base text-navy font-medium">Settings</span>
+              <span className="text-sm text-navy/40">Dark mode, notifications</span>
+            </Card>
+          </Link>
         </>
       )}
     </div>

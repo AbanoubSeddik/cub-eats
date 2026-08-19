@@ -1,5 +1,28 @@
 import { api } from "./api";
 
+// The browser's own Notification permission (all-or-nothing) is a
+// different layer from this app's per-category preferences (see Settings
+// screen) — a student can have permission granted but either category off,
+// or have a category "on" in the DB with permission actually denied (e.g.
+// revoked later at the OS level). "unsupported" covers embeddings with no
+// Notification API at all, treated the same as "denied" by callers: both
+// mean there's no real permission to act on.
+export type NotificationPermissionState = NotificationPermission | "unsupported";
+
+export function getNotificationPermission(): NotificationPermissionState {
+  if (!("Notification" in window)) return "unsupported";
+  return Notification.permission;
+}
+
+/** Only actually prompts when permission is still "default" (never asked) —
+ * calling requestPermission() again when already granted/denied just
+ * resolves immediately with the current value, so this is safe to call
+ * unconditionally from a toggle handler. */
+export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
+  if (!("Notification" in window)) return "unsupported";
+  return await Notification.requestPermission();
+}
+
 // pushManager.subscribe()'s applicationServerKey wants a raw Uint8Array,
 // not the base64url string the backend hands out (see PushConfigView) —
 // standard conversion for VAPID keys.
