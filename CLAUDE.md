@@ -27,13 +27,8 @@ validated — right now only a small per-order service fee is in scope (see Paym
 thermal printer) was designed but is NOT part of the current build. Do not build device pairing,
 WebSocket/MQTT device clients, or print-job payloads. That work happens in a separate track later.
 
-**Driver app is deferred — partially un-deferred.** Stage 1 (backend foundation) is DONE — see
-"Driver flow" below: a `Driver` model, order assignment/batch-dispatch, the driver-authenticated
-mark-delivered endpoint, and the state machine's `out_for_delivery -> delivered` transition are all
-real and built. What's still deferred: any actual driver-facing app/UI (drivers currently have no
-screen of their own — Stage 1 is backend-only, deliberately, so its endpoints exist for a driver
-frontend to call in a later stage), and the restaurant dashboard's drag-and-drop assign/dispatch UI
-(the Manage tab has no driver section yet — Stage 1 built the API it will call).
+**Driver app is deferred.** No driver PWA, no dispatch logic yet. The state machine intentionally
+stops at `out_for_delivery` for now (see State Machine below).
 
 **Admin panel is deferred — partially un-deferred.** Founder-facing cross-restaurant monitoring/
 analytics is still deferred, and restaurant *onboarding* (creating a new Restaurant row, issuing its
@@ -121,22 +116,19 @@ stays deferred; this un-defers only that one slice).
 ## Order state machine (current MVP scope)
 
 ```
-placed → confirmed → out_for_delivery → delivered   (delivered: driver-authenticated mark-delivered)
+placed → confirmed → out_for_delivery   (end of current scope)
 placed → refused
-placed → cancelled   (student backs out pre-confirm)
-placed → expired     (restaurant never responds — timeout sweep)
 ```
-
-All four terminal-from-`placed` exits (`refused`/`cancelled`/`expired`, plus the earlier-built
-refund-on-terminal-exit mechanism) and the driver flow's `out_for_delivery → delivered` step are
-DONE — this section had gone stale relative to Build status/Pre-pilot sections below for some time;
-corrected here rather than left as a "not yet in scope" note describing work finished sessions ago.
 
 Design principles carried over from the original (hardware-oriented) design, still valid:
 
 - One function/service is the only place status ever changes (idempotent — safe to retry)
 - Every transition is logged as an audit event (actor, timestamp), not just a denormalized status
   field on the Order row
+
+Not yet in scope but noted for later: `cancelled` (student backs out pre-confirm), `expired`
+(restaurant never responds — timeout sweep), `delivered` (needs a driver flow or restaurant-side
+close-out button — undecided which).
 
 ## Data models (current scope)
 
@@ -161,18 +153,9 @@ Design principles carried over from the original (hardware-oriented) design, sti
 - **DropPoint** — child of College, nullable block label (A/B/C or null), lat/lng. Every College
   has at least one DropPoint (single-point colleges get one implicit unlabeled row too), keeping
   `Order.drop_point` a single uniform FK regardless of whether the college has sub-blocks.
-- **Driver** — restaurant FK, name, `token` (UUID magic-link, same pattern as
-  `dashboard_token`), `is_active`. `Order.driver` is a nullable FK (`SET_NULL`) — the currently-
-  assigned driver, if any; assignment doesn't itself change `Order.status` (see "Driver flow"
-  below). No `DriverAssignment` join model — see that section for why a single FK was chosen
-  instead of the originally-sketched join model.
 
-(Menu item photos, `Deal`, and the referral/notification/session fields added to `Student` in later
-sessions aren't relisted here individually — this section tracks the original core model set;
-see Build status and the feature-specific sections below for everything added since.)
-
-**Explicitly NOT in current scope:** `Device` (hardware — paused, do not build yet). A driver-facing
-app/UI is also still not built (see "Driver flow" below) — only its backend.
+**Explicitly NOT in current scope:** `Device`, `DriverAssignment` (hardware/driver-flow models —
+paused, do not build yet).
 
 All of the above registered in Django admin as an internal ops/seeding tool (not the deferred
 restaurant/menu onboarding UI — just a free internal utility, keep it going forward).
@@ -818,6 +801,123 @@ this work.
 Tunnel/ngrok) requested earlier remains the right way to test on real devices *before* any of this
 Capacitor work, and is a useful sanity check even after it's built.
 
+## Driver flow (un-defers DriverAssignment + the `delivered` state, both out-of-scope since project start)
+
+Long-deferred piece of the original scope, finally being built. Confirmed layout: dashboard splits
+horizontally — **top region: new/unassigned orders** (existing accept/refuse behavior, unchanged),
+**bottom-left: accepted orders awaiting a driver**, **bottom-right: one dotted zone per driver**.
+Staff drag an order from bottom-left into a driver's zone (assigns, doesn't dispatch yet — order
+stays `confirmed`); each driver zone has its own "Out for Delivery" button that batch-dispatches
+every order currently in that zone at once (matches how a driver actually works — several orders on
+one trip). Driver's own simple app (token/magic-link access, same no-account pattern as restaurants)
+shows their assigned batch grouped by college, color-coded by college, sorted by block within a
+college, block letter prominent, tap-to-call per order, and a "Delivered" action per order that
+closes the loop.
+
+**GPS live tracking (Stage 4, deliberately last) will show on both the student app AND the
+restaurant dashboard.** Flagged limitation to keep in mind when that stage is built: continuous
+background GPS while a driver's phone is locked/backgrounded is unreliable in browsers (same
+category of platform limitation that pushed the student app toward Capacitor) — MVP approach is
+foreground-only tracking (driver keeps their app open during their round), with a Capacitor wrap for
+the driver app as a possible later upgrade for reliable background tracking, same pattern as the
+student app.
+
+**Staged plan:**
+
+- **Stage 1 — DONE, committed `a97ed24`.** Backend foundation only, no UI for any of this yet.
+  - `Driver` model (`apps/restaurants/`): restaurant FK, name, `token` (UUID, same magic-link
+    pattern as `Restaurant.dashboard_token`), `is_active`.
+  - **Scoped decision, reversible later**: no separate `DriverAssignment` model — a single nullable
+    `Order.driver` FK (`on_delete=SET_NULL`) instead, since v1 never needs multi-driver handoff or
+    assignment history. Revisit if that need ever arises.
+  - `delivered` added to Order's status choices; state machine extended
+    `out_for_delivery -> delivered`, only reachable from `out_for_delivery`, same
+    idempotent/audit-logged pattern as every other transition. `Order.delivered_at` added.
+  - Backend endpoints (restaurant-scoped, same auth as existing dashboard views): driver roster
+    CRUD, assign an order to a driver (sets `Order.driver`, does NOT change status), unassign
+    (remove from a zone pre-dispatch), batch-dispatch (transitions ALL of a driver's currently-
+    assigned `confirmed` orders to `out_for_delivery` atomically, each still audit-logged
+    individually). New `DriverTokenAuthentication`/`IsAuthenticatedDriver` for driver-authenticated
+    endpoints (separate from the restaurant's own token): GET their own out_for_delivery orders,
+    POST mark-delivered per order.
+  - WebSocket: assignment/unassignment changes broadcast to the restaurant dashboard (multi-staff-
+    tab sync, ready for Stage 2's UI); `delivered` transitions broadcast to the student's existing
+    `OrderStatusConsumer`.
+  - Student app: `RouteProgress` extended to a 4th waypoint (Delivered) — this was explicitly
+    designed back in Slice C to extend cleanly for exactly this moment, confirmed a small addition,
+    not a redesign. `StatusChip` gained a `delivered` entry.
+  - **Real bug found and fixed during verification**: the restaurant dashboard's Queue tab crashed
+    when a `delivered` WS push arrived for a card still on-screen — a pre-existing quirk where
+    `out_for_delivery` cards were never auto-removed. Fixed by adding `delivered` to
+    `TERMINAL_STATUSES`; reproduced and confirmed fixed live before committing.
+  - Verified live, fully end-to-end: real driver created via the roster API, a real confirmed order
+    assigned then batch-dispatched (student's tracking screen updated live via WS, zero refresh, 4-
+    waypoint RouteProgress advancing correctly), then marked delivered via the driver-authenticated
+    endpoint (not the restaurant's token) with the live WS push reaching the student and the 4th
+    waypoint filling. Both frontends and backend build/check clean throughout.
+- **Stage 2 — DONE.** Dashboard restructure + driver roster UI — the frontend that calls Stage 1's
+  already-built API.
+  - **Driver roster UI**: new "Drivers" section in the Manage tab (`DriverForm` + `DriverRow`),
+    same list/add/edit/deactivate CRUD pattern as menu items and deals. Each row shows the driver's
+    magic-link token in a copyable field. **Flagged decision**: no driver app exists yet (Stage 3),
+    so there's no real login link to hand out today — what's shown/copied is the raw token, with an
+    explicit on-screen note saying so. Building a fake `/driver/login/<token>` URL now would point
+    staff at a page that doesn't exist; once Stage 3 ships, this becomes a real link with no change
+    needed here. Same clipboard-with-visible-fallback pattern as the student app's referral-code
+    copy (`ProfileScreen`) — a denied clipboard permission just means copying by hand, not a broken
+    feature.
+  - **Queue tab restructure**: the flat order list became 3 regions — new/unassigned (unchanged
+    accept/refuse), accepted-awaiting-driver (bottom-left), one dashed-border zone per active driver
+    (bottom-right), each with its own batch "Out for Delivery" button. Dashed zones are the one new
+    visual pattern this stage introduces; everything else (Card spacing, Button) reused as-is.
+  - **Drag and drop: plain HTML5 native DnD, no new dependency.** Evaluated against pulling in a
+    library first, per the brief — this is a desktop/tablet staff tool, not the mobile-first student
+    app, so `draggable` + `dataTransfer` was sufficient and simpler. Cards in the unassigned list and
+    inside each zone are draggable; both the unassigned region and every zone are drop targets.
+    Dragging a card back out of a zone (or an explicit "Remove from zone" link, the non-drag
+    alternative) unassigns it. A shared `DraggableOrderCard` wrapper carries the drag mechanics so
+    `OrderCard` itself stays untouched.
+  - **Real gap found and fixed, surfaced directly by the 3-region model**: the queue previously kept
+    a dispatched (`out_for_delivery`) order sitting on-screen, relabeled in place — a pre-existing
+    quirk, harmless in the old flat-list layout but actively wrong now, since `out_for_delivery`
+    doesn't belong in any of the three regions. Extended the removal set (was just the terminal
+    statuses added in Driver flow Stage 1) to include `out_for_delivery` too — a batch dispatch now
+    correctly clears the order from view, on every open tab, the same way refused/cancelled/
+    expired/delivered already did.
+  - **Real-time sync**: reuses Stage 1's `order.assignment_changed` WS broadcast (restaurant group
+    only) for drag/drop, and the existing `order.status_changed` broadcast for dispatch — no new
+    backend work needed this stage. A driver added or renamed on the Manage tab does *not* push live
+    to an already-open Queue tab (needs a reload to appear) — a deliberate scope line, flagged not
+    silently decided: roster changes happen rarely enough mid-shift that a second WS event type
+    for this stage wasn't worth it, unlike order assignment, which is the actual moment-to-moment
+    drag/drop workflow this stage is about.
+  - **Defensive-only edge case handled**: a driver deactivated mid-shift while still holding
+    assigned orders still gets a zone rendered (their orders would otherwise become invisible — not
+    in the unassigned list since they still have a driver, not in any zone since inactive drivers
+    are normally filtered out). Not live-verified (deliberately out of the stage's core scope), but
+    the fallback is in place and reasoned through.
+  - **Verified live, end-to-end, nothing mocked**: created a real driver through the actual roster
+    UI (name, active toggle, copy-token button — no console errors). Accepted a real order into
+    "Awaiting driver," then assigned it to the driver's zone via a genuine HTML5 drag-and-drop
+    sequence — dispatched with real `DragEvent`/`DataTransfer` objects against the live DOM (mouse-
+    simulated dragging doesn't reliably trigger native HTML5 DnD in this sandbox's browser
+    automation, so this was the faithful way to exercise the actual wired-up handlers rather than
+    just calling the API directly) — and confirmed via the network log that a real
+    `POST /api/orders/<id>/assign/` fired and the card moved into the zone. Used "Remove from zone"
+    to unassign, then re-assigned by drag. Opened a second dashboard tab logged into the same
+    restaurant and confirmed both directions (assign and unassign) performed on the first tab
+    appeared live on the second, with zero reload, via the WS broadcast. Clicked the zone's batch
+    "Out for Delivery" and confirmed: the order disappeared from both dashboard tabs' Queue view
+    (the `out_for_delivery`-removal fix above), and the student's tracking screen — open and
+    watched throughout — advanced live to "Out for delivery" with zero refresh, exactly as Stage 1
+    verified. All test data (order, student, driver, plus one unrelated stale test deal found
+    left over from an earlier session) cleaned up after verification. `tsc -b` + `vite build` clean.
+- **Stage 3: the driver's own app.** New minimal frontend, token/magic-link access, college-
+  grouped/color-coded/block-sorted list, tap-to-call, mark-delivered UI (backend already supports
+  this from Stage 1). Not started.
+- **Stage 4: real GPS live tracking**, both student app and restaurant dashboard. Deliberately last,
+  biggest and most novel technical piece — see the foreground-only-tracking flag above. Not started.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope
@@ -874,10 +974,60 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
 
 - **Stage 1 — DONE, committed `aa13159`.** Web Push infrastructure (VAPID keys, `PushSubscription`
   model, a `send_push_to_students()` utility), migrated the existing `out_for_delivery` notification
-  onto it (fixing the app-closed gap — it's now a true server-initiated push, not a local
-  `showNotification()` off an open WebSocket), and built the rush-hour alert feature on top
-  (dashboard-token-scoped, rate-limited per restaurant to prevent notification fatigue). Verified
-  live against a fully-closed app on a real device.
+  onto it (fixing the app-closed gap), and built the rush-hour alert feature on top (rate-limited
+  per restaurant to prevent notification fatigue).
+  - Backend: real VAPID EC key pair (see `.env.example` for the regenerate command), served to the
+    frontend via `GET /api/push/config/` (same config-endpoint pattern as the Stripe fee config). New
+    `PushSubscription` model (Student FK, endpoint/p256dh/auth — exactly what the browser's
+    `PushSubscription.toJSON()` returns) + `POST /api/push/subscribe/`, upserted on `endpoint` (not
+    per-student) so a subscription migrating to a different logged-in student on the same browser
+    reassigns instead of duplicating. `send_push_to_students()` (`apps/students/push.py`) uses
+    pywebpush; a clean 404/410 from the push service (dead subscription — uninstalled, permission
+    revoked) deletes the row. **Real bug caught during live verification, not theoretical**: the
+    first version only caught `WebPushException`, but a malformed `p256dh`/`auth` pair raises a bare
+    `ValueError` from the encryption step (and a genuinely unreachable host raises
+    `requests.exceptions.ConnectionError`) — neither is a `WebPushException`, so either would have
+    propagated out of the loop and aborted the push to every *other* student in the same broadcast.
+    Broadened to a catch-all around each individual send, logged (not silently swallowed) since unlike
+    a clean 404/410 this could be a real bug. `out_for_delivery` now also fires
+    `send_push_to_students()` from `transition_order_status`, deferred to `transaction.on_commit`
+    (same rollback-safety pattern as the existing WS notify and the refund attempt) — best-effort,
+    never blocks the transition itself.
+  - Rush-hour alert: `POST /api/dashboard/rush-hour-alert/` (dashboard-token scoped, same auth as the
+    other dashboard endpoints), a `RushHourAlertThrottle` (DRF `UserRateThrottle`, custom scope,
+    `RUSH_HOUR_ALERTS_PER_DAY` — 3/day default, configurable) — needed `Restaurant.is_authenticated =
+    True` added (same reason as the pre-existing `Student.is_authenticated`: `UserRateThrottle` needs
+    it to decide whether to key on `request.user.pk`). Broadcasts campus-wide (all students with a
+    subscription, not restaurant-followers — v1 scope per the spec above). Dashboard gets a simple
+    "Rush hour alert" header button that expands an inline panel (optional custom message, defaults to
+    a generic "quiet right now" nudge naming the restaurant) — no new component library needed, reused
+    the existing `Card`/`Button`.
+  - Frontend: switched `vite-plugin-pwa` from `generateSW` to `injectManifest` (`src/sw.ts`) —
+    `generateSW`'s auto-generated Workbox service worker has no hook for custom event listeners, and a
+    real `'push'` handler is the entire point. New `tsconfig.sw.json` (separate `WebWorker` lib,
+    `self` in a service worker isn't `Window`) referenced from the root `tsconfig.json`, `sw.ts`
+    excluded from the app's own `tsconfig.app.json` to avoid a `lib` conflict. `lib/push.ts`'s
+    `ensurePushSubscription()` is called right after `Notification.requestPermission()` resolves
+    `"granted"` in `OrderStatusScreen`'s existing permission-request effect (unchanged timing — still
+    fires at the `confirmed` transition) — `requestPermission()` alone doesn't subscribe anything, this
+    turns a granted permission into an actual `PushSubscription` and POSTs it to the backend.
+    **Removed** the old local `showNotification()` call that fired from the WS handler when the tab
+    was hidden — it's now fully superseded by the real server push (which covers hidden-but-open AND
+    fully-closed alike, the local call didn't), and keeping both would have double-notified. The
+    on-screen `OutForDeliveryBanner` (for when the tab is actually open) is untouched — push is
+    specifically the closed-app case, per the spec above.
+  - **Verified live, with one real environment limitation flagged, not glossed over**: this sandbox's
+    browser automation has `Notification.permission` hard-denied with no path to grant it (same
+    category of limitation as the project's already-documented Stripe PCI-iframe and clipboard-write
+    restrictions) — so an actual OS-level notification on a genuinely closed browser instance couldn't
+    be observed directly through this tool. What *was* verified for real, not mocked:
+    `send_push_to_students()` against a real, well-formed EC keypair subscription pointed at the real
+    FCM endpoint (`fcm.googleapis.com`) with a bogus token correctly got a real dead-subscription
+    response and cleaned up the row; the malformed-key and unreachable-host failure modes were
+    reproduced for real and confirmed to no longer crash the batch (the bug above); and both real
+    trigger paths — hitting the actual `POST /api/dashboard/rush-hour-alert/` HTTP endpoint, and
+    driving a real order through `POST /api/orders/<id>/out-for-delivery/` — were confirmed to
+    correctly invoke the full send pipeline end-to-end against that real FCM endpoint.
 - **Stage 2 — DONE.** Deals/Offers, built inside the Manage tab per the restructure above rather
   than a standalone panel.
   - **Backend**: `Deal` model (`apps/restaurants/models.py`) — restaurant FK, title, `discount_type`
@@ -895,10 +1045,7 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     resolved at checkout.** A restaurant can't create or update a deal whose window overlaps an
     already-active one (`DashboardDealWriteSerializer.validate()`, interval-overlap query) — rejected
     immediately with a clear error, rather than allowing overlaps and picking "the best one" at
-    checkout time. Chosen because it's simpler and fully predictable on both sides: the restaurant
-    gets an immediate, understandable error instead of a silently-ignored second deal, and
-    `place_order()`'s active-deal lookup never needs tie-break logic since the invariant is enforced
-    upstream.
+    checkout time.
   - **Public endpoint**: `GET /api/restaurants/<id>/active-deal/` — a lightweight config-style
     endpoint (mirrors `PaymentConfigView`/`PushConfigView`) so the student app can read the active
     deal without fetching the whole menu.
@@ -907,125 +1054,25 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     accepts an optional `announce: true` to push-notify students immediately, reusing
     `send_push_to_students()` and gated on `promotional_notifications` exactly like the rush-hour
     alert. **Deliberately left un-throttled** (unlike rush-hour alerts), flagged inline: a deal is
-    already naturally rate-limited by the one-active-deal-at-a-time rule above, so repeated "new
-    deal" spam is much higher-friction than rush-hour's single-tap nudge.
+    already naturally rate-limited by the one-active-deal-at-a-time rule above.
   - **Restaurant dashboard UI**: new "Deals & Offers" section in the Manage tab (`DealForm` +
     `DealRow`) — create/edit a deal (title, discount type/value, start/end via `datetime-local`
     inputs), clear current-status label ("Active until 9pm" / "Starts…" / "Ended"), optional
     "Announce via push" checkbox on create. `OrderCard` on the Queue tab now shows a discount line
-    (deal title + amount) whenever an order carries one, so the kitchen sees the same total the
-    student was actually charged.
-  - **Student app**: active deal shown as a navy-tinted banner on `RestaurantMenuScreen` (a
-    discovery signal before anything's added to cart — deliberately not also duplicated onto the
-    `RestaurantsScreen` list cards, to keep the slice bounded; flagged as a placement call, not
-    silently decided). `CartScreen` and `CheckoutScreen` both show the food subtotal struck through
-    with the discounted total plus an explicit "{deal title} — €X off applied" line, kept visually
-    separate from the service-fee line below it so the deal discount and the (unrelated) referral
-    credit are never conflated. A client-side `computeDiscountCents()` (`lib/money.ts`) mirrors the
-    backend's `compute_discount()` exactly for this preview — safe specifically because food payment
-    is cash/card at delivery and never processed by the platform, unlike the Stripe-verified service
-    fee, which never trusts a client-computed amount. `OrderStatusScreen`'s tracking view shows the
-    order's own frozen `deal_title`/`discount_amount` (never recomputed live), so it stays correct
-    even if the underlying deal has since changed.
-  - **Verified live, end-to-end, nothing mocked**: created a real deal via the actual dashboard UI,
-    placed a real order during its active window (credit-covered checkout to skip Stripe, the
-    established sandbox pattern) and confirmed the exact same discount (title + €1.30 on a €6.50
-    item, 20% deal) rendered identically on Cart → Checkout → the resulting tracking screen's frozen
-    fields → the restaurant dashboard's live WebSocket-pushed Queue card, through Accept. Separately
-    confirmed via `place_order()` directly that an order placed outside a deal's window gets
-    `discount_amount = 0` and `deal_title = ""`, i.e. is correctly unaffected. All test data (order,
-    student, deal) cleaned up after verification.
-
-## Driver flow (un-defers `DriverAssignment` and the `delivered` state)
-
-Both were explicitly out-of-scope since project start (see "Current build scope" above) — this is a
-deliberate, founder-requested un-deferral, same pattern as the earlier admin-panel and driver-app
-partial un-deferrals elsewhere in this file. **Stage 1 (backend foundation) — DONE.**
-
-- **`Driver` model** (`apps/restaurants/models.py`) — restaurant FK, name, `token` (UUID magic-link,
-  same pattern as `Restaurant.dashboard_token` — no account system, no OTP), `is_active`.
-  **Flagged decision, not an oversight**: deliberately NOT `DriverAssignment`, the join-model
-  originally sketched for this. An order can only ever be "with" one driver at a time in this v1 —
-  no multi-driver handoff, no assignment history needed — so a single nullable `Order.driver` FK
-  (`on_delete=SET_NULL`, same "losing the record must never corrupt order history" reasoning as
-  `OrderItem.menu_item`/`Order.deal`) is sufficient and simpler. If multi-driver handoff or an
-  assignment audit trail is ever needed, that's the trigger to revisit this as a real join model —
-  not before.
-- **State machine**: `OrderStatus` gains `DELIVERED`, only reachable from `OUT_FOR_DELIVERY` (see
-  `services.ALLOWED_TRANSITIONS`) — the un-deferral of the state machine's original stop point.
-  `OrderActor` gains `DRIVER` (was previously conflated with `RESTAURANT` for out_for_delivery-style
-  actions) so the audit log correctly attributes a mark-delivered event to the driver who actually
-  did it, not the restaurant. Same idempotent/audit-logged pattern as every other transition — a
-  retried mark-delivered call is a harmless no-op, not an error.
-- **Assignment is explicitly NOT a status change** — `services.assign_order_to_driver()` only sets
-  `Order.driver` while `status` stays `confirmed` ("sitting in that driver's zone" per spec);
-  `services.batch_dispatch()` is the one function that actually moves a driver's whole batch of
-  assigned `confirmed` orders to `out_for_delivery`, wrapped in one outer transaction so the
-  WS/push `on_commit` callbacks queued by each individual `transition_order_status()` call only fire
-  once the whole batch has actually committed — a mid-batch failure can never leave some orders
-  broadcast as dispatched while others silently weren't. `services.unassign_order_from_driver()` is
-  the "drag back out of a driver's zone" case, idempotent.
-- **Auth**: `DriverTokenAuthentication` (`Authorization: Bearer <driver.token>`) — same magic-link
-  pattern as `DashboardTokenAuthentication`, but (unlike that one) DOES filter by `is_active`: a
-  driver removed from the roster is locked out immediately, whereas a closed *restaurant* still
-  needs its own dashboard to reopen itself. `IsAuthenticatedDriver` mirrors `IsDashboardRestaurant`.
-- **Endpoints** — restaurant-scoped (`DashboardTokenAuthentication`, same 404-not-403
-  cross-restaurant pattern as menu items/deals): `GET/POST /api/dashboard/drivers/` +
-  `PATCH/DELETE /api/dashboard/drivers/<id>/` (roster CRUD — this is what the Manage tab's driver
-  section will call once its UI lands in a later stage, built now per the spec: "build the API now
-  even though the UI comes later"), `POST /api/orders/<id>/assign/` (body `{driver_id}`),
-  `POST /api/orders/<id>/unassign/`, `POST /api/dashboard/drivers/<id>/dispatch/` (batch). Driver-
-  scoped (`DriverTokenAuthentication`, own token not the restaurant's): `GET /api/driver/orders/`
-  (their own current `out_for_delivery` orders), `POST /api/driver/orders/<id>/delivered/`.
-- **`OrderDashboardSerializer`** gains `driver_id`/`driver_name` (`SerializerMethodField` for the
-  name, not a dotted `source=` — that raises `AttributeError` serializing an unassigned order
-  instead of just returning null).
-- **Realtime**: a new `notify_assignment_changed()` pushes assignment/unassignment changes to the
-  restaurant's dashboard group only (multi-staff-tab sync) — deliberately NOT also to the student's
-  order group, since assignment doesn't change `status` and a student doesn't need to know which
-  driver an order is sitting with pre-dispatch. `delivered` transitions need no new realtime code —
-  they flow through the existing generic `notify_status_changed()` unchanged, reaching both the
-  restaurant dashboard and the student's tracking screen automatically.
-- **Real bug found and fixed, not theoretical, surfaced by this stage's own backend change**: the
-  restaurant dashboard's `QueueScreen` receives every `order.status_changed` WS push for its
-  restaurant regardless of target status (not just the ones it currently cares about), and its
-  `StatusChip`/`STATUS_CONFIG` is a `Record` keyed by every known status — a `delivered` push
-  arriving for a card still visibly sitting in the Queue tab (from the pre-existing "no removal on
-  `out_for_delivery`" relabel-in-place behavior) would have looked up an undefined `STATUS_CONFIG`
-  entry and thrown, since `delivered` didn't exist in either the dashboard's status union type or
-  that config before this stage. Fixed by adding `delivered` to `TERMINAL_STATUSES` (so the card is
-  removed, matching refused/cancelled/expired's existing removal behavior) alongside the required
-  `StatusChip`/type-level additions — a minimal, defensive fix, not a dashboard layout change (the
-  task's explicit "no dashboard layout changes" scope for this stage is otherwise honored: no
-  drag-and-drop UI, no driver section in Manage, nothing else touched). Reproduced and confirmed
-  fixed live (see verification below): before the fix this would have crashed the Queue tab's render
-  the instant a dispatched order still on-screen was marked delivered by its driver.
-- **Student app**: `RouteProgress` extended to a 4th waypoint (Delivered) — exactly the "designed to
-  extend cleanly" case flagged when it was originally built (see Slice C notes). New
-  `DeliveredBanner` component, deliberately calmer than `OutForDeliveryBanner` (flagged treatment
-  choice): the out-for-delivery banner exists because the student needs to physically act, but
-  delivered is just confirming something that already happened, no action required — and it stays
-  on the normal tracking layout rather than replacing the whole screen the way refused/cancelled/
-  expired do, since this is the successful path, not an exit; the items/delivery cards below still
-  read as a receipt. `StatusChip`, `OrderStatus`, and `Order.delivered_at` all gained `delivered`
-  support the same way as the dashboard side above.
-- **Verified live, end-to-end, nothing mocked**: created a real driver via the actual dashboard API,
-  assigned a real `confirmed` order to them, batch-dispatched (confirmed `out_for_delivery` reached
-  the student's tracking screen live over WS, banner and route-fill updating with zero refresh,
-  exactly as before this stage), then called the driver-token-authenticated mark-delivered endpoint
-  and confirmed the 4th waypoint filled and the `DeliveredBanner` rendered live over WS, again zero
-  refresh. Separately reproduced the dashboard crash bug above with the Queue tab actually open
-  (order accepted, assigned, dispatched, then delivered while the card was on-screen) and confirmed
-  the fix: the card disappears cleanly, no console errors. Confirmed the assign/unassign/dispatch
-  endpoints' validation (409 assigning a non-`confirmed` order, 403 on an invalid/deactivated driver
-  token) and that a retried mark-delivered call is a harmless idempotent no-op. All test data
-  (orders, student, driver) cleaned up after verification. `manage.py check` +
-  `makemigrations --check` clean; both frontends' `tsc -b` + `vite build` clean.
-
-**Not yet built (explicitly out of scope for Stage 1, per spec)**: any driver-facing app/UI (drivers
-have no screen of their own yet — Stage 1 is backend-only, its endpoints exist for a later stage's
-frontend to call), the restaurant dashboard's assign/dispatch UI (no drag-and-drop, no driver
-section in Manage — Stage 1 built the API it will call), GPS/location tracking of any kind.
+    (deal title + amount) whenever an order carries one.
+  - **Student app**: active deal shown as a navy-tinted banner on `RestaurantMenuScreen` (deliberately
+    not also on `RestaurantsScreen` list cards, to keep the slice bounded — flagged, not silently
+    decided). `CartScreen`/`CheckoutScreen` show food subtotal struck through with the discounted
+    total plus an explicit "{deal title} — €X off applied" line, kept visually separate from the
+    service-fee line. A client-side `computeDiscountCents()` (`lib/money.ts`) mirrors the backend's
+    `compute_discount()` for preview purposes — safe since food payment is cash/card at delivery,
+    never processed by the platform (unlike the Stripe-verified service fee, which never trusts a
+    client-computed amount). `OrderStatusScreen` shows the order's own frozen `deal_title`/
+    `discount_amount` (never recomputed live).
+  - **Verified live, end-to-end, nothing mocked**: created a real deal via the dashboard UI, placed a
+    real order during its active window, confirmed the exact same discount rendered identically on
+    Cart → Checkout → tracking's frozen fields → the dashboard's live-pushed Queue card through
+    Accept. Confirmed an order placed outside a deal's window gets `discount_amount = 0`.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 

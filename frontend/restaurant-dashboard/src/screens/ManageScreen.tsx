@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api";
-import type { Deal, MenuItem } from "../lib/types";
+import type { Deal, Driver, MenuItem } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { RushHourAlertPanel } from "../components/RushHourAlertPanel";
 import { MenuItemForm } from "../components/MenuItemForm";
 import { MenuItemRow } from "../components/MenuItemRow";
 import { DealForm } from "../components/DealForm";
 import { DealRow } from "../components/DealRow";
+import { DriverForm } from "../components/DriverForm";
+import { DriverRow } from "../components/DriverRow";
 import { Card } from "../components/ui";
 
 // Restaurant self-service management — deliberately scoped to this one
@@ -66,6 +68,35 @@ export function ManageScreen() {
 
   const handleDealRemoved = (id: number) => {
     setDeals((prev) => prev.filter((d) => d.id !== id));
+  };
+
+  // --- Drivers (Stage 2 of the driver flow — the Queue tab's driver zones
+  // read from this same roster; see CLAUDE.md's "Driver flow" section) ---
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [driversError, setDriversError] = useState<string | null>(null);
+  const [showAddDriverForm, setShowAddDriverForm] = useState(false);
+  const [editingDriverId, setEditingDriverId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!auth) return;
+    api
+      .listDrivers(auth.token)
+      .then(setDrivers)
+      .catch((err) => setDriversError(err instanceof ApiError ? err.detail : "Couldn't load drivers."));
+  }, [auth]);
+
+  const handleDriverCreated = (driver: Driver) => {
+    setDrivers((prev) => [...prev, driver].sort((a, b) => a.name.localeCompare(b.name)));
+    setShowAddDriverForm(false);
+  };
+
+  const handleDriverUpdated = (driver: Driver) => {
+    setDrivers((prev) => prev.map((d) => (d.id === driver.id ? driver : d)));
+    setEditingDriverId(null);
+  };
+
+  const handleDriverRemoved = (id: number) => {
+    setDrivers((prev) => prev.filter((d) => d.id !== id));
   };
 
   // --- Menu items ---
@@ -150,6 +181,44 @@ export function ManageScreen() {
               <DealForm key={deal.id} token={auth.token} deal={deal} onSaved={handleDealUpdated} onCancel={() => setEditingDealId(null)} />
             ) : (
               <DealRow key={deal.id} token={auth.token} deal={deal} onEdit={() => setEditingDealId(deal.id)} onRemoved={handleDealRemoved} />
+            ),
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-label text-navy/50">Drivers</h2>
+          {!showAddDriverForm && (
+            <button onClick={() => setShowAddDriverForm(true)} className="text-sm font-medium text-mobility-blue">
+              + Add driver
+            </button>
+          )}
+        </div>
+
+        {driversError && <p className="text-sm text-diversity-red mb-3">{driversError}</p>}
+
+        {showAddDriverForm && (
+          <DriverForm token={auth.token} onSaved={handleDriverCreated} onCancel={() => setShowAddDriverForm(false)} />
+        )}
+
+        {drivers.length === 0 && !driversError && !showAddDriverForm && (
+          <p className="text-sm text-navy/40 py-6 text-center">No drivers yet.</p>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {drivers.map((driver) =>
+            editingDriverId === driver.id ? (
+              <DriverForm key={driver.id} token={auth.token} driver={driver} onSaved={handleDriverUpdated} onCancel={() => setEditingDriverId(null)} />
+            ) : (
+              <DriverRow
+                key={driver.id}
+                token={auth.token}
+                driver={driver}
+                onEdit={() => setEditingDriverId(driver.id)}
+                onUpdated={handleDriverUpdated}
+                onRemoved={handleDriverRemoved}
+              />
             ),
           )}
         </div>

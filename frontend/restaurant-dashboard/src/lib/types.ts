@@ -61,3 +61,10 @@ export interface Deal {
   starts_at: string;
   ends_at: string;
 }
+
+export interface Driver {
+  id: number;
+  name: string;
+  token: string;
+  is_active: boolean;
+}

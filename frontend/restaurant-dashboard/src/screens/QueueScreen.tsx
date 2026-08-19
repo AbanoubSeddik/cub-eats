@@ -1,35 +1,38 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { api, ApiError, WS_BASE_URL } from "../lib/api";
-import type { Order } from "../lib/types";
+import type { Driver, Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { OrderCard } from "../components/OrderCard";
+import { DraggableOrderCard } from "../components/DraggableOrderCard";
+import { DriverZone } from "../components/DriverZone";
 
-const STATUS_ORDER: Record<Order["status"], number> = {
-  placed: 0,
-  confirmed: 1,
-  out_for_delivery: 2,
-  delivered: 3,
-  refused: 3,
-  cancelled: 3,
-  expired: 3,
-};
-
-// Once an order reaches any of these it's gone for good, and the queue
-// only ever shows placed/confirmed orders anyway (see the initial GET's
-// server-side filter) — a card should disappear the instant one of these
-// arrives, not just relabel itself and sit there. delivered added
-// alongside the others for the same reason, plus a real one: a card can
-// still be locally sitting in this screen's state as out_for_delivery (see
-// the comment on that transition not being in this set) when its delivered
-// push arrives — without removing it here that WS push would otherwise
-// just relabel the card in place instead of clearing it.
-const TERMINAL_STATUSES: ReadonlySet<Order["status"]> = new Set(["delivered", "refused", "cancelled", "expired"]);
+// Once an order reaches any of these it no longer belongs in any of the
+// three regions below — out_for_delivery included, now that the queue is
+// a 3-region pre-dispatch view rather than a flat list. This also finishes
+// a fix only half-done in Stage 1: that stage added `delivered` here to
+// stop a crash (see CLAUDE.md), but out_for_delivery itself was still left
+// sitting on-screen, relabeled in place, from before this restructure —
+// the 3-region model makes that no longer correct either. An order
+// dispatched from a driver's zone (or dispatched on a second staff tab)
+// should disappear from this screen entirely, the same way refused/
+// cancelled/expired/delivered already do.
+const REMOVE_FROM_QUEUE_STATUSES: ReadonlySet<Order["status"]> = new Set([
+  "out_for_delivery",
+  "delivered",
+  "refused",
+  "cancelled",
+  "expired",
+]);
 
 export function QueueScreen() {
   const { auth } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [draggedOrderId, setDraggedOrderId] = useState<number | null>(null);
+  const [unassignedDragOver, setUnassignedDragOver] = useState(false);
+  const [unassignError, setUnassignError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -38,6 +41,13 @@ export function QueueScreen() {
       .listQueue(auth.token)
       .then(setOrders)
       .catch((err) => setError(err instanceof ApiError ? err.detail : "Couldn't load the queue."));
+    // Drivers are managed from the Manage tab, not this screen — fetched
+    // once here so the zones exist without needing a manual reload after
+    // adding one. A driver added/renamed on another open tab doesn't push
+    // live to this screen (unlike order assignment below); the roster
+    // changes rarely enough mid-shift that this wasn't worth a second WS
+    // event type for this stage.
+    api.listDrivers(auth.token).then(setDrivers).catch(() => {});
   }, [auth]);
 
   useEffect(() => {
@@ -53,17 +63,24 @@ export function QueueScreen() {
         const incoming: Order = msg.order;
         setOrders((prev) => (prev.some((o) => o.id === incoming.id) ? prev : [incoming, ...prev]));
       } else if (msg.event === "order.status_changed") {
-        if (TERMINAL_STATUSES.has(msg.status)) {
+        if (REMOVE_FROM_QUEUE_STATUSES.has(msg.status)) {
           // Covers cross-tab sync too: previously only the tab whose own
-          // refuse action triggered the REST response removed the card
-          // locally (see OrderCard's confirmRefuse) — a second staff tab
-          // just sat there re-labelled. Now every tab's WS push removes it,
-          // which cancel/expire need anyway since neither has a local
-          // dashboard-side action to piggyback the removal on.
+          // action triggered the REST response removed the card locally —
+          // a second staff tab just sat there re-labelled. Every tab's WS
+          // push removes it now, needed for cancel/expire (no local
+          // dashboard action to piggyback on) and for a batch dispatch
+          // fired from a different tab.
           setOrders((prev) => prev.filter((o) => o.id !== msg.id));
         } else {
           setOrders((prev) => prev.map((o) => (o.id === msg.id ? { ...o, status: msg.status } : o)));
         }
+      } else if (msg.event === "order.assignment_changed") {
+        // Cross-tab drag/drop sync (Stage 2) — an order dragged into or
+        // out of a zone on one tab visually moves the same way on every
+        // other open tab, without a refresh.
+        setOrders((prev) =>
+          prev.map((o) => (o.id === msg.id ? { ...o, driver_id: msg.driver_id, driver_name: msg.driver_name } : o)),
+        );
       }
     };
 
@@ -78,7 +95,42 @@ export function QueueScreen() {
     setOrders((prev) => prev.filter((o) => o.id !== orderId));
   };
 
-  const sortedOrders = [...orders].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.placed_at.localeCompare(b.placed_at));
+  const handleDispatched = (dispatched: Order[]) => {
+    const dispatchedIds = new Set(dispatched.map((o) => o.id));
+    setOrders((prev) => prev.filter((o) => !dispatchedIds.has(o.id)));
+  };
+
+  const handleUnassignDrop = async (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setUnassignedDragOver(false);
+    const orderId = Number(e.dataTransfer.getData("text/plain"));
+    if (!orderId) return;
+    setUnassignError(null);
+    try {
+      const updated = await api.unassignOrder(auth!.token, orderId);
+      handleUpdated(updated);
+    } catch (err) {
+      setUnassignError(err instanceof ApiError ? err.detail : "Couldn't unassign this order. Try again.");
+    }
+  };
+
+  if (!auth) return null;
+
+  // Falsy checks (not `=== null`), not strict-null checks — a freshly
+  // WS-pushed order.new payload doesn't include driver_id at all (new
+  // orders are never created pre-assigned), so it's `undefined` there
+  // rather than `null` until the next full fetch; both read the same way
+  // here.
+  const newOrders = orders.filter((o) => o.status === "placed");
+  const unassignedConfirmed = orders.filter((o) => o.status === "confirmed" && !o.driver_id);
+  const ordersForDriver = (driverId: number) => orders.filter((o) => o.status === "confirmed" && o.driver_id === driverId);
+
+  // A driver deactivated mid-shift while still holding assigned orders
+  // still gets a zone rendered here (their orders would otherwise become
+  // invisible — not in the unassigned list since they still have a
+  // driver_id, not in any zone since inactive drivers are normally
+  // filtered out) — a defensive inclusion, not the common case.
+  const driversToShow = drivers.filter((d) => d.is_active || orders.some((o) => o.driver_id === d.id));
 
   return (
     <>
@@ -89,14 +141,79 @@ export function QueueScreen() {
 
       {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
 
-      {sortedOrders.length === 0 && !error && (
-        <p className="text-center text-navy/40 py-16">No active orders right now.</p>
-      )}
+      {/* Region 1 — new orders, existing accept/refuse behavior, unchanged. */}
+      <section className="mb-6">
+        <h2 className="text-label text-navy/50 mb-2">New orders</h2>
+        {newOrders.length === 0 && !error && <p className="text-sm text-navy/35 py-4">No new orders right now.</p>}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {newOrders.map((order) => (
+            <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
+          ))}
+        </div>
+      </section>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {sortedOrders.map((order) => (
-          <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
-        ))}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Region 2 — accepted, awaiting a driver. Also the drop target for
+            dragging a card back out of a driver's zone before dispatch. */}
+        <section>
+          <h2 className="text-label text-navy/50 mb-2">Awaiting driver</h2>
+          <div
+            onDragEnter={() => setUnassignedDragOver(true)}
+            onDragOver={(e) => e.preventDefault()}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setUnassignedDragOver(false);
+            }}
+            onDrop={handleUnassignDrop}
+            className={`rounded-card border-2 border-dashed p-3 min-h-[6rem] transition-colors duration-150 ${
+              unassignedDragOver ? "border-mobility-blue bg-mobility-blue/5" : "border-navy/20"
+            }`}
+          >
+            {unassignError && <p className="text-sm text-diversity-red mb-2">{unassignError}</p>}
+            {unassignedConfirmed.length === 0 ? (
+              <p className="text-sm text-navy/35 py-4 text-center">Nothing waiting on a driver.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-1 xl:grid-cols-2">
+                {unassignedConfirmed.map((order) => (
+                  <DraggableOrderCard
+                    key={order.id}
+                    order={order}
+                    isDragging={draggedOrderId === order.id}
+                    onDragStart={() => setDraggedOrderId(order.id)}
+                    onDragEnd={() => setDraggedOrderId(null)}
+                    onUpdated={handleUpdated}
+                    onRemoved={handleRemoved}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Region 3 — one dotted zone per active driver (plus any
+            deactivated driver still holding orders, see driversToShow). */}
+        <section>
+          <h2 className="text-label text-navy/50 mb-2">Drivers</h2>
+          {driversToShow.length === 0 ? (
+            <p className="text-sm text-navy/35 py-4">No drivers yet — add one from Manage.</p>
+          ) : (
+            <div className="space-y-3">
+              {driversToShow.map((driver) => (
+                <DriverZone
+                  key={driver.id}
+                  token={auth.token}
+                  driver={driver}
+                  orders={ordersForDriver(driver.id)}
+                  draggedOrderId={draggedOrderId}
+                  onOrderDragStart={setDraggedOrderId}
+                  onOrderDragEnd={() => setDraggedOrderId(null)}
+                  onOrderUpdated={handleUpdated}
+                  onOrderRemoved={handleRemoved}
+                  onDispatched={handleDispatched}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </>
   );

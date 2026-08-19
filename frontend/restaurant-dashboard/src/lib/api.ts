@@ -1,4 +1,4 @@
-import type { Deal, DiscountType, MenuItem, Order, WhoAmI } from "./types";
+import type { Deal, DiscountType, Driver, MenuItem, Order, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -112,4 +112,31 @@ export const api = {
   ) => request<Deal>(token, `/api/dashboard/deals/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }),
 
   deleteDeal: (token: string, id: number) => request<void>(token, `/api/dashboard/deals/${id}/`, { method: "DELETE" }),
+
+  listDrivers: (token: string) => request<Driver[]>(token, "/api/dashboard/drivers/"),
+
+  createDriver: (token: string, data: { name: string }) =>
+    request<Driver>(token, "/api/dashboard/drivers/", { method: "POST", body: JSON.stringify(data) }),
+
+  updateDriver: (token: string, id: number, changes: Partial<{ name: string; is_active: boolean }>) =>
+    request<Driver>(token, `/api/dashboard/drivers/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }),
+
+  deleteDriver: (token: string, id: number) => request<void>(token, `/api/dashboard/drivers/${id}/`, { method: "DELETE" }),
+
+  // Assignment doesn't change order status (see CLAUDE.md's Driver flow) —
+  // both still just return the updated Order, same as the accept/refuse/
+  // out-for-delivery actions above.
+  assignOrder: (token: string, orderId: number, driverId: number) =>
+    request<Order>(token, `/api/orders/${orderId}/assign/`, {
+      method: "POST",
+      body: JSON.stringify({ driver_id: driverId }),
+    }),
+
+  unassignOrder: (token: string, orderId: number) =>
+    request<Order>(token, `/api/orders/${orderId}/unassign/`, { method: "POST" }),
+
+  // Batch — returns every order that was just moved to out_for_delivery,
+  // not a single order, unlike every other action above.
+  dispatchDriver: (token: string, driverId: number) =>
+    request<Order[]>(token, `/api/dashboard/drivers/${driverId}/dispatch/`, { method: "POST" }),
 };
