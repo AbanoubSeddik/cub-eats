@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
-import type { Deal, Driver, MenuItem } from "../lib/types";
+import type { Bundle, Deal, Driver, MenuItem } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { MenuItemForm } from "../components/MenuItemForm";
 import { MenuItemRow } from "../components/MenuItemRow";
+import { BundleForm } from "../components/BundleForm";
+import { BundleRow } from "../components/BundleRow";
 import { DealForm } from "../components/DealForm";
 import { DealRow } from "../components/DealRow";
 import { DriverForm } from "../components/DriverForm";
@@ -115,6 +117,36 @@ export function ManageScreen() {
       .then(setItems)
       .catch((err) => setItemsError(err instanceof ApiError ? err.detail : t("manage.menuItemsLoadError")));
   }, [auth]);
+
+  // --- Bundles (fixed-price combos built from the restaurant's own menu
+  // items above — sits right after Menu items since it's built from that
+  // same list; see CLAUDE.md's "Bundle meals" section) ---
+  const [bundles, setBundles] = useState<Bundle[]>([]);
+  const [bundlesError, setBundlesError] = useState<string | null>(null);
+  const [showAddBundleForm, setShowAddBundleForm] = useState(false);
+  const [editingBundleId, setEditingBundleId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!auth) return;
+    api
+      .listBundles(auth.token)
+      .then(setBundles)
+      .catch((err) => setBundlesError(err instanceof ApiError ? err.detail : t("manage.bundlesLoadError")));
+  }, [auth]);
+
+  const handleBundleCreated = (bundle: Bundle) => {
+    setBundles((prev) => [...prev, bundle].sort((a, b) => a.name.localeCompare(b.name)));
+    setShowAddBundleForm(false);
+  };
+
+  const handleBundleUpdated = (bundle: Bundle) => {
+    setBundles((prev) => prev.map((b) => (b.id === bundle.id ? bundle : b)));
+    setEditingBundleId(null);
+  };
+
+  const handleBundleRemoved = (id: number) => {
+    setBundles((prev) => prev.filter((b) => b.id !== id));
+  };
 
   if (!auth) return null;
 
@@ -263,6 +295,51 @@ export function ManageScreen() {
                 onEdit={() => setEditingId(item.id)}
                 onUpdated={handleUpdated}
                 onRemoved={handleRemoved}
+              />
+            ),
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-label text-navy/50">{t("manage.bundles")}</h2>
+          {!showAddBundleForm && (
+            <button onClick={() => setShowAddBundleForm(true)} className="text-sm font-medium text-mobility-blue">
+              {t("manage.addBundle")}
+            </button>
+          )}
+        </div>
+
+        {bundlesError && <p className="text-sm text-diversity-red mb-3">{bundlesError}</p>}
+
+        {showAddBundleForm && (
+          <BundleForm token={auth.token} menuItems={items} onSaved={handleBundleCreated} onCancel={() => setShowAddBundleForm(false)} />
+        )}
+
+        {bundles.length === 0 && !bundlesError && !showAddBundleForm && (
+          <p className="text-sm text-navy/40 py-6 text-center">{t("manage.noBundlesYet")}</p>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {bundles.map((bundle) =>
+            editingBundleId === bundle.id ? (
+              <BundleForm
+                key={bundle.id}
+                token={auth.token}
+                menuItems={items}
+                bundle={bundle}
+                onSaved={handleBundleUpdated}
+                onCancel={() => setEditingBundleId(null)}
+              />
+            ) : (
+              <BundleRow
+                key={bundle.id}
+                token={auth.token}
+                bundle={bundle}
+                onEdit={() => setEditingBundleId(bundle.id)}
+                onUpdated={handleBundleUpdated}
+                onRemoved={handleBundleRemoved}
               />
             ),
           )}

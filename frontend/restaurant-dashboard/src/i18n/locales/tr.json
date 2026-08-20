@@ -66,6 +66,7 @@
     "genericError": "Bir şeyler ters gitti. Tekrar deneyin.",
     "refuseReasonPlaceholder": "Sebep (opsiyonel) — örn. stokta yok",
     "studentWillSee": "Öğrenci şunu görecek: \"{{message}}\"",
+    "bundleLabel": "Kombi",
     "refuse": "Reddet",
     "refusing": "Reddediliyor…",
     "confirmRefuse": "Reddi onayla",
@@ -102,7 +103,11 @@
     "menuItems": "Menü öğeleri",
     "addItem": "+ Öğe ekle",
     "menuItemsLoadError": "Menü öğeleri yüklenemedi.",
-    "noMenuItemsYet": "Henüz menü öğesi yok."
+    "noMenuItemsYet": "Henüz menü öğesi yok.",
+    "bundles": "Kombiler",
+    "addBundle": "+ Kombi ekle",
+    "bundlesLoadError": "Kombiler yüklenemedi.",
+    "noBundlesYet": "Henüz kombi yok."
   },
   "dealForm": {
     "editTitle": "Happy Hour'u düzenle",
@@ -147,6 +152,22 @@
   "menuItemRow": {
     "updateError": "Öğe güncellenemedi. Tekrar deneyin.",
     "removeError": "Öğe kaldırılamadı. Tekrar deneyin.",
+    "availableLabel": "{{name}} mevcut"
+  },
+  "bundleForm": {
+    "editTitle": "Kombiyi düzenle",
+    "newTitle": "Yeni kombi",
+    "namePlaceholder": "Ad, örn. Burger + Patates + İçecek",
+    "pricePlaceholder": "Fiyat (örn. 8.00)",
+    "itemsLabel": "Dahil olan ürünler",
+    "noMenuItems": "Kombi oluşturmak için önce menü öğeleri ekleyin.",
+    "decrease": "{{name}} azalt",
+    "increase": "{{name}} artır",
+    "saveError": "Kombi kaydedilemedi. Tekrar deneyin."
+  },
+  "bundleRow": {
+    "updateError": "Kombi güncellenemedi. Tekrar deneyin.",
+    "removeError": "Kombi kaldırılamadı. Tekrar deneyin.",
     "availableLabel": "{{name}} mevcut"
   }
 }

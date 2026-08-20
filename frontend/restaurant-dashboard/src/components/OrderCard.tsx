@@ -70,10 +70,26 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
           <li key={i}>
             <div className="flex justify-between">
               <span>
-                {item.quantity}&times; {item.name}
+                {item.quantity}&times;{" "}
+                {/* Bundle lines are one sellable unit, not a detection layer
+                    over their own constituents — kitchen needs to know
+                    exactly what to prepare, so the [Bundle] tag plus the
+                    constituent list below it make that grouping explicit
+                    rather than the line just reading like a single dish. */}
+                {item.is_bundle && <span className="text-navy/50 font-normal">[{t("orderCard.bundleLabel")}] </span>}
+                {item.name}
               </span>
               <span className="text-navy/60">&euro;{item.price}</span>
             </div>
+            {item.is_bundle && item.bundle_items_snapshot.length > 0 && (
+              <ul className="mt-0.5 ms-4 text-xs text-navy/50 list-disc list-inside">
+                {item.bundle_items_snapshot.map((constituent, ci) => (
+                  <li key={ci}>
+                    {constituent.quantity}&times; {constituent.name}
+                  </li>
+                ))}
+              </ul>
+            )}
             {/* Genuinely visible, not a muted footnote — kitchen staff need
                 to catch "no onions" in a glance during a rush, not hunt for
                 it. Bold full-opacity Navy on a tinted chip, not a semantic

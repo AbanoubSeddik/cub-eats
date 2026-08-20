@@ -1,16 +1,26 @@
 from rest_framework import serializers
 
 from apps.locations.models import DropPoint
-from apps.restaurants.models import MenuItem, Restaurant
+from apps.restaurants.models import Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
 
 from .models import Order, OrderItem, PaymentMethod
 
 
 class OrderItemInputSerializer(serializers.Serializer):
-    menu_item_id = serializers.IntegerField()
+    # Exactly one of the two must be set — a line is either a plain menu
+    # item or a bundle (a bundle is one sellable unit, never a detection
+    # layer over its own constituents — see models.OrderItem's docstring),
+    # never both and never neither.
+    menu_item_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    bundle_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     quantity = serializers.IntegerField(min_value=1)
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
+
+    def validate(self, attrs):
+        if (attrs.get("menu_item_id") is None) == (attrs.get("bundle_id") is None):
+            raise serializers.ValidationError("Each line must specify exactly one of menu_item_id or bundle_id.")
+        return attrs
 
 
 class OrderCreateSerializer(serializers.Serializer):
@@ -41,15 +51,26 @@ class OrderCreateSerializer(serializers.Serializer):
 
     def validate_items(self, value):
         restaurant_id = self.initial_data.get("restaurant_id")
-        menu_item_ids = [entry["menu_item_id"] for entry in value]
-        available = MenuItem.objects.filter(pk__in=menu_item_ids, restaurant_id=restaurant_id, is_available=True)
-        found_by_id = {menu_item.id: menu_item for menu_item in available}
+        menu_item_ids = [entry["menu_item_id"] for entry in value if entry.get("menu_item_id") is not None]
+        bundle_ids = [entry["bundle_id"] for entry in value if entry.get("bundle_id") is not None]
 
-        missing = set(menu_item_ids) - set(found_by_id)
-        if missing:
-            raise serializers.ValidationError(f"Menu items not available from this restaurant: {sorted(missing)}")
+        available_items = MenuItem.objects.filter(pk__in=menu_item_ids, restaurant_id=restaurant_id, is_available=True)
+        found_items_by_id = {menu_item.id: menu_item for menu_item in available_items}
+        missing_items = set(menu_item_ids) - set(found_items_by_id)
 
-        self._menu_items_by_id = found_by_id
+        available_bundles = Bundle.objects.filter(
+            pk__in=bundle_ids, restaurant_id=restaurant_id, is_available=True,
+        ).prefetch_related("bundle_items__menu_item")
+        found_bundles_by_id = {bundle.id: bundle for bundle in available_bundles}
+        missing_bundles = set(bundle_ids) - set(found_bundles_by_id)
+
+        if missing_items or missing_bundles:
+            raise serializers.ValidationError(
+                f"Not available from this restaurant — menu items: {sorted(missing_items)}, bundles: {sorted(missing_bundles)}"
+            )
+
+        self._menu_items_by_id = found_items_by_id
+        self._bundles_by_id = found_bundles_by_id
         return value
 
 
@@ -60,7 +81,7 @@ class OrderRefuseSerializer(serializers.Serializer):
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
-        fields = ["name", "price", "quantity", "notes"]
+        fields = ["name", "price", "quantity", "notes", "is_bundle", "bundle_items_snapshot"]
 
 
 class DropPointSummarySerializer(serializers.ModelSerializer):
@@ -106,16 +127,21 @@ class OrderDetailSerializer(serializers.ModelSerializer):
 
 
 class OrderHistoryItemSerializer(serializers.ModelSerializer):
-    # The raw FK column (not a traversal into the related MenuItem), so this
-    # is always present even when SET_NULL has cleared the relation — the
-    # reorder flow uses it to look up the item in the restaurant's *current*
-    # menu, since name/price/quantity here are the historical snapshot, not
-    # live data.
+    # The raw FK columns (not a traversal into the related MenuItem/Bundle),
+    # so these are always present even when SET_NULL has cleared the
+    # relation — the reorder flow uses menu_item_id to look up the item in
+    # the restaurant's *current* menu, since name/price/quantity here are
+    # the historical snapshot, not live data. bundle_id is exposed for the
+    # same reason, though reorder doesn't currently re-resolve bundle lines
+    # (see hooks/useReorder.ts) — a bundle line is skipped there today, same
+    # "no longer available" treatment as a deleted menu item, rather than
+    # silently flattening it into its constituent items.
     menu_item_id = serializers.IntegerField(allow_null=True)
+    bundle_id = serializers.IntegerField(allow_null=True)
 
     class Meta:
         model = OrderItem
-        fields = ["menu_item_id", "name", "price", "quantity", "notes"]
+        fields = ["menu_item_id", "bundle_id", "name", "price", "quantity", "notes", "is_bundle", "bundle_items_snapshot"]
 
 
 class OrderHistorySerializer(serializers.ModelSerializer):

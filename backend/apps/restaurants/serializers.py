@@ -1,7 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Deal, DiscountType, Driver, MenuItem, Restaurant
+from .models import Bundle, BundleItem, Deal, DiscountType, Driver, MenuItem, Restaurant
 
 
 def resolve_image_url(request, image_field, legacy_url):
@@ -83,11 +83,12 @@ def get_active_deal(restaurant):
 class RestaurantMenuSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
     menu_items = serializers.SerializerMethodField()
+    bundles = serializers.SerializerMethodField()
     active_deal = serializers.SerializerMethodField()
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "is_active", "menu_items", "active_deal"]
+        fields = ["id", "name", "image_url", "is_active", "menu_items", "bundles", "active_deal"]
 
     def get_image_url(self, restaurant):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)
@@ -98,6 +99,10 @@ class RestaurantMenuSerializer(serializers.ModelSerializer):
         # also sees `request` — otherwise every menu item's uploaded image
         # would silently fall back to a relative (broken, cross-origin) URL.
         return MenuItemSerializer(available, many=True, context=self.context).data
+
+    def get_bundles(self, restaurant):
+        available = restaurant.bundles.filter(is_available=True).prefetch_related("bundle_items__menu_item")
+        return BundleSerializer(available, many=True, context=self.context).data
 
     def get_active_deal(self, restaurant):
         deal = get_active_deal(restaurant)
@@ -178,3 +183,94 @@ class DriverWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Driver
         fields = ["name", "is_active"]
+
+
+class BundleItemSerializer(serializers.ModelSerializer):
+    """Read shape for one constituent of a Bundle — resolved from the live
+    MenuItem (not a snapshot; a Bundle is a live product definition, unlike
+    a past order's frozen OrderItem.bundle_items_snapshot)."""
+
+    menu_item_id = serializers.IntegerField(source="menu_item.id", read_only=True)
+    name = serializers.CharField(source="menu_item.name", read_only=True)
+    price = serializers.DecimalField(source="menu_item.price", max_digits=6, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = BundleItem
+        fields = ["menu_item_id", "name", "price", "quantity"]
+
+
+class BundleSerializer(serializers.ModelSerializer):
+    """Public + dashboard read shape — the bundle's own constituent items
+    nested, same "context passed through for nested image resolution"
+    pattern as RestaurantMenuSerializer.get_menu_items."""
+
+    image_url = serializers.SerializerMethodField()
+    items = BundleItemSerializer(source="bundle_items", many=True, read_only=True)
+
+    class Meta:
+        model = Bundle
+        fields = ["id", "name", "price", "is_available", "image_url", "items"]
+
+    def get_image_url(self, bundle):
+        return resolve_image_url(self.context.get("request"), bundle.image, bundle.image_url)
+
+
+class BundleItemWriteSerializer(serializers.Serializer):
+    menu_item_id = serializers.IntegerField()
+    quantity = serializers.IntegerField(min_value=1)
+
+
+class DashboardBundleWriteSerializer(serializers.ModelSerializer):
+    """Create/update for a restaurant's own bundles. Same partial=True-on-
+    PATCH pattern as DashboardMenuItemWriteSerializer/DashboardDealWriteSerializer.
+    `items` (the constituent picker) is required on create and optional on
+    update — when given on update it fully *replaces* the bundle's existing
+    constituent set rather than merging, matching how the dashboard form
+    always submits the picker's complete current state, not a diff.
+
+    Cross-restaurant `menu_item_id`s are rejected in validate_items, same
+    "never trust the client, never leak another restaurant's item ids"
+    posture as OrderCreateSerializer.validate_items."""
+
+    items = BundleItemWriteSerializer(many=True)
+
+    class Meta:
+        model = Bundle
+        fields = ["name", "price", "is_available", "image", "items"]
+
+    def validate_items(self, value):
+        if not value:
+            raise serializers.ValidationError("A bundle needs at least one item.")
+        restaurant = self.context["restaurant"]
+        menu_item_ids = [entry["menu_item_id"] for entry in value]
+        available = MenuItem.objects.filter(pk__in=menu_item_ids, restaurant=restaurant)
+        found_by_id = {item.id: item for item in available}
+        missing = set(menu_item_ids) - set(found_by_id)
+        if missing:
+            raise serializers.ValidationError(f"Menu items not found on this restaurant: {sorted(missing)}")
+        self._menu_items_by_id = found_by_id
+        return value
+
+    def create(self, validated_data):
+        items_data = validated_data.pop("items")
+        bundle = Bundle.objects.create(restaurant=self.context["restaurant"], **validated_data)
+        self._save_items(bundle, items_data)
+        return bundle
+
+    def update(self, instance, validated_data):
+        items_data = validated_data.pop("items", None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        if items_data is not None:
+            instance.bundle_items.all().delete()
+            self._save_items(instance, items_data)
+        return instance
+
+    def _save_items(self, bundle, items_data):
+        BundleItem.objects.bulk_create(
+            [
+                BundleItem(bundle=bundle, menu_item=self._menu_items_by_id[entry["menu_item_id"]], quantity=entry["quantity"])
+                for entry in items_data
+            ]
+        )

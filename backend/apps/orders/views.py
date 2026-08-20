@@ -78,8 +78,17 @@ class PlaceOrderView(APIView):
                 return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
             service_fee_amount = Decimal(settings.SERVICE_FEE_CENTS) / 100
 
+        # Each line is either a plain menu item or a bundle (validated
+        # mutually-exclusive by OrderItemInputSerializer) — resolved from
+        # whichever lookup table validate_items built.
         items = [
-            (serializer._menu_items_by_id[entry["menu_item_id"]], entry["quantity"], entry["notes"] or None)
+            (
+                serializer._bundles_by_id[entry["bundle_id"]]
+                if entry.get("bundle_id") is not None
+                else serializer._menu_items_by_id[entry["menu_item_id"]],
+                entry["quantity"],
+                entry["notes"] or None,
+            )
             for entry in data["items"]
         ]
 

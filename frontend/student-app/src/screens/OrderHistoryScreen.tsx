@@ -84,8 +84,21 @@ export function OrderHistoryScreen() {
             <ul className="text-sm text-navy/70 space-y-0.5 mb-3">
               {order.items.map((item, i) => (
                 <li key={i}>
-                  {item.quantity}&times; {item.name}
+                  {item.quantity}&times; {item.is_bundle && <span className="text-navy/50">[Bundle] </span>}
+                  {item.name}
                   {item.notes && <span className="text-navy/50 italic"> &mdash; "{item.notes}"</span>}
+                  {/* Frozen at order time — stays itself, not flattened into
+                      its constituents, even if the bundle was later edited
+                      or deleted (see apps/orders/models.OrderItem's
+                      bundle_items_snapshot). Reorder currently skips bundle
+                      lines (see useReorder.ts) — same "no longer available"
+                      treatment as a since-deleted menu item, flagged as a
+                      deliberate scope cutoff, not an oversight. */}
+                  {item.is_bundle && item.bundle_items_snapshot.length > 0 && (
+                    <span className="block text-xs text-navy/50">
+                      {item.bundle_items_snapshot.map((c) => `${c.quantity}× ${c.name}`).join(", ")}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

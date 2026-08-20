@@ -70,6 +70,7 @@
     "genericError": "حدث خطأ ما. حاول مرة أخرى.",
     "refuseReasonPlaceholder": "السبب (اختياري) — مثال: غير متوفر في المخزون",
     "studentWillSee": "سيرى الطالب: \"{{message}}\"",
+    "bundleLabel": "وجبة",
     "refuse": "رفض",
     "refusing": "جارٍ الرفض…",
     "confirmRefuse": "تأكيد الرفض",
@@ -106,7 +107,11 @@
     "menuItems": "عناصر القائمة",
     "addItem": "+ إضافة عنصر",
     "menuItemsLoadError": "تعذّر تحميل عناصر القائمة.",
-    "noMenuItemsYet": "لا توجد عناصر في القائمة بعد."
+    "noMenuItemsYet": "لا توجد عناصر في القائمة بعد.",
+    "bundles": "الوجبات المجمّعة",
+    "addBundle": "+ إضافة وجبة",
+    "bundlesLoadError": "تعذّر تحميل الوجبات المجمّعة.",
+    "noBundlesYet": "لا توجد وجبات مجمّعة بعد."
   },
   "dealForm": {
     "editTitle": "تعديل Happy Hour",
@@ -152,5 +157,21 @@
     "updateError": "تعذّر تحديث العنصر. حاول مرة أخرى.",
     "removeError": "تعذّر إزالة العنصر. حاول مرة أخرى.",
     "availableLabel": "{{name}} متوفر"
+  },
+  "bundleForm": {
+    "editTitle": "تعديل الوجبة",
+    "newTitle": "وجبة جديدة",
+    "namePlaceholder": "الاسم، مثال: برجر + بطاطس + مشروب",
+    "pricePlaceholder": "السعر (مثال: 8.00)",
+    "itemsLabel": "العناصر المشمولة",
+    "noMenuItems": "أضف عناصر القائمة أولاً لإنشاء وجبة.",
+    "decrease": "تقليل {{name}}",
+    "increase": "زيادة {{name}}",
+    "saveError": "تعذّر حفظ الوجبة. حاول مرة أخرى."
+  },
+  "bundleRow": {
+    "updateError": "تعذّر تحديث الوجبة. حاول مرة أخرى.",
+    "removeError": "تعذّر إزالة الوجبة. حاول مرة أخرى.",
+    "availableLabel": "{{name}} متوفرة"
   }
 }

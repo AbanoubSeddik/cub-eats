@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import type { ActiveDeal, MenuItem, RestaurantMenu } from "../lib/types";
-import { useCart } from "../context/CartContext";
+import type { ActiveDeal, Bundle, MenuItem, RestaurantMenu } from "../lib/types";
+import { useCart, bundleLineId, menuItemLineId } from "../context/CartContext";
 import { Button, Card, Sheet } from "../components/ui";
 import { restaurantAccent } from "../lib/identity";
 import { flyToCart } from "../lib/flyToCart";
@@ -13,12 +13,17 @@ function dealDiscountLabel(deal: ActiveDeal): string {
   return deal.discount_type === "percentage" ? `${deal.discount_value}% off` : `€${deal.discount_value} off`;
 }
 
+// A pending add that was blocked by the cross-restaurant guard — either a
+// plain menu item or a whole bundle, resolved the same way once the user
+// confirms the "start new cart?" sheet.
+type PendingAdd = { kind: "menu_item"; item: MenuItem } | { kind: "bundle"; bundle: Bundle };
+
 export function RestaurantMenuScreen() {
   const { id } = useParams<{ id: string }>();
   const restaurantId = Number(id);
   const [menu, setMenu] = useState<RestaurantMenu | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pendingItem, setPendingItem] = useState<MenuItem | null>(null);
+  const [pendingAdd, setPendingAdd] = useState<PendingAdd | null>(null);
   const cart = useCart();
   const navigate = useNavigate();
 
@@ -34,7 +39,14 @@ export function RestaurantMenuScreen() {
   const accent = useMemo(() => (menu ? restaurantAccent(menu.name, theme === "dark") : null), [menu, theme]);
 
   const quantityFor = (menuItemId: number) =>
-    cart.restaurant?.id === restaurantId ? cart.lines.find((l) => l.menuItem.id === menuItemId)?.quantity ?? 0 : 0;
+    cart.restaurant?.id === restaurantId
+      ? cart.lines.find((l) => l.kind === "menu_item" && l.menuItem.id === menuItemId)?.quantity ?? 0
+      : 0;
+
+  const bundleQuantityFor = (bundleId: number) =>
+    cart.restaurant?.id === restaurantId
+      ? cart.lines.find((l) => l.kind === "bundle" && l.bundle.id === bundleId)?.quantity ?? 0
+      : 0;
 
   // Shared by both the tap "Add"/"+" buttons and the swipe-right shortcut
   // (SwipeableRow) — same cross-restaurant confirm + fly-to-cart animation
@@ -44,20 +56,35 @@ export function RestaurantMenuScreen() {
     if (!menu || !menu.is_active) return;
     const ok = cart.addItem({ id: menu.id, name: menu.name, image_url: menu.image_url }, menuItem);
     if (!ok) {
-      setPendingItem(menuItem);
+      setPendingAdd({ kind: "menu_item", item: menuItem });
+      return;
+    }
+    flyToCart(sourceEl);
+  };
+
+  // Same one-tap-fast intent as performAdd — a bundle is added as a whole
+  // unit in one tap, no re-opened picker (the picker only exists on the
+  // restaurant dashboard, where the bundle is defined, not here).
+  const performAddBundle = (bundle: Bundle, sourceEl: HTMLElement) => {
+    if (!menu || !menu.is_active) return;
+    const ok = cart.addBundle({ id: menu.id, name: menu.name, image_url: menu.image_url }, bundle);
+    if (!ok) {
+      setPendingAdd({ kind: "bundle", bundle });
       return;
     }
     flyToCart(sourceEl);
   };
 
   const handleAdd = (menuItem: MenuItem, event: MouseEvent<HTMLButtonElement>) => performAdd(menuItem, event.currentTarget);
+  const handleAddBundle = (bundle: Bundle, event: MouseEvent<HTMLButtonElement>) => performAddBundle(bundle, event.currentTarget);
 
   const confirmReplace = () => {
-    if (!menu || !pendingItem) return;
+    if (!menu || !pendingAdd) return;
     const restaurant = { id: menu.id, name: menu.name, image_url: menu.image_url };
     cart.replaceRestaurant(restaurant);
-    cart.addItem(restaurant, pendingItem);
-    setPendingItem(null);
+    if (pendingAdd.kind === "bundle") cart.addBundle(restaurant, pendingAdd.bundle);
+    else cart.addItem(restaurant, pendingAdd.item);
+    setPendingAdd(null);
   };
 
   return (
@@ -113,6 +140,61 @@ export function RestaurantMenuScreen() {
             </div>
           )}
 
+          {/* Bundles get their own visual presence, distinct from
+              individual items — a Label-scale "Bundle" tag plus a listing
+              of what's included, since these are one fixed-price sellable
+              unit, not just another menu row (see CartContext's
+              BundleCartLine and CLAUDE.md's "Bundle meals" section). */}
+          {menu.bundles.length > 0 && (
+            <div className="mb-5">
+              <h2 className="text-label text-navy/50 mb-2">Bundles</h2>
+              <div className="space-y-sm">
+                {menu.bundles.map((bundle) => {
+                  const quantity = bundleQuantityFor(bundle.id);
+                  return (
+                    <Card key={bundle.id} className={`flex items-center gap-3 ${menu.is_active ? "" : "opacity-60"}`}>
+                      {bundle.image_url && (
+                        <img src={bundle.image_url} alt={bundle.name} className="h-16 w-16 rounded-lg object-cover shrink-0" />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-label text-navy/40">Bundle</p>
+                        <p className="text-base font-medium text-navy">{bundle.name}</p>
+                        <p className="text-xs text-navy/50 truncate">
+                          {bundle.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
+                        </p>
+                        <p className="text-price text-navy/70">&euro;{bundle.price}</p>
+                      </div>
+
+                      {!menu.is_active ? null : quantity === 0 ? (
+                        <Button variant="secondary" size="sm" onClick={(e) => handleAddBundle(bundle, e)}>
+                          Add
+                        </Button>
+                      ) : (
+                        <div className="flex items-center gap-3 shrink-0">
+                          <button
+                            onClick={() => cart.updateQuantity(bundleLineId(bundle.id), quantity - 1)}
+                            className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                            aria-label="Decrease quantity"
+                          >
+                            −
+                          </button>
+                          <span className="w-4 text-center font-medium text-navy">{quantity}</span>
+                          <button
+                            onClick={(e) => handleAddBundle(bundle, e)}
+                            className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                            aria-label="Increase quantity"
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {menu.menu_items.length === 0 && <p className="text-sm text-navy/50">No items available right now.</p>}
 
           <div className="space-y-sm">
@@ -146,7 +228,7 @@ export function RestaurantMenuScreen() {
                     ) : (
                       <div className="flex items-center gap-3">
                         <button
-                          onClick={() => cart.updateQuantity(item.id, quantity - 1)}
+                          onClick={() => cart.updateQuantity(menuItemLineId(item.id), quantity - 1)}
                           className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
                           aria-label="Decrease quantity"
                         >
@@ -170,12 +252,12 @@ export function RestaurantMenuScreen() {
         </>
       )}
 
-      <Sheet open={!!pendingItem} onClose={() => setPendingItem(null)} title="Start a new cart?">
+      <Sheet open={!!pendingAdd} onClose={() => setPendingAdd(null)} title="Start a new cart?">
         <p className="text-body text-navy/70 mb-4">
           Your cart has items from {cart.restaurant?.name}. Adding from {menu?.name} will clear it.
         </p>
         <div className="flex gap-2">
-          <Button variant="secondary" fullWidth onClick={() => setPendingItem(null)}>
+          <Button variant="secondary" fullWidth onClick={() => setPendingAdd(null)}>
             Cancel
           </Button>
           <Button variant="primary" fullWidth onClick={confirmReplace}>

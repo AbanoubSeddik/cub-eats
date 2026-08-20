@@ -39,12 +39,32 @@ export interface ActiveDeal {
   ends_at: string;
 }
 
+export interface BundleItem {
+  menu_item_id: number;
+  name: string;
+  price: string;
+  quantity: number;
+}
+
+// A fixed-price combo of the restaurant's own menu items (e.g. "Burger +
+// Fries + Drink — €8") — one sellable unit, not a detection layer over
+// individually-added items (see CartContext's BundleCartLine).
+export interface Bundle {
+  id: number;
+  name: string;
+  price: string;
+  is_available: boolean;
+  image_url: string | null;
+  items: BundleItem[];
+}
+
 export interface RestaurantMenu {
   id: number;
   name: string;
   image_url: string | null;
   is_active: boolean;
   menu_items: MenuItem[];
+  bundles: Bundle[];
   active_deal: ActiveDeal | null;
 }
 
@@ -59,6 +79,8 @@ export interface OrderItem {
   price: string;
   quantity: number;
   notes: string | null;
+  is_bundle: boolean;
+  bundle_items_snapshot: { name: string; quantity: number }[];
 }
 
 export interface OrderDropPoint {
@@ -92,10 +114,13 @@ export interface Order {
 
 export interface OrderHistoryItem {
   menu_item_id: number | null;
+  bundle_id: number | null;
   name: string;
   price: string;
   quantity: number;
   notes: string | null;
+  is_bundle: boolean;
+  bundle_items_snapshot: { name: string; quantity: number }[];
 }
 
 export interface OrderHistoryEntry {

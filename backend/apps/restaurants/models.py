@@ -117,6 +117,51 @@ class Deal(models.Model):
         return min(raw, subtotal).quantize(Decimal("0.01"))
 
 
+class Bundle(models.Model):
+    """A fixed-price combo of the restaurant's own menu items (e.g. "Burger +
+    Fries + Drink — €8") — un-defers the bundling/combo-pricing feature
+    explicitly scoped out of the earlier Deals/Offers work (see CLAUDE.md:
+    a Deal discounts whatever's in the cart, a Bundle is its own sellable
+    unit at a fixed combined price — architecturally separate, as flagged
+    back then).
+
+    A Bundle is one sellable unit, not a detection layer over individually-
+    added items: adding "2x" a bundle means 2 full bundles, not 2 of each
+    constituent. See BundleItem for what's inside, and
+    apps/orders/models.OrderItem's bundle/is_bundle/bundle_items_snapshot
+    fields for how a bundle is snapshotted onto a past order — same
+    audit-trail principle already used for MenuItem and Deal."""
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="bundles")
+    name = models.CharField(max_length=150)
+    price = models.DecimalField(max_digits=6, decimal_places=2)
+    is_available = models.BooleanField(default=True)
+    image = models.ImageField(upload_to="bundles/", null=True, blank=True)
+    # Legacy — same reasoning as Restaurant.image_url/MenuItem.image_url above.
+    image_url = models.URLField(max_length=500, null=True, blank=True, help_text="Legacy — use the Image upload field instead.")
+
+    def __str__(self):
+        return f"{self.name} ({self.restaurant.name})"
+
+
+class BundleItem(models.Model):
+    """One constituent line of a Bundle — "2x Fries", say. on_delete=CASCADE
+    on menu_item (not SET_NULL/PROTECT): this is a *live product
+    definition*, not order history — if a restaurant deletes a menu item
+    that's part of a bundle, that bundle simply loses that constituent
+    (dashboard staff can then edit the bundle), the same way deleting a
+    menu item elsewhere in this app is always allowed and non-destructive
+    to anything except itself. Contrast with OrderItem.bundle below, which
+    IS historical data and stays SET_NULL + snapshotted."""
+
+    bundle = models.ForeignKey(Bundle, on_delete=models.CASCADE, related_name="bundle_items")
+    menu_item = models.ForeignKey(MenuItem, on_delete=models.CASCADE, related_name="bundle_items")
+    quantity = models.PositiveIntegerField(default=1)
+
+    def __str__(self):
+        return f"{self.quantity}x {self.menu_item.name}"
+
+
 class Driver(models.Model):
     """Restaurant-scoped driver identity — same magic-link token pattern as
     Restaurant.dashboard_token (see CLAUDE.md's Auth section): no account

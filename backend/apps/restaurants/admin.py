@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import Deal, Driver, MenuItem, Restaurant
+from .models import Bundle, BundleItem, Deal, Driver, MenuItem, Restaurant
 
 
 def image_preview(obj):
@@ -48,6 +48,19 @@ class MenuItemAdmin(admin.ModelAdmin):
 class DealAdmin(admin.ModelAdmin):
     list_display = ("title", "restaurant", "discount_type", "discount_value", "starts_at", "ends_at")
     list_filter = ("restaurant", "discount_type")
+
+
+class BundleItemInline(admin.TabularInline):
+    model = BundleItem
+    extra = 1
+
+
+@admin.register(Bundle)
+class BundleAdmin(admin.ModelAdmin):
+    list_display = ("name", "restaurant", "price", "is_available", image_preview)
+    list_filter = ("restaurant", "is_available")
+    readonly_fields = (image_preview,)
+    inlines = [BundleItemInline]
 
 
 @admin.action(description="Regenerate driver token (invalidates the old link)")

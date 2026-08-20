@@ -104,7 +104,14 @@ export const api = {
       // server decides this itself from the student's own balance, this
       // is never a client-side choice.
       payment_intent_id?: string;
-      items: { menu_item_id: number; quantity: number; notes?: string }[];
+      // Each line is either a plain menu item OR a bundle (mutually
+      // exclusive, enforced server-side too — see OrderItemInputSerializer)
+      // — a bundle is one sellable unit, quantity multiplies the whole
+      // bundle, never its constituents.
+      items: (
+        | { menu_item_id: number; bundle_id?: undefined; quantity: number; notes?: string }
+        | { bundle_id: number; menu_item_id?: undefined; quantity: number; notes?: string }
+      )[];
     },
   ) =>
     request<Order>("/api/orders/", {

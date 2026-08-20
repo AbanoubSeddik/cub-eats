@@ -243,10 +243,17 @@ export function OrderStatusScreen() {
             <li key={i}>
               <div className="flex justify-between">
                 <span>
-                  {item.quantity}&times; {item.name}
+                  {item.quantity}&times; {item.is_bundle && <span className="text-navy/50">[Bundle] </span>}
+                  {item.name}
                 </span>
                 <span>&euro;{(parseFloat(item.price) * item.quantity).toFixed(2)}</span>
               </div>
+              {/* Frozen at order time (see apps/orders/models.OrderItem's
+                  bundle_items_snapshot) — stays correct even if the bundle
+                  was later edited or deleted. */}
+              {item.is_bundle && item.bundle_items_snapshot.length > 0 && (
+                <p className="text-xs text-navy/50">{item.bundle_items_snapshot.map((c) => `${c.quantity}× ${c.name}`).join(", ")}</p>
+              )}
               {item.notes && <p className="text-xs text-navy/50 italic">"{item.notes}"</p>}
             </li>
           ))}

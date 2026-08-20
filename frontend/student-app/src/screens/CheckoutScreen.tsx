@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { Elements } from "@stripe/react-stripe-js";
-import { useCart } from "../context/CartContext";
+import { useCart, cartLineId } from "../context/CartContext";
 import { useDeliveryLocation } from "../context/LocationContext";
 import { useAuth } from "../context/AuthContext";
 import { api, ApiError } from "../lib/api";
@@ -121,7 +121,11 @@ export function CheckoutScreen() {
       drop_point_id: selected.dropPoint.id,
       payment_method: paymentMethod,
       payment_intent_id: paymentIntentId,
-      items: cart.lines.map((line) => ({ menu_item_id: line.menuItem.id, quantity: line.quantity, notes: line.notes })),
+      items: cart.lines.map((line) =>
+        line.kind === "bundle"
+          ? { bundle_id: line.bundle.id, quantity: line.quantity }
+          : { menu_item_id: line.menuItem.id, quantity: line.quantity, notes: line.notes },
+      ),
     });
     orderPlacedRef.current = true;
     cart.clear();
@@ -163,17 +167,25 @@ export function CheckoutScreen() {
             ("menu rows flatten to hairline dividers once a list is long, to
             avoid card fatigue") applies here, not there. */}
         <ul className="text-sm text-navy/80 mb-2 divide-y divide-navy/10">
-          {cart.lines.map((line) => (
-            <li key={line.menuItem.id} className="py-1.5 first:pt-0 last:pb-0">
-              <div className="flex justify-between">
-                <span>
-                  {line.quantity}&times; {line.menuItem.name}
-                </span>
-                <span>&euro;{(parseFloat(line.menuItem.price) * line.quantity).toFixed(2)}</span>
-              </div>
-              {line.notes && <p className="text-xs text-navy/50 italic mt-0.5">"{line.notes}"</p>}
-            </li>
-          ))}
+          {cart.lines.map((line) => {
+            const name = line.kind === "bundle" ? line.bundle.name : line.menuItem.name;
+            const price = line.kind === "bundle" ? line.bundle.price : line.menuItem.price;
+            return (
+              <li key={cartLineId(line)} className="py-1.5 first:pt-0 last:pb-0">
+                <div className="flex justify-between">
+                  <span>
+                    {line.quantity}&times; {line.kind === "bundle" && <span className="text-navy/50">[Bundle] </span>}
+                    {name}
+                  </span>
+                  <span>&euro;{(parseFloat(price) * line.quantity).toFixed(2)}</span>
+                </div>
+                {line.kind === "bundle" && (
+                  <p className="text-xs text-navy/50 mt-0.5">{line.bundle.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
+                )}
+                {line.kind === "menu_item" && line.notes && <p className="text-xs text-navy/50 italic mt-0.5">"{line.notes}"</p>}
+              </li>
+            );
+          })}
         </ul>
         <div className="flex justify-between text-sm font-medium text-navy border-t border-navy/10 pt-2">
           <span>Food subtotal (pay on delivery)</span>

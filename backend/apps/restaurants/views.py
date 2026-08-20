@@ -1,3 +1,5 @@
+import json
+
 from django.utils import timezone as django_timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -9,10 +11,12 @@ from apps.students.models import Student
 from apps.students.push import send_push_to_students
 
 from .authentication import DashboardTokenAuthentication
-from .models import Deal, DiscountType, Driver, MenuItem, Restaurant
+from .models import Bundle, Deal, DiscountType, Driver, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
 from .serializers import (
     ActiveDealSerializer,
+    BundleSerializer,
+    DashboardBundleWriteSerializer,
     DashboardDealWriteSerializer,
     DashboardMenuItemWriteSerializer,
     DealSerializer,
@@ -138,6 +142,99 @@ class DashboardMenuItemDetailView(APIView):
         if item is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         item.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _parse_bundle_items(data):
+    """Bundle create/update always goes through multipart (an image may be
+    attached, same posture as menu items) — a nested list-of-objects field
+    like `items` doesn't survive multipart/form-encoding on its own, so the
+    frontend JSON-stringifies it into a single form field and this unpacks
+    it back into a real list before the serializer ever sees it. A plain
+    JSON body (no image) already has `items` as a real list, so this is a
+    no-op in that case. Returns None on malformed JSON so the caller can
+    respond 400 instead of handing the serializer a raw string.
+
+    Real bug caught live: reassigning the parsed list back into `data` isn't
+    enough on its own when `data` is still a QueryDict (multipart's
+    request.data) — DRF's nested `items` field is a ListSerializer, and
+    ListSerializer.get_value() special-cases any dict-like with a
+    `getlist()` method (html.is_html_input) by parsing bracket-notation
+    keys ("items[0][menu_item_id]") instead of just reading the value at
+    "items", no matter what that value actually is. A QueryDict keeps
+    `getlist()` even after mutation, so the assigned list was silently
+    ignored and the field validated as missing. Rebuilding a genuine plain
+    dict (no `getlist`) sidesteps that special-casing entirely."""
+    items = data.get("items")
+    if isinstance(items, str):
+        try:
+            parsed = json.loads(items)
+        except (TypeError, ValueError):
+            return None
+    else:
+        parsed = items
+    plain = {key: data[key] for key in data}
+    plain["items"] = parsed
+    return plain
+
+
+class DashboardBundlesView(APIView):
+    """GET/POST /api/dashboard/bundles/ — the authenticated restaurant's own
+    bundles (fixed-price combos of their own menu items — see models.Bundle).
+    Same shape as DashboardMenuItemsView/DashboardDealsView: GET returns
+    every bundle (available or not, staff need to re-enable one), POST
+    creates one scoped to this restaurant."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        bundles = request.user.bundles.all().order_by("name").prefetch_related("bundle_items__menu_item")
+        return Response(BundleSerializer(bundles, many=True, context={"request": request}).data)
+
+    def post(self, request):
+        data = _parse_bundle_items(request.data.copy())
+        if data is None:
+            return Response({"items": "Invalid items payload."}, status=status.HTTP_400_BAD_REQUEST)
+        # Same DRF multipart-checkbox quirk as DashboardMenuItemsView.post —
+        # see that method's docstring for the full explanation.
+        data.setdefault("is_available", True)
+        serializer = DashboardBundleWriteSerializer(data=data, context={"restaurant": request.user})
+        serializer.is_valid(raise_exception=True)
+        bundle = serializer.save()
+        return Response(BundleSerializer(bundle, context={"request": request}).data, status=status.HTTP_201_CREATED)
+
+
+class DashboardBundleDetailView(APIView):
+    """PATCH/DELETE /api/dashboard/bundles/<id>/ — same cross-restaurant
+    404-not-403 scoping as DashboardMenuItemDetailView/DashboardDealDetailView.
+    Deleting a bundle is safe for order history: OrderItem.bundle is
+    on_delete=SET_NULL, and is_bundle/bundle_items_snapshot are already
+    frozen onto the order at placement time (see apps/orders/models.py)."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get_scoped_bundle(self, request, pk):
+        return Bundle.objects.filter(pk=pk, restaurant=request.user).first()
+
+    def patch(self, request, pk):
+        bundle = self.get_scoped_bundle(request, pk)
+        if bundle is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        data = _parse_bundle_items(request.data.copy())
+        if data is None:
+            return Response({"items": "Invalid items payload."}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = DashboardBundleWriteSerializer(bundle, data=data, partial=True, context={"restaurant": request.user})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(BundleSerializer(bundle, context={"request": request}).data)
+
+    def delete(self, request, pk):
+        bundle = self.get_scoped_bundle(request, pk)
+        if bundle is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        bundle.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

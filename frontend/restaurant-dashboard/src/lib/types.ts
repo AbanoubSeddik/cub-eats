@@ -6,6 +6,8 @@ export interface OrderItem {
   price: string;
   quantity: number;
   notes: string | null;
+  is_bundle: boolean;
+  bundle_items_snapshot: { name: string; quantity: number }[];
 }
 
 export interface OrderDropPoint {
@@ -67,4 +69,20 @@ export interface Driver {
   name: string;
   token: string;
   is_active: boolean;
+}
+
+export interface BundleItem {
+  menu_item_id: number;
+  name: string;
+  price: string;
+  quantity: number;
+}
+
+export interface Bundle {
+  id: number;
+  name: string;
+  price: string;
+  is_available: boolean;
+  image_url: string | null;
+  items: BundleItem[];
 }

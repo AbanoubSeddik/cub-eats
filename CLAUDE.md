@@ -1123,11 +1123,10 @@ remains deferred, this is scoped to a restaurant managing only their own data. F
 Stage 2's UI would have a home to live inside — see Stage 2 below, also now done, built into this
 same Manage tab as intended.
 
-**Bundling/combo pricing (e.g. "burger + fries + drink for €8") — confirmed addable later without
-reworking the flat-discount Deal model**, they're architecturally separate (a Deal discounts
-whatever's in the cart; a bundle would be its own model — a defined item set at a fixed combined
-price, detected against the cart at checkout). Deliberately kept as a separate future stage rather
-than folded into Stage 2, to keep that slice bounded.
+**Bundling/combo pricing (e.g. "burger + fries + drink for €8") — DONE, un-deferred from this
+paragraph's original flag.** See the dedicated "Bundle meals" section below for full detail —
+confirmed exactly as predicted here: a separate `Bundle` model, architecturally distinct from
+`Deal` (a Deal discounts whatever's in the cart; a Bundle is its own fixed-price sellable unit).
 
 **Consent question resolved: a Settings screen with granular per-category notification
 preferences — DONE, committed `1269242`.** (Not a binary ship-as-is-or-gate decision.) Two
@@ -1327,6 +1326,103 @@ no new model, no new backend concept.
   correctly discounted to €1.30 off (20%) during the deal's real active window. All test data (2
   deals across two attempts, 1 order, 1 student) cleaned up after verification. Backend checks
   (`manage.py check`, `makemigrations --check`) and the restaurant-dashboard build (`tsc -b` +
+  `vite build`) clean throughout.
+
+## Bundle meals
+
+**DONE.** Un-defers the bundling/combo-pricing feature explicitly scoped out of the earlier
+Deals/Offers work (see that section's flag above) — a fixed-price combo of a restaurant's own menu
+items (e.g. "Burger + Fries + Drink — €8"), architecturally separate from `Deal`: a Deal discounts
+whatever's already in the cart, a Bundle is its own sellable unit at a fixed combined price.
+
+- **Data model** (`apps/restaurants/models.py`): `Bundle` (restaurant FK, name, `price`,
+  `is_available`, real `ImageField` + legacy `image_url` — same pattern as `MenuItem`) and
+  `BundleItem` (bundle FK, menu_item FK, quantity — the constituent set). `BundleItem.menu_item` is
+  deliberately `on_delete=CASCADE`, not `SET_NULL`/`PROTECT`: a Bundle is a *live product
+  definition*, not order history, so deleting a menu item that's part of a bundle just drops that
+  constituent (staff can re-edit the bundle) — the same "always allowed, non-destructive to anything
+  but itself" posture as deleting a menu item everywhere else in this app. Contrast with `OrderItem`
+  below, which genuinely is historical data.
+- **`OrderItem` extended, not replaced** — a line is either a plain menu item OR a bundle, never
+  both (a bundle is one sellable unit; quantity multiplies the whole bundle, never its
+  constituents). Added `bundle` (SET_NULL FK, reference-only, same pattern as `menu_item`),
+  `is_bundle` (the actual discriminator — stays correct even after SET_NULL clears `bundle_id` on
+  deletion, unlike checking `bundle_id is not None`), and `bundle_items_snapshot` (JSON list of
+  `{name, quantity}` — the constituent freeze). Same audit-trail principle already used for
+  `MenuItem`'s and `Deal`'s snapshots: a bundle later edited or deleted never retroactively changes
+  a past order.
+- **Backend — order placement**: `OrderItemInputSerializer` accepts `menu_item_id` OR `bundle_id`
+  per line (mutually exclusive, validated); `OrderCreateSerializer.validate_items` resolves both
+  against the restaurant's available items/bundles in one pass. `place_order()`'s `_build_order_item`
+  helper branches on `isinstance(sellable, Bundle)` to snapshot correctly; a bundle's own price
+  counts toward the same food subtotal a Happy Hour deal discounts, no special-casing needed there.
+- **Backend — dashboard CRUD**: `DashboardBundlesView`/`DashboardBundleDetailView`
+  (`/api/dashboard/bundles/`), same 404-not-403 cross-restaurant scoping and multipart-image-upload
+  posture as menu items. `DashboardBundleWriteSerializer`'s `items` field validates every
+  `menu_item_id` belongs to the same restaurant (same posture as `OrderCreateSerializer`), and on
+  update fully *replaces* the bundle's constituent set rather than diffing — matches how the
+  dashboard form always submits the picker's complete current state.
+- **Real bug found and fixed during live verification, not theoretical**: creating a bundle via the
+  dashboard failed every time with `{"items": ["This field is required."]}`, even though the
+  frontend genuinely sent a non-empty `items` array (JSON-stringified into one multipart form field,
+  the same workaround this endpoint needs for a nested list to survive multipart encoding alongside
+  an optional image upload). The bug: DRF's nested `items` field is a `ListSerializer`, and
+  `ListSerializer.get_value()` special-cases *any* dict-like object exposing a `getlist()` method
+  (`html.is_html_input()`) by parsing bracket-notation keys (`items[0][menu_item_id]`) instead of
+  reading a plain value — and `request.data` for a multipart request is a Django `QueryDict`, which
+  keeps `getlist()` even after being copied and mutated. Reassigning the parsed Python list back
+  into that same QueryDict (`data["items"] = parsed_list`) was therefore silently ignored; DRF never
+  even looked at it. Fixed in `_parse_bundle_items()` by rebuilding a genuine plain `dict` (no
+  `getlist`) before handing it to the serializer, sidestepping the special-casing entirely. Caught
+  live (not by inspection) — first save attempt in-browser reproduced the exact error, fixed, and
+  the retry succeeded with the real bundle correctly created and its constituents echoed back.
+- **Public menu endpoint**: `RestaurantMenuSerializer` gains a `bundles` field (available bundles
+  only, same `is_available` filter as `menu_items`) so the student app can browse them without a
+  second request.
+- **Restaurant dashboard UI**: new "Bundles" section in the Manage tab, right after Menu Items (it's
+  built from that same list) — `BundleForm` (name, price, an inline item picker with a +/− quantity
+  stepper per existing menu item, optional image) + `BundleRow` (availability `Switch`, constituent
+  list, edit/remove), same CRUD-section pattern as Menu Items/Happy Hour. `OrderCard` on the Queue
+  tab renders a bundle line as a distinct grouped unit — `[Bundle] name` plus an indented
+  constituent list — so kitchen staff see exactly what to prepare, not just a price. Localized
+  across all 4 dashboard languages (English "Bundle"/"Bundles", German/Turkish "Kombi"/"Kombis" —
+  the idiomatic loanword both languages already use for a fast-food combo meal, not a literal
+  translation of "bundle" — Arabic "وجبة"/"الوجبات المجمّعة", matching Arabic fast-food usage for a
+  combo meal). Key-parity verified across all four locale files after the addition.
+- **Student app**: `RestaurantMenuScreen` gets a dedicated "Bundles" section (Label-scale "Bundle"
+  tag, name, constituent list, fixed price, one-tap Add with its own quantity stepper — same fast
+  interaction as a regular menu item, not a slower picker flow). `CartContext`'s `CartLine` became a
+  discriminated union (`MenuItemCartLine | BundleCartLine`) instead of assuming every line is a menu
+  item; `cartLineId()`/`menuItemLineId()`/`bundleLineId()` give every line a stable, kind-prefixed
+  identity (menu item ids and bundle ids are independent sequences — a bare numeric id could
+  collide between the two) used everywhere a line is looked up or updated. Cart/Checkout/Tracking/
+  History all render a bundle line as itself — `[Bundle] name` plus its constituents — never
+  flattened into separate per-constituent lines with individual prices, per the explicit ask.
+  Bundles deliberately don't support per-item notes (out of this feature's scope, matching the
+  backend snapshot) — the cart's note-editing UI simply doesn't render for a bundle line.
+- **Reorder — a deliberate, flagged scope cutoff, not an oversight**: `useReorder.ts`'s matching is
+  keyed on `menu_item_id`, which is `null` for a bundle `OrderItem` row — so a past bundle line is
+  automatically treated the same as a since-deleted menu item ("No longer available: X" in the
+  reorder preview, skipped rather than added). Extending reorder to also re-resolve and re-add past
+  bundles was judged out of scope for this pass (the request asked for correct *display* across
+  history, not full reorder-readd support for a second sellable kind) — flagged here for a future
+  pass if wanted, not silently decided.
+- **Verified live, fully end-to-end, nothing mocked**: created a real bundle ("Chicken Doner + Fries
+  Combo", 2× Chicken Doner + 1× Fries, €8.00) from Campus Kebab House's real existing menu items
+  through the actual dashboard UI (this is where the multipart/`ListSerializer` bug above was
+  caught and fixed live, not found by inspection), confirmed it on the real public menu endpoint,
+  added it to a real student cart alongside a plain menu item (Falafel Wrap) and confirmed both
+  render correctly with independent quantity steppers and a correct combined subtotal (€13.50) on
+  `RestaurantMenuScreen` and `CartScreen`. Confirmed the checkout order summary shows
+  `1× [Bundle] Chicken Doner + Fries Combo` with its constituents listed, separate from the plain
+  item line. Placed a real order via a genuinely confirmed Stripe test PaymentIntent (not mocked),
+  and confirmed the bundle rendered correctly — as itself, with the correct frozen constituents and
+  price — across all four remaining surfaces: the restaurant dashboard's Queue tab (kitchen view,
+  `[Bundle]` tag + indented constituent list), the student's tracking screen (`OrderStatusScreen`),
+  and the order history screen (`OrderHistoryScreen`), including confirming Reorder's graceful
+  "No longer available" skip for the bundle line described above. All test data (the order, a
+  temporary test student/session, and the verification bundle itself) cleaned up after verification.
+  Backend checks (`manage.py check`, `makemigrations --check`) and both frontend builds (`tsc -b` +
   `vite build`) clean throughout.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)

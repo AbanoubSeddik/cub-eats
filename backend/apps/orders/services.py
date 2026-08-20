@@ -7,7 +7,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.payments import stripe_client
-from apps.restaurants.models import Deal, Driver
+from apps.restaurants.models import Bundle, Deal, Driver
 from apps.students.models import Referral, Student
 from apps.students.push import send_push_to_students
 
@@ -52,6 +52,22 @@ class InvalidTransitionError(Exception):
     pass
 
 
+def _build_order_item(order, sellable, quantity, notes):
+    """Builds one (unsaved) OrderItem for place_order()'s bulk_create —
+    branches on whether this line is a Bundle or a plain MenuItem. Both
+    snapshot name/price the same way (see OrderItem's docstring); a bundle
+    additionally freezes is_bundle=True and a bundle_items_snapshot of its
+    constituents (quantity here is how many whole bundles, not
+    per-constituent — see place_order's own docstring)."""
+    if isinstance(sellable, Bundle):
+        snapshot = [{"name": bi.menu_item.name, "quantity": bi.quantity} for bi in sellable.bundle_items.all()]
+        return OrderItem(
+            order=order, bundle=sellable, name=sellable.name, price=sellable.price, quantity=quantity, notes=notes,
+            is_bundle=True, bundle_items_snapshot=snapshot,
+        )
+    return OrderItem(order=order, menu_item=sellable, name=sellable.name, price=sellable.price, quantity=quantity, notes=notes)
+
+
 class NoCreditAvailableError(Exception):
     """Raised only on a genuine race — the view already checked
     free_service_fee_credits > 0 before calling place_order(), this is a
@@ -65,9 +81,15 @@ class NoCreditAvailableError(Exception):
 def place_order(*, student, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount, consume_credit=False):
     """The only place an Order is created. `student` is the authenticated
     Student (resolved by the view via StudentTokenAuthentication). `items`
-    is an iterable of (MenuItem, quantity, notes) triples — already validated
-    (belongs to the restaurant, available) by the caller. `notes` is a
-    free-text per-item customization (e.g. "no onions"), None if not given.
+    is an iterable of (sellable, quantity, notes) triples — already validated
+    (belongs to the restaurant, available) by the caller. `sellable` is
+    either a MenuItem or a Bundle (duck-typed below via a plain
+    `isinstance` check — a bundle is one sellable unit, quantity multiplies
+    the whole bundle, never its constituents; see models.OrderItem's
+    docstring). `notes` is a free-text per-item customization (e.g. "no
+    onions"), None if not given — bundles don't currently support per-item
+    notes (out of this feature's scope), but the field is threaded through
+    harmlessly either way.
 
     `consume_credit`: the caller (PlaceOrderView) has already decided the
     service fee is being waived by a referral credit instead of charged via
@@ -94,9 +116,12 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
     # directly (not from the OrderItem rows created below) since those
     # don't exist yet; materialized to a list first since it's iterated
     # twice (here, then again for OrderItem.objects.bulk_create below) and
-    # callers may pass a one-shot generator.
+    # callers may pass a one-shot generator. A bundle's own fixed price
+    # counts toward the same food subtotal as any menu item — Deal doesn't
+    # distinguish the two, it just discounts whatever the order's food
+    # total comes to.
     items = list(items)
-    food_subtotal = sum((menu_item.price * quantity for menu_item, quantity, notes in items), Decimal("0"))
+    food_subtotal = sum((sellable.price * quantity for sellable, quantity, notes in items), Decimal("0"))
     deal = Deal.objects.filter(restaurant_id=restaurant_id, starts_at__lte=timezone.now(), ends_at__gte=timezone.now()).first()
     discount_amount = deal.compute_discount(food_subtotal) if deal else Decimal("0")
 
@@ -112,12 +137,7 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
         discount_amount=discount_amount,
     )
 
-    OrderItem.objects.bulk_create(
-        [
-            OrderItem(order=order, menu_item=menu_item, name=menu_item.name, price=menu_item.price, quantity=quantity, notes=notes)
-            for menu_item, quantity, notes in items
-        ]
-    )
+    OrderItem.objects.bulk_create([_build_order_item(order, sellable, quantity, notes) for sellable, quantity, notes in items])
 
     OrderStatusEvent.objects.create(order=order, from_status=None, to_status=OrderStatus.PLACED, actor=OrderActor.STUDENT)
 

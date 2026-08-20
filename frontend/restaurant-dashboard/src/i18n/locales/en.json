@@ -66,6 +66,7 @@
     "genericError": "Something went wrong. Try again.",
     "refuseReasonPlaceholder": "Reason (optional) — e.g. out of stock",
     "studentWillSee": "Student will see: \"{{message}}\"",
+    "bundleLabel": "Bundle",
     "refuse": "Refuse",
     "refusing": "Refusing…",
     "confirmRefuse": "Confirm refuse",
@@ -102,7 +103,11 @@
     "menuItems": "Menu items",
     "addItem": "+ Add item",
     "menuItemsLoadError": "Couldn't load menu items.",
-    "noMenuItemsYet": "No menu items yet."
+    "noMenuItemsYet": "No menu items yet.",
+    "bundles": "Bundles",
+    "addBundle": "+ Add bundle",
+    "bundlesLoadError": "Couldn't load bundles.",
+    "noBundlesYet": "No bundles yet."
   },
   "dealForm": {
     "editTitle": "Edit Happy Hour",
@@ -147,6 +152,22 @@
   "menuItemRow": {
     "updateError": "Couldn't update this item. Try again.",
     "removeError": "Couldn't remove this item. Try again.",
+    "availableLabel": "{{name}} available"
+  },
+  "bundleForm": {
+    "editTitle": "Edit bundle",
+    "newTitle": "New bundle",
+    "namePlaceholder": "Name, e.g. Burger + Fries + Drink",
+    "pricePlaceholder": "Price (e.g. 8.00)",
+    "itemsLabel": "Included items",
+    "noMenuItems": "Add menu items first to build a bundle.",
+    "decrease": "Decrease {{name}}",
+    "increase": "Increase {{name}}",
+    "saveError": "Couldn't save this bundle. Try again."
+  },
+  "bundleRow": {
+    "updateError": "Couldn't update this bundle. Try again.",
+    "removeError": "Couldn't remove this bundle. Try again.",
     "availableLabel": "{{name}} available"
   }
 }

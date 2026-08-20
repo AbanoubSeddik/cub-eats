@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.db import models
 
 from apps.locations.models import DropPoint
-from apps.restaurants.models import Deal, Driver, MenuItem, Restaurant
+from apps.restaurants.models import Bundle, Deal, Driver, MenuItem, Restaurant
 from apps.students.models import Student
 
 
@@ -124,19 +124,43 @@ class Order(models.Model):
 
 
 class OrderItem(models.Model):
-    """Snapshot of a menu item at order time — name/price/qty are copied in,
-    not live references, so later menu edits don't alter historical orders."""
+    """Snapshot of a menu item (or a bundle — see is_bundle below) at order
+    time — name/price/qty are copied in, not live references, so later menu
+    edits don't alter historical orders.
+
+    A line is either a plain menu item OR a bundle, never both — a bundle is
+    one sellable unit (quantity multiplies the whole bundle, not its
+    constituents). `menu_item`/`bundle` are both reference-only FKs
+    (SET_NULL, same pattern as each other and as Order.deal) for analytics;
+    `is_bundle` + `bundle_items_snapshot` are the actual frozen record, same
+    audit-trail principle as `name`/`price` themselves — a bundle edited or
+    deleted later must never retroactively change what a past order shows.
+    `is_bundle` (not just `bundle_id is not None`) is what a caller checks:
+    it stays correct even after SET_NULL clears `bundle_id` on deletion."""
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     menu_item = models.ForeignKey(
         MenuItem, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="order_items", help_text="Reference only, for analytics — not authoritative",
     )
+    bundle = models.ForeignKey(
+        Bundle, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="order_items", help_text="Reference only, for analytics — not authoritative. Set only when is_bundle is True.",
+    )
 
     name = models.CharField(max_length=150)
     price = models.DecimalField(max_digits=6, decimal_places=2)
     quantity = models.PositiveIntegerField(default=1)
     notes = models.TextField(null=True, blank=True, help_text="Per-item customization, e.g. \"no onions\"")
+
+    is_bundle = models.BooleanField(
+        default=False,
+        help_text="If True, name/price above are the Bundle's own (not a single menu item's) — bundle_items_snapshot holds what's inside.",
+    )
+    bundle_items_snapshot = models.JSONField(
+        default=list, blank=True,
+        help_text="Snapshot of the bundle's constituent items ([{'name': ..., 'quantity': ...}]) at order time — only meaningful when is_bundle is True.",
+    )
 
     def __str__(self):
         return f"{self.quantity}x {self.name}"

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useCart } from "../context/CartContext";
+import { useCart, cartLineId } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { useDeliveryLocation } from "../context/LocationContext";
 import { api } from "../lib/api";
@@ -23,8 +23,9 @@ export function CartScreen() {
   // flow (RestaurantMenuScreen's Add button, swipe-to-add) stays exactly
   // as fast as it was, with zero new UI in its path. Editable up until
   // checkout, matching the spec, since the cart is the one place a line
-  // exists continuously from add to order placement.
-  const [editingNoteFor, setEditingNoteFor] = useState<number | null>(null);
+  // exists continuously from add to order placement. Bundle lines don't
+  // get note UI at all — see CartContext's BundleCartLine.
+  const [editingNoteFor, setEditingNoteFor] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState("");
 
   useEffect(() => {
@@ -50,13 +51,13 @@ export function CartScreen() {
   const discountCents = activeDeal ? computeDiscountCents(cart.totalCents, activeDeal) : 0;
   const foodTotalCents = cart.totalCents - discountCents;
 
-  const startEditingNote = (menuItemId: number, currentNote: string) => {
+  const startEditingNote = (lineId: string, currentNote: string) => {
     setDraftNote(currentNote);
-    setEditingNoteFor(menuItemId);
+    setEditingNoteFor(lineId);
   };
 
-  const saveNote = (menuItemId: number) => {
-    cart.updateNotes(menuItemId, draftNote.trim());
+  const saveNote = (lineId: string) => {
+    cart.updateNotes(lineId, draftNote.trim());
     setEditingNoteFor(null);
   };
 
@@ -77,73 +78,84 @@ export function CartScreen() {
       <p className="text-sm text-navy/60 mb-4">{cart.restaurant?.name}</p>
 
       <div className="space-y-sm">
-        {cart.lines.map((line) => (
-          <SwipeableRow
-            key={line.menuItem.id}
-            direction="left"
-            actionColor="var(--color-diversity-red)"
-            actionLabel="Remove"
-            onTrigger={() => cart.updateQuantity(line.menuItem.id, 0)}
-          >
-            <Card>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-base font-medium text-navy">{line.menuItem.name}</p>
-                  <p className="text-price text-navy/70">&euro;{line.menuItem.price}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity - 1)}
-                    className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                    aria-label="Decrease quantity"
-                  >
-                    −
-                  </button>
-                  <span className="w-4 text-center font-medium text-navy">{line.quantity}</span>
-                  <button
-                    onClick={() => cart.updateQuantity(line.menuItem.id, line.quantity + 1)}
-                    className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                    aria-label="Increase quantity"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              {editingNoteFor === line.menuItem.id ? (
-                <div className="mt-2">
-                  <textarea
-                    value={draftNote}
-                    onChange={(e) => setDraftNote(e.target.value)}
-                    placeholder="e.g. no onions"
-                    rows={2}
-                    autoFocus
-                    className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-mobility-blue/40 focus:border-mobility-blue/40"
-                  />
-                  <div className="flex gap-2 mt-1.5">
-                    <button onClick={() => setEditingNoteFor(null)} className="text-xs text-navy/50 font-medium px-2 py-1">
-                      Cancel
+        {cart.lines.map((line) => {
+          const lineId = cartLineId(line);
+          const name = line.kind === "bundle" ? line.bundle.name : line.menuItem.name;
+          const price = line.kind === "bundle" ? line.bundle.price : line.menuItem.price;
+          return (
+            <SwipeableRow
+              key={lineId}
+              direction="left"
+              actionColor="var(--color-diversity-red)"
+              actionLabel="Remove"
+              onTrigger={() => cart.updateQuantity(lineId, 0)}
+            >
+              <Card>
+                <div className="flex items-center justify-between">
+                  <div>
+                    {/* Bundle lines get the same Label-scale "Bundle" tag as
+                        RestaurantMenuScreen's bundle rows, plus a listing of
+                        what's included — it stays itself, never flattened
+                        into its constituents as separate lines. */}
+                    {line.kind === "bundle" && <p className="text-label text-navy/40">Bundle</p>}
+                    <p className="text-base font-medium text-navy">{name}</p>
+                    {line.kind === "bundle" && (
+                      <p className="text-xs text-navy/50">{line.bundle.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
+                    )}
+                    <p className="text-price text-navy/70">&euro;{price}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => cart.updateQuantity(lineId, line.quantity - 1)}
+                      className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                      aria-label="Decrease quantity"
+                    >
+                      −
                     </button>
-                    <button onClick={() => saveNote(line.menuItem.id)} className="text-xs text-white font-medium bg-navy-solid rounded-full px-3 py-1">
-                      Save note
+                    <span className="w-4 text-center font-medium text-navy">{line.quantity}</span>
+                    <button
+                      onClick={() => cart.updateQuantity(lineId, line.quantity + 1)}
+                      className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
+                      aria-label="Increase quantity"
+                    >
+                      +
                     </button>
                   </div>
                 </div>
-              ) : line.notes ? (
-                <button
-                  onClick={() => startEditingNote(line.menuItem.id, line.notes)}
-                  className="mt-1.5 text-xs text-navy/60 text-left italic"
-                >
-                  "{line.notes}" &middot; <span className="not-italic font-medium">Edit</span>
-                </button>
-              ) : (
-                <button onClick={() => startEditingNote(line.menuItem.id, "")} className="mt-1.5 text-xs text-navy/50 font-medium">
-                  + Add a note
-                </button>
-              )}
-            </Card>
-          </SwipeableRow>
-        ))}
+
+                {line.kind === "menu_item" &&
+                  (editingNoteFor === lineId ? (
+                    <div className="mt-2">
+                      <textarea
+                        value={draftNote}
+                        onChange={(e) => setDraftNote(e.target.value)}
+                        placeholder="e.g. no onions"
+                        rows={2}
+                        autoFocus
+                        className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-mobility-blue/40 focus:border-mobility-blue/40"
+                      />
+                      <div className="flex gap-2 mt-1.5">
+                        <button onClick={() => setEditingNoteFor(null)} className="text-xs text-navy/50 font-medium px-2 py-1">
+                          Cancel
+                        </button>
+                        <button onClick={() => saveNote(lineId)} className="text-xs text-white font-medium bg-navy-solid rounded-full px-3 py-1">
+                          Save note
+                        </button>
+                      </div>
+                    </div>
+                  ) : line.notes ? (
+                    <button onClick={() => startEditingNote(lineId, line.notes)} className="mt-1.5 text-xs text-navy/60 text-left italic">
+                      "{line.notes}" &middot; <span className="not-italic font-medium">Edit</span>
+                    </button>
+                  ) : (
+                    <button onClick={() => startEditingNote(lineId, "")} className="mt-1.5 text-xs text-navy/50 font-medium">
+                      + Add a note
+                    </button>
+                  ))}
+              </Card>
+            </SwipeableRow>
+          );
+        })}
       </div>
 
       {/* Anchored full-width bar, not a floating Card — shadow points up

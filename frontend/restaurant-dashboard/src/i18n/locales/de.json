@@ -66,6 +66,7 @@
     "genericError": "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
     "refuseReasonPlaceholder": "Grund (optional) — z. B. nicht vorrätig",
     "studentWillSee": "Der Student sieht: „{{message}}\"",
+    "bundleLabel": "Kombi",
     "refuse": "Ablehnen",
     "refusing": "Wird abgelehnt…",
     "confirmRefuse": "Ablehnung bestätigen",
@@ -102,7 +103,11 @@
     "menuItems": "Menüartikel",
     "addItem": "+ Artikel hinzufügen",
     "menuItemsLoadError": "Menüartikel konnten nicht geladen werden.",
-    "noMenuItemsYet": "Noch keine Menüartikel."
+    "noMenuItemsYet": "Noch keine Menüartikel.",
+    "bundles": "Kombis",
+    "addBundle": "+ Kombi hinzufügen",
+    "bundlesLoadError": "Kombis konnten nicht geladen werden.",
+    "noBundlesYet": "Noch keine Kombis eingerichtet."
   },
   "dealForm": {
     "editTitle": "Happy Hour bearbeiten",
@@ -147,6 +152,22 @@
   "menuItemRow": {
     "updateError": "Artikel konnte nicht aktualisiert werden. Bitte erneut versuchen.",
     "removeError": "Artikel konnte nicht entfernt werden. Bitte erneut versuchen.",
+    "availableLabel": "{{name}} verfügbar"
+  },
+  "bundleForm": {
+    "editTitle": "Kombi bearbeiten",
+    "newTitle": "Neue Kombi",
+    "namePlaceholder": "Name, z. B. Burger + Pommes + Getränk",
+    "pricePlaceholder": "Preis (z. B. 8,00)",
+    "itemsLabel": "Enthaltene Artikel",
+    "noMenuItems": "Fügen Sie zuerst Menüartikel hinzu, um eine Kombi zu erstellen.",
+    "decrease": "{{name}} verringern",
+    "increase": "{{name}} erhöhen",
+    "saveError": "Kombi konnte nicht gespeichert werden. Bitte erneut versuchen."
+  },
+  "bundleRow": {
+    "updateError": "Kombi konnte nicht aktualisiert werden. Bitte erneut versuchen.",
+    "removeError": "Kombi konnte nicht entfernt werden. Bitte erneut versuchen.",
     "availableLabel": "{{name}} verfügbar"
   }
 }

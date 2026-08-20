@@ -1,4 +1,4 @@
-import type { Deal, DiscountType, Driver, MenuItem, Order, WhoAmI } from "./types";
+import type { Bundle, Deal, DiscountType, Driver, MenuItem, Order, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -106,6 +106,43 @@ export const api = {
   ) => request<Deal>(token, `/api/dashboard/deals/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }),
 
   deleteDeal: (token: string, id: number) => request<void>(token, `/api/dashboard/deals/${id}/`, { method: "DELETE" }),
+
+  listBundles: (token: string) => request<Bundle[]>(token, "/api/dashboard/bundles/"),
+
+  // `items` is JSON-stringified into a single form field rather than sent
+  // as real nested form fields — multipart/form-encoding doesn't carry a
+  // list-of-objects shape on its own, and this endpoint always goes
+  // through FormData (an image may be attached, same posture as
+  // createMenuItem above) even for a bundle with no photo. The backend
+  // (see apps/restaurants/views.py's _parse_bundle_items) unpacks it back
+  // into a real list before validating.
+  createBundle: (
+    token: string,
+    data: { name: string; price: string; items: { menu_item_id: number; quantity: number }[]; image?: File },
+  ) => {
+    const form = new FormData();
+    form.append("name", data.name);
+    form.append("price", data.price);
+    form.append("items", JSON.stringify(data.items));
+    if (data.image) form.append("image", data.image);
+    return request<Bundle>(token, "/api/dashboard/bundles/", { method: "POST", body: form });
+  },
+
+  updateBundle: (
+    token: string,
+    id: number,
+    changes: { name?: string; price?: string; is_available?: boolean; items?: { menu_item_id: number; quantity: number }[]; image?: File },
+  ) => {
+    const form = new FormData();
+    if (changes.name !== undefined) form.append("name", changes.name);
+    if (changes.price !== undefined) form.append("price", changes.price);
+    if (changes.is_available !== undefined) form.append("is_available", String(changes.is_available));
+    if (changes.items !== undefined) form.append("items", JSON.stringify(changes.items));
+    if (changes.image) form.append("image", changes.image);
+    return request<Bundle>(token, `/api/dashboard/bundles/${id}/`, { method: "PATCH", body: form });
+  },
+
+  deleteBundle: (token: string, id: number) => request<void>(token, `/api/dashboard/bundles/${id}/`, { method: "DELETE" }),
 
   listDrivers: (token: string) => request<Driver[]>(token, "/api/dashboard/drivers/"),
 
