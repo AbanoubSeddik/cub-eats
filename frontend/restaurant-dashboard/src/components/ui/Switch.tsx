@@ -24,8 +24,11 @@ export function Switch({ checked, onChange, disabled, label }: SwitchProps) {
         checked ? "bg-healthy-green" : "bg-navy/20"
       }`}
     >
+      {/* rtl:-translate-x-5 alongside the base translate-x-5 — a hard-coded
+          transform is the one thing here that doesn't auto-mirror under
+          dir="rtl" on its own (unlike the flex layout around it). */}
       <span
-        className={`h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ${checked ? "translate-x-5" : "translate-x-0"}`}
+        className={`h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ${checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
       />
     </button>
   );

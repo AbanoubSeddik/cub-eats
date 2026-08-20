@@ -1,0 +1,163 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "edit": "Edit",
+    "remove": "Remove",
+    "removing": "Removing…",
+    "confirmRemove": "Confirm remove",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "outForDelivery": "Out for Delivery"
+  },
+  "language": {
+    "label": "Language"
+  },
+  "layout": {
+    "tabs": {
+      "queue": "Queue",
+      "manage": "Manage"
+    },
+    "logOut": "Log out"
+  },
+  "login": {
+    "title": "CUB Eats",
+    "subtitle": "Restaurant dashboard",
+    "tokenLabel": "Dashboard link/token",
+    "tokenPlaceholder": "Paste your dashboard token",
+    "invalidToken": "That dashboard link isn't valid. Check it and try again.",
+    "serverError": "Couldn't reach the server. Try again.",
+    "checking": "Checking…",
+    "openDashboard": "Open dashboard"
+  },
+  "queue": {
+    "live": "Live",
+    "connecting": "Connecting…",
+    "loadError": "Couldn't load the queue.",
+    "sections": {
+      "newOrders": "New orders",
+      "awaitingDriver": "Awaiting driver",
+      "drivers": "Drivers",
+      "liveDrivers": "Live drivers"
+    },
+    "empty": {
+      "noNewOrders": "No new orders right now.",
+      "nothingWaitingOnDriver": "Nothing waiting on a driver.",
+      "noDrivers": "No drivers yet — add one from Manage.",
+      "noDriversSharing": "No drivers currently sharing their location."
+    },
+    "unassignError": "Couldn't unassign this order. Try again."
+  },
+  "driverZone": {
+    "ordersAssigned_one": "{{count}} order assigned",
+    "ordersAssigned_other": "{{count}} orders assigned",
+    "assignError": "Couldn't assign this order. Try again.",
+    "unassignError": "Couldn't unassign this order. Try again.",
+    "dispatchError": "Couldn't dispatch. Try again.",
+    "dispatching": "Dispatching…",
+    "dropHint": "Drag an order here to assign it.",
+    "removeFromZone": "Remove from zone"
+  },
+  "orderCard": {
+    "orderNumber": "Order #{{number}}",
+    "dropOffBlock": "{{college}} — Block {{block}}",
+    "dropOffAndPayment": "{{dropOff}} · pay {{method}} on delivery",
+    "genericError": "Something went wrong. Try again.",
+    "refuseReasonPlaceholder": "Reason (optional) — e.g. out of stock",
+    "studentWillSee": "Student will see: \"{{message}}\"",
+    "refuse": "Refuse",
+    "refusing": "Refusing…",
+    "confirmRefuse": "Confirm refuse",
+    "accept": "Accept",
+    "accepting": "Accepting…",
+    "updating": "Updating…",
+    "noFurtherAction": "No further action needed."
+  },
+  "paymentMethod": {
+    "cash": "cash",
+    "card": "card"
+  },
+  "status": {
+    "placed": "New",
+    "confirmed": "Confirmed",
+    "out_for_delivery": "Out for delivery",
+    "delivered": "Delivered",
+    "refused": "Refused",
+    "cancelled": "Cancelled",
+    "expired": "Expired"
+  },
+  "manage": {
+    "status": "Status",
+    "open": "Open",
+    "closed": "Closed",
+    "dealsOffers": "Deals & Offers",
+    "newDeal": "+ New deal",
+    "dealsLoadError": "Couldn't load deals.",
+    "noDealsYet": "No deals yet.",
+    "drivers": "Drivers",
+    "addDriver": "+ Add driver",
+    "driversLoadError": "Couldn't load drivers.",
+    "noDriversYet": "No drivers yet.",
+    "menuItems": "Menu items",
+    "addItem": "+ Add item",
+    "menuItemsLoadError": "Couldn't load menu items.",
+    "noMenuItemsYet": "No menu items yet."
+  },
+  "dealForm": {
+    "editTitle": "Edit deal",
+    "newTitle": "New deal",
+    "titlePlaceholder": "Title, e.g. Happy Hour",
+    "percentOff": "% off",
+    "amountOff": "€ off",
+    "percentPlaceholder": "e.g. 20",
+    "amountPlaceholder": "e.g. 2.00",
+    "starts": "Starts",
+    "ends": "Ends",
+    "announce": "Announce this deal via push",
+    "saveError": "Couldn't save this deal. Try again."
+  },
+  "dealRow": {
+    "startsAt": "Starts {{date}}",
+    "ended": "Ended",
+    "activeUntil": "Active until {{date}}",
+    "percentOff": "{{value}}% off",
+    "amountOff": "€{{value}} off",
+    "removeError": "Couldn't remove this deal. Try again."
+  },
+  "driverForm": {
+    "editTitle": "Edit driver",
+    "newTitle": "New driver",
+    "namePlaceholder": "Driver name",
+    "saveError": "Couldn't save this driver. Try again."
+  },
+  "driverRow": {
+    "updateError": "Couldn't update this driver. Try again.",
+    "removeError": "Couldn't remove this driver. Try again.",
+    "activeLabel": "{{name}} active",
+    "tokenHint": "Driver token — send via WhatsApp/text (no driver app yet)"
+  },
+  "menuItemForm": {
+    "editTitle": "Edit item",
+    "newTitle": "New item",
+    "namePlaceholder": "Name",
+    "pricePlaceholder": "Price (e.g. 6.50)",
+    "saveError": "Couldn't save this item. Try again."
+  },
+  "menuItemRow": {
+    "updateError": "Couldn't update this item. Try again.",
+    "removeError": "Couldn't remove this item. Try again.",
+    "availableLabel": "{{name}} available"
+  },
+  "rushHourAlert": {
+    "title": "Rush hour alert",
+    "close": "Close",
+    "description": "Push a nudge to every student with notifications on — no discount, just a heads-up that you're quiet right now. Leave the message blank to send the default: \"{{default}}\"",
+    "placeholder": "Optional custom message — default: \"{{default}}\"",
+    "sendError": "Couldn't send the alert. Try again.",
+    "sentTo_one": "Sent to {{count}} student.",
+    "sentTo_other": "Sent to {{count}} students.",
+    "sending": "Sending…",
+    "sendAlert": "Send alert"
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "common": {
+    "cancel": "İptal",
+    "save": "Kaydet",
+    "saving": "Kaydediliyor…",
+    "edit": "Düzenle",
+    "remove": "Kaldır",
+    "removing": "Kaldırılıyor…",
+    "confirmRemove": "Kaldırmayı onayla",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı!",
+    "outForDelivery": "Yolda"
+  },
+  "language": {
+    "label": "Dil"
+  },
+  "layout": {
+    "tabs": {
+      "queue": "Sıra",
+      "manage": "Yönet"
+    },
+    "logOut": "Çıkış yap"
+  },
+  "login": {
+    "title": "CUB Eats",
+    "subtitle": "Restoran paneli",
+    "tokenLabel": "Panel bağlantısı/token",
+    "tokenPlaceholder": "Panel token'ınızı yapıştırın",
+    "invalidToken": "Bu panel bağlantısı geçerli değil. Kontrol edip tekrar deneyin.",
+    "serverError": "Sunucuya ulaşılamadı. Tekrar deneyin.",
+    "checking": "Kontrol ediliyor…",
+    "openDashboard": "Paneli aç"
+  },
+  "queue": {
+    "live": "Canlı",
+    "connecting": "Bağlanıyor…",
+    "loadError": "Sıra yüklenemedi.",
+    "sections": {
+      "newOrders": "Yeni siparişler",
+      "awaitingDriver": "Sürücü bekleniyor",
+      "drivers": "Sürücüler",
+      "liveDrivers": "Canlı sürücüler"
+    },
+    "empty": {
+      "noNewOrders": "Şu anda yeni sipariş yok.",
+      "nothingWaitingOnDriver": "Sürücü bekleyen sipariş yok.",
+      "noDrivers": "Henüz sürücü yok — \"Yönet\" bölümünden bir tane ekleyin.",
+      "noDriversSharing": "Şu anda konumunu paylaşan sürücü yok."
+    },
+    "unassignError": "Sipariş geri alınamadı. Tekrar deneyin."
+  },
+  "driverZone": {
+    "ordersAssigned_one": "{{count}} sipariş atandı",
+    "ordersAssigned_other": "{{count}} sipariş atandı",
+    "assignError": "Sipariş atanamadı. Tekrar deneyin.",
+    "unassignError": "Sipariş geri alınamadı. Tekrar deneyin.",
+    "dispatchError": "Gönderilemedi. Tekrar deneyin.",
+    "dispatching": "Gönderiliyor…",
+    "dropHint": "Atamak için siparişi buraya sürükleyin.",
+    "removeFromZone": "Bölgeden kaldır"
+  },
+  "orderCard": {
+    "orderNumber": "Sipariş #{{number}}",
+    "dropOffBlock": "{{college}} — {{block}} Blok",
+    "dropOffAndPayment": "{{dropOff}} · teslimatta {{method}} ödeme",
+    "genericError": "Bir şeyler ters gitti. Tekrar deneyin.",
+    "refuseReasonPlaceholder": "Sebep (opsiyonel) — örn. stokta yok",
+    "studentWillSee": "Öğrenci şunu görecek: \"{{message}}\"",
+    "refuse": "Reddet",
+    "refusing": "Reddediliyor…",
+    "confirmRefuse": "Reddi onayla",
+    "accept": "Kabul et",
+    "accepting": "Kabul ediliyor…",
+    "updating": "Güncelleniyor…",
+    "noFurtherAction": "Başka işlem gerekmiyor."
+  },
+  "paymentMethod": {
+    "cash": "nakit",
+    "card": "kart"
+  },
+  "status": {
+    "placed": "Yeni",
+    "confirmed": "Onaylandı",
+    "out_for_delivery": "Yolda",
+    "delivered": "Teslim edildi",
+    "refused": "Reddedildi",
+    "cancelled": "İptal edildi",
+    "expired": "Süresi doldu"
+  },
+  "manage": {
+    "status": "Durum",
+    "open": "Açık",
+    "closed": "Kapalı",
+    "dealsOffers": "Fırsatlar ve Kampanyalar",
+    "newDeal": "+ Yeni kampanya",
+    "dealsLoadError": "Kampanyalar yüklenemedi.",
+    "noDealsYet": "Henüz kampanya yok.",
+    "drivers": "Sürücüler",
+    "addDriver": "+ Sürücü ekle",
+    "driversLoadError": "Sürücüler yüklenemedi.",
+    "noDriversYet": "Henüz sürücü yok.",
+    "menuItems": "Menü öğeleri",
+    "addItem": "+ Öğe ekle",
+    "menuItemsLoadError": "Menü öğeleri yüklenemedi.",
+    "noMenuItemsYet": "Henüz menü öğesi yok."
+  },
+  "dealForm": {
+    "editTitle": "Kampanyayı düzenle",
+    "newTitle": "Yeni kampanya",
+    "titlePlaceholder": "Başlık, örn. Mutlu Saatler",
+    "percentOff": "% indirim",
+    "amountOff": "€ indirim",
+    "percentPlaceholder": "örn. 20",
+    "amountPlaceholder": "örn. 2.00",
+    "starts": "Başlangıç",
+    "ends": "Bitiş",
+    "announce": "Bu kampanyayı push bildirimiyle duyur",
+    "saveError": "Kampanya kaydedilemedi. Tekrar deneyin."
+  },
+  "dealRow": {
+    "startsAt": "{{date}} tarihinde başlıyor",
+    "ended": "Sona erdi",
+    "activeUntil": "{{date}} tarihine kadar aktif",
+    "percentOff": "%{{value}} indirim",
+    "amountOff": "€{{value}} indirim",
+    "removeError": "Kampanya kaldırılamadı. Tekrar deneyin."
+  },
+  "driverForm": {
+    "editTitle": "Sürücüyü düzenle",
+    "newTitle": "Yeni sürücü",
+    "namePlaceholder": "Sürücü adı",
+    "saveError": "Sürücü kaydedilemedi. Tekrar deneyin."
+  },
+  "driverRow": {
+    "updateError": "Sürücü güncellenemedi. Tekrar deneyin.",
+    "removeError": "Sürücü kaldırılamadı. Tekrar deneyin.",
+    "activeLabel": "{{name}} aktif",
+    "tokenHint": "Sürücü token'ı — WhatsApp/SMS ile gönderin (henüz sürücü uygulaması yok)"
+  },
+  "menuItemForm": {
+    "editTitle": "Öğeyi düzenle",
+    "newTitle": "Yeni öğe",
+    "namePlaceholder": "Ad",
+    "pricePlaceholder": "Fiyat (örn. 6.50)",
+    "saveError": "Öğe kaydedilemedi. Tekrar deneyin."
+  },
+  "menuItemRow": {
+    "updateError": "Öğe güncellenemedi. Tekrar deneyin.",
+    "removeError": "Öğe kaldırılamadı. Tekrar deneyin.",
+    "availableLabel": "{{name}} mevcut"
+  },
+  "rushHourAlert": {
+    "title": "Yoğun saat bildirimi",
+    "close": "Kapat",
+    "description": "Bildirimleri açık olan tüm öğrencilere bir hatırlatma gönderin — indirim yok, sadece şu anda sakin olduğunuza dair bir uyarı. Varsayılan metni göndermek için mesajı boş bırakın: \"{{default}}\"",
+    "placeholder": "Opsiyonel özel mesaj — varsayılan: \"{{default}}\"",
+    "sendError": "Bildirim gönderilemedi. Tekrar deneyin.",
+    "sentTo_one": "{{count}} öğrenciye gönderildi.",
+    "sentTo_other": "{{count}} öğrenciye gönderildi.",
+    "sending": "Gönderiliyor…",
+    "sendAlert": "Bildirim gönder"
+  }
+}

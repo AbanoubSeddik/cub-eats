@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Button, Card, Input } from "../components/ui";
@@ -8,6 +9,7 @@ export function LoginScreen() {
   const { token: tokenFromUrl } = useParams<{ token?: string }>();
   const { login } = useAuth();
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const [token, setToken] = useState(tokenFromUrl ?? "");
   const [loading, setLoading] = useState(false);
@@ -21,7 +23,7 @@ export function LoginScreen() {
       login(candidateToken, me.name);
       navigate("/queue", { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? "That dashboard link isn't valid. Check it and try again." : "Couldn't reach the server. Try again.");
+      setError(err instanceof ApiError ? t("login.invalidToken") : t("login.serverError"));
     } finally {
       setLoading(false);
     }
@@ -41,21 +43,21 @@ export function LoginScreen() {
           --spacing-sm (1rem) instead of Tailwind's own 24rem. Arbitrary
           value sidesteps the shadowed theme key entirely. */}
       <div className="w-full max-w-[24rem]">
-        <h1 className="text-title text-navy text-center mb-1">CUB Eats</h1>
-        <p className="text-center text-body text-navy/60 mb-6">Restaurant dashboard</p>
+        <h1 className="text-title text-navy text-center mb-1">{t("login.title")}</h1>
+        <p className="text-center text-body text-navy/60 mb-6">{t("login.subtitle")}</p>
 
         <Card>
-          <label className="block text-label text-navy/50 mb-2">Dashboard link/token</label>
+          <label className="block text-label text-navy/50 mb-2">{t("login.tokenLabel")}</label>
           <Input
             type="text"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            placeholder="Paste your dashboard token"
+            placeholder={t("login.tokenPlaceholder")}
           />
           {error && <p className="text-sm text-diversity-red mt-2">{error}</p>}
           <div className="mt-3">
             <Button variant="primary" fullWidth onClick={() => attemptLogin(token.trim())} disabled={loading || !token.trim()}>
-              {loading ? "Checking…" : "Open dashboard"}
+              {loading ? t("login.checking") : t("login.openDashboard")}
             </Button>
           </div>
         </Card>

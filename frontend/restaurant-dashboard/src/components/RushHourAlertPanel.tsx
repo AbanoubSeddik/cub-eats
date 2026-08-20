@@ -1,10 +1,17 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import { Button, Card } from "./ui";
 
+// Deliberately NOT translated — this is a preview of the literal English
+// default message the backend actually sends when the field is left blank
+// (see apps/orders/views.py's send_rush_hour_alert), independent of the
+// dashboard's own display language. Only the surrounding description/
+// placeholder framing text is localized (see below).
 const DEFAULT_MESSAGE_HINT = "we're not busy — order now for faster delivery!";
 
 export function RushHourAlertPanel({ token, onClose }: { token: string; onClose?: () => void }) {
+  const { t } = useTranslation();
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<string | null>(null);
@@ -16,13 +23,13 @@ export function RushHourAlertPanel({ token, onClose }: { token: string; onClose?
     setResult(null);
     try {
       const { sent } = await api.sendRushHourAlert(token, message.trim());
-      setResult(sent === 1 ? "Sent to 1 student." : `Sent to ${sent} students.`);
+      setResult(t("rushHourAlert.sentTo", { count: sent }));
       setMessage("");
     } catch (err) {
       // DRF's throttle response body ("Request was throttled. Expected
       // available in N seconds.") already reads as a clear rate-limit
       // message on its own — no custom copy needed for that case.
-      setError(err instanceof ApiError ? err.detail : "Couldn't send the alert. Try again.");
+      setError(err instanceof ApiError ? err.detail : t("rushHourAlert.sendError"));
     } finally {
       setSending(false);
     }
@@ -31,21 +38,18 @@ export function RushHourAlertPanel({ token, onClose }: { token: string; onClose?
   return (
     <Card className="mb-4">
       <div className="flex items-center justify-between mb-2">
-        <h2 className="text-title text-navy">Rush hour alert</h2>
+        <h2 className="text-title text-navy">{t("rushHourAlert.title")}</h2>
         {onClose && (
           <button onClick={onClose} className="text-sm text-navy/50 hover:text-navy">
-            Close
+            {t("rushHourAlert.close")}
           </button>
         )}
       </div>
-      <p className="text-sm text-navy/60 mb-3">
-        Push a nudge to every student with notifications on — no discount, just a heads-up that you're quiet right
-        now. Leave the message blank to send the default: "{DEFAULT_MESSAGE_HINT}"
-      </p>
+      <p className="text-sm text-navy/60 mb-3">{t("rushHourAlert.description", { default: DEFAULT_MESSAGE_HINT })}</p>
       <textarea
         value={message}
         onChange={(e) => setMessage(e.target.value)}
-        placeholder={`Optional custom message — default: "${DEFAULT_MESSAGE_HINT}"`}
+        placeholder={t("rushHourAlert.placeholder", { default: DEFAULT_MESSAGE_HINT })}
         maxLength={200}
         rows={2}
         className="w-full rounded-input border border-navy/20 px-3 py-2 text-sm text-navy mb-3 focus:outline-none focus:border-mobility-blue"
@@ -53,7 +57,7 @@ export function RushHourAlertPanel({ token, onClose }: { token: string; onClose?
       {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
       {result && <p className="text-sm text-healthy-green mb-3">{result}</p>}
       <Button onClick={send} disabled={sending}>
-        {sending ? "Sending…" : "Send alert"}
+        {sending ? t("rushHourAlert.sending") : t("rushHourAlert.sendAlert")}
       </Button>
     </Card>
   );

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Deal, DiscountType } from "../lib/types";
 import { Button, Card, Input } from "./ui";
@@ -20,6 +21,7 @@ function toDatetimeLocal(iso: string): string {
 }
 
 export function DealForm({ token, deal, onSaved, onCancel }: Props) {
+  const { t } = useTranslation();
   const [title, setTitle] = useState(deal?.title ?? "");
   const [discountType, setDiscountType] = useState<DiscountType>(deal?.discount_type ?? "percentage");
   const [discountValue, setDiscountValue] = useState(deal?.discount_value ?? "");
@@ -48,7 +50,7 @@ export function DealForm({ token, deal, onSaved, onCancel }: Props) {
       const saved = deal ? await api.updateDeal(token, deal.id, payload) : await api.createDeal(token, { ...payload, announce });
       onSaved(saved);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Couldn't save this deal. Try again.");
+      setError(err instanceof ApiError ? err.detail : t("dealForm.saveError"));
     } finally {
       setSaving(false);
     }
@@ -56,8 +58,8 @@ export function DealForm({ token, deal, onSaved, onCancel }: Props) {
 
   return (
     <Card className="mb-3">
-      <h3 className="text-label text-navy/50 mb-2">{deal ? "Edit deal" : "New deal"}</h3>
-      <Input placeholder="Title, e.g. Happy Hour" value={title} onChange={(e) => setTitle(e.target.value)} className="mb-2" />
+      <h3 className="text-label text-navy/50 mb-2">{deal ? t("dealForm.editTitle") : t("dealForm.newTitle")}</h3>
+      <Input placeholder={t("dealForm.titlePlaceholder")} value={title} onChange={(e) => setTitle(e.target.value)} className="mb-2" />
 
       <div className="flex gap-2 mb-2">
         <select
@@ -65,11 +67,11 @@ export function DealForm({ token, deal, onSaved, onCancel }: Props) {
           onChange={(e) => setDiscountType(e.target.value as DiscountType)}
           className="rounded-input border border-navy/15 px-3 py-2 text-sm text-navy bg-white"
         >
-          <option value="percentage">% off</option>
-          <option value="flat">€ off</option>
+          <option value="percentage">{t("dealForm.percentOff")}</option>
+          <option value="flat">{t("dealForm.amountOff")}</option>
         </select>
         <Input
-          placeholder={discountType === "percentage" ? "e.g. 20" : "e.g. 2.00"}
+          placeholder={discountType === "percentage" ? t("dealForm.percentPlaceholder") : t("dealForm.amountPlaceholder")}
           value={discountValue}
           onChange={(e) => setDiscountValue(e.target.value)}
           inputMode="decimal"
@@ -77,14 +79,14 @@ export function DealForm({ token, deal, onSaved, onCancel }: Props) {
         />
       </div>
 
-      <label className="block text-xs text-navy/50 mb-1">Starts</label>
+      <label className="block text-xs text-navy/50 mb-1">{t("dealForm.starts")}</label>
       <input
         type="datetime-local"
         value={startsAt}
         onChange={(e) => setStartsAt(e.target.value)}
         className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm text-navy mb-2"
       />
-      <label className="block text-xs text-navy/50 mb-1">Ends</label>
+      <label className="block text-xs text-navy/50 mb-1">{t("dealForm.ends")}</label>
       <input
         type="datetime-local"
         value={endsAt}
@@ -95,7 +97,7 @@ export function DealForm({ token, deal, onSaved, onCancel }: Props) {
       {!deal && (
         <label className="flex items-center gap-2 mb-3 text-sm text-navy/70">
           <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
-          Announce this deal via push
+          {t("dealForm.announce")}
         </label>
       )}
 
@@ -103,10 +105,10 @@ export function DealForm({ token, deal, onSaved, onCancel }: Props) {
 
       <div className="flex gap-2">
         <Button variant="secondary" onClick={onCancel} disabled={saving}>
-          Cancel
+          {t("common.cancel")}
         </Button>
         <Button onClick={save} disabled={saving || !valid}>
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("common.saving") : t("common.save")}
         </Button>
       </div>
     </Card>

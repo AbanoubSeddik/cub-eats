@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Deal, Driver, MenuItem } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
@@ -17,6 +18,7 @@ import { Card } from "../components/ui";
 // un-defers just the restaurant's-own-data slice of it).
 export function ManageScreen() {
   const { auth } = useAuth();
+  const { t } = useTranslation();
 
   // --- Open/closed toggle — relocated verbatim from QueueScreen's header,
   // same fetch/handler logic, same behavior. ---
@@ -53,7 +55,7 @@ export function ManageScreen() {
     api
       .listDeals(auth.token)
       .then(setDeals)
-      .catch((err) => setDealsError(err instanceof ApiError ? err.detail : "Couldn't load deals."));
+      .catch((err) => setDealsError(err instanceof ApiError ? err.detail : t("manage.dealsLoadError")));
   }, [auth]);
 
   const handleDealCreated = (deal: Deal) => {
@@ -82,7 +84,7 @@ export function ManageScreen() {
     api
       .listDrivers(auth.token)
       .then(setDrivers)
-      .catch((err) => setDriversError(err instanceof ApiError ? err.detail : "Couldn't load drivers."));
+      .catch((err) => setDriversError(err instanceof ApiError ? err.detail : t("manage.driversLoadError")));
   }, [auth]);
 
   const handleDriverCreated = (driver: Driver) => {
@@ -110,7 +112,7 @@ export function ManageScreen() {
     api
       .listMenuItems(auth.token)
       .then(setItems)
-      .catch((err) => setItemsError(err instanceof ApiError ? err.detail : "Couldn't load menu items."));
+      .catch((err) => setItemsError(err instanceof ApiError ? err.detail : t("manage.menuItemsLoadError")));
   }, [auth]);
 
   if (!auth) return null;
@@ -132,23 +134,29 @@ export function ManageScreen() {
   return (
     <div className="space-y-4">
       <Card>
-        <h2 className="text-label text-navy/50 mb-2">Status</h2>
+        <h2 className="text-label text-navy/50 mb-2">{t("manage.status")}</h2>
         {/* Same open/closed control as before — grey/green, not red,
-            since closing is routine here, not destructive. */}
+            since closing is routine here, not destructive. `ps-1 pe-3`
+            (logical padding, not `pl-1 pr-3`) and `rtl:-translate-x-5`
+            alongside the base `translate-x-5` are the two pieces of this
+            control that don't auto-mirror under `dir="rtl"` on their own —
+            everything else here is `flex`/`gap`, which flips for free. */}
         {isActive !== null && (
           <button
             onClick={toggleActive}
             disabled={togglingActive}
-            className={`flex items-center gap-2 rounded-full pl-1 pr-3 py-1 text-sm font-medium border transition-colors duration-150 disabled:opacity-50 ${
+            className={`flex items-center gap-2 rounded-full ps-1 pe-3 py-1 text-sm font-medium border transition-colors duration-150 disabled:opacity-50 ${
               isActive ? "border-healthy-green/30 text-healthy-green" : "border-navy/20 text-navy/50"
             }`}
           >
             <span
               className={`flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-150 ${isActive ? "bg-healthy-green" : "bg-navy/20"}`}
             >
-              <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ${isActive ? "translate-x-5" : "translate-x-0"}`} />
+              <span
+                className={`h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ${isActive ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
+              />
             </span>
-            {isActive ? "Open" : "Closed"}
+            {isActive ? t("manage.open") : t("manage.closed")}
           </button>
         )}
       </Card>
@@ -157,10 +165,10 @@ export function ManageScreen() {
 
       <Card>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-label text-navy/50">Deals &amp; Offers</h2>
+          <h2 className="text-label text-navy/50">{t("manage.dealsOffers")}</h2>
           {!showAddDealForm && (
             <button onClick={() => setShowAddDealForm(true)} className="text-sm font-medium text-mobility-blue">
-              + New deal
+              {t("manage.newDeal")}
             </button>
           )}
         </div>
@@ -172,7 +180,7 @@ export function ManageScreen() {
         )}
 
         {deals.length === 0 && !dealsError && !showAddDealForm && (
-          <p className="text-sm text-navy/40 py-6 text-center">No deals yet.</p>
+          <p className="text-sm text-navy/40 py-6 text-center">{t("manage.noDealsYet")}</p>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -188,10 +196,10 @@ export function ManageScreen() {
 
       <Card>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-label text-navy/50">Drivers</h2>
+          <h2 className="text-label text-navy/50">{t("manage.drivers")}</h2>
           {!showAddDriverForm && (
             <button onClick={() => setShowAddDriverForm(true)} className="text-sm font-medium text-mobility-blue">
-              + Add driver
+              {t("manage.addDriver")}
             </button>
           )}
         </div>
@@ -203,7 +211,7 @@ export function ManageScreen() {
         )}
 
         {drivers.length === 0 && !driversError && !showAddDriverForm && (
-          <p className="text-sm text-navy/40 py-6 text-center">No drivers yet.</p>
+          <p className="text-sm text-navy/40 py-6 text-center">{t("manage.noDriversYet")}</p>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -226,10 +234,10 @@ export function ManageScreen() {
 
       <Card>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-label text-navy/50">Menu items</h2>
+          <h2 className="text-label text-navy/50">{t("manage.menuItems")}</h2>
           {!showAddForm && (
             <button onClick={() => setShowAddForm(true)} className="text-sm font-medium text-mobility-blue">
-              + Add item
+              {t("manage.addItem")}
             </button>
           )}
         </div>
@@ -241,7 +249,7 @@ export function ManageScreen() {
         )}
 
         {items.length === 0 && !itemsError && !showAddForm && (
-          <p className="text-sm text-navy/40 py-6 text-center">No menu items yet.</p>
+          <p className="text-sm text-navy/40 py-6 text-center">{t("manage.noMenuItemsYet")}</p>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

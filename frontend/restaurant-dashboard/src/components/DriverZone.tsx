@@ -1,4 +1,5 @@
 import { useState, type DragEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Driver, Order } from "../lib/types";
 import { Button } from "./ui";
@@ -32,6 +33,7 @@ export function DriverZone({
   onOrderRemoved,
   onDispatched,
 }: Props) {
+  const { t } = useTranslation();
   const [dragOver, setDragOver] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [dispatching, setDispatching] = useState(false);
@@ -43,7 +45,7 @@ export function DriverZone({
       const updated = await api.assignOrder(token, orderId, driver.id);
       onOrderUpdated(updated);
     } catch (err) {
-      setAssignError(err instanceof ApiError ? err.detail : "Couldn't assign this order. Try again.");
+      setAssignError(err instanceof ApiError ? err.detail : t("driverZone.assignError"));
     }
   };
 
@@ -53,7 +55,7 @@ export function DriverZone({
       const updated = await api.unassignOrder(token, orderId);
       onOrderUpdated(updated);
     } catch (err) {
-      setAssignError(err instanceof ApiError ? err.detail : "Couldn't unassign this order. Try again.");
+      setAssignError(err instanceof ApiError ? err.detail : t("driverZone.unassignError"));
     }
   };
 
@@ -64,7 +66,7 @@ export function DriverZone({
       const dispatched = await api.dispatchDriver(token, driver.id);
       onDispatched(dispatched);
     } catch (err) {
-      setDispatchError(err instanceof ApiError ? err.detail : "Couldn't dispatch. Try again.");
+      setDispatchError(err instanceof ApiError ? err.detail : t("driverZone.dispatchError"));
     } finally {
       setDispatching(false);
     }
@@ -96,12 +98,10 @@ export function DriverZone({
       <div className="flex items-center justify-between mb-2 gap-2">
         <div>
           <p className="text-base font-semibold text-navy">{driver.name}</p>
-          <p className="text-xs text-navy/40">
-            {orders.length} order{orders.length === 1 ? "" : "s"} assigned
-          </p>
+          <p className="text-xs text-navy/40">{t("driverZone.ordersAssigned", { count: orders.length })}</p>
         </div>
         <Button variant="primary" onClick={dispatch} disabled={dispatching || orders.length === 0}>
-          {dispatching ? "Dispatching…" : "Out for Delivery"}
+          {dispatching ? t("driverZone.dispatching") : t("common.outForDelivery")}
         </Button>
       </div>
 
@@ -109,7 +109,7 @@ export function DriverZone({
       {dispatchError && <p className="text-sm text-diversity-red mb-2">{dispatchError}</p>}
 
       {orders.length === 0 ? (
-        <p className="text-sm text-navy/35 py-4 text-center">Drag an order here to assign it.</p>
+        <p className="text-sm text-navy/35 py-4 text-center">{t("driverZone.dropHint")}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-1 xl:grid-cols-2">
           {orders.map((order) => (
@@ -123,7 +123,7 @@ export function DriverZone({
               onRemoved={onOrderRemoved}
               footer={
                 <button onClick={() => unassign(order.id)} className="mt-1 text-xs font-medium text-navy/50 hover:text-navy">
-                  Remove from zone
+                  {t("driverZone.removeFromZone")}
                 </button>
               }
             />

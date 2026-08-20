@@ -1,0 +1,163 @@
+{
+  "common": {
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "saving": "Speichert…",
+    "edit": "Bearbeiten",
+    "remove": "Entfernen",
+    "removing": "Wird entfernt…",
+    "confirmRemove": "Entfernen bestätigen",
+    "copy": "Kopieren",
+    "copied": "Kopiert!",
+    "outForDelivery": "Unterwegs"
+  },
+  "language": {
+    "label": "Sprache"
+  },
+  "layout": {
+    "tabs": {
+      "queue": "Warteschlange",
+      "manage": "Verwalten"
+    },
+    "logOut": "Abmelden"
+  },
+  "login": {
+    "title": "CUB Eats",
+    "subtitle": "Restaurant-Dashboard",
+    "tokenLabel": "Dashboard-Link/Token",
+    "tokenPlaceholder": "Dashboard-Token einfügen",
+    "invalidToken": "Dieser Dashboard-Link ist ungültig. Bitte überprüfen und erneut versuchen.",
+    "serverError": "Server konnte nicht erreicht werden. Bitte erneut versuchen.",
+    "checking": "Wird überprüft…",
+    "openDashboard": "Dashboard öffnen"
+  },
+  "queue": {
+    "live": "Live",
+    "connecting": "Verbindung wird hergestellt…",
+    "loadError": "Warteschlange konnte nicht geladen werden.",
+    "sections": {
+      "newOrders": "Neue Bestellungen",
+      "awaitingDriver": "Wartet auf Fahrer",
+      "drivers": "Fahrer",
+      "liveDrivers": "Fahrer live"
+    },
+    "empty": {
+      "noNewOrders": "Momentan keine neuen Bestellungen.",
+      "nothingWaitingOnDriver": "Nichts wartet auf einen Fahrer.",
+      "noDrivers": "Noch keine Fahrer — fügen Sie einen unter „Verwalten\" hinzu.",
+      "noDriversSharing": "Kein Fahrer teilt derzeit seinen Standort."
+    },
+    "unassignError": "Bestellung konnte nicht zurückgenommen werden. Bitte erneut versuchen."
+  },
+  "driverZone": {
+    "ordersAssigned_one": "{{count}} Bestellung zugewiesen",
+    "ordersAssigned_other": "{{count}} Bestellungen zugewiesen",
+    "assignError": "Bestellung konnte nicht zugewiesen werden. Bitte erneut versuchen.",
+    "unassignError": "Bestellung konnte nicht zurückgenommen werden. Bitte erneut versuchen.",
+    "dispatchError": "Versand fehlgeschlagen. Bitte erneut versuchen.",
+    "dispatching": "Wird versendet…",
+    "dropHint": "Bestellung hierher ziehen, um sie zuzuweisen.",
+    "removeFromZone": "Aus Zone entfernen"
+  },
+  "orderCard": {
+    "orderNumber": "Bestellung #{{number}}",
+    "dropOffBlock": "{{college}} — Block {{block}}",
+    "dropOffAndPayment": "{{dropOff}} · Zahlung: {{method}} bei Lieferung",
+    "genericError": "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
+    "refuseReasonPlaceholder": "Grund (optional) — z. B. nicht vorrätig",
+    "studentWillSee": "Der Student sieht: „{{message}}\"",
+    "refuse": "Ablehnen",
+    "refusing": "Wird abgelehnt…",
+    "confirmRefuse": "Ablehnung bestätigen",
+    "accept": "Annehmen",
+    "accepting": "Wird angenommen…",
+    "updating": "Wird aktualisiert…",
+    "noFurtherAction": "Keine weitere Aktion erforderlich."
+  },
+  "paymentMethod": {
+    "cash": "bar",
+    "card": "Karte"
+  },
+  "status": {
+    "placed": "Neu",
+    "confirmed": "Bestätigt",
+    "out_for_delivery": "Unterwegs",
+    "delivered": "Geliefert",
+    "refused": "Abgelehnt",
+    "cancelled": "Storniert",
+    "expired": "Abgelaufen"
+  },
+  "manage": {
+    "status": "Status",
+    "open": "Geöffnet",
+    "closed": "Geschlossen",
+    "dealsOffers": "Angebote & Aktionen",
+    "newDeal": "+ Neues Angebot",
+    "dealsLoadError": "Angebote konnten nicht geladen werden.",
+    "noDealsYet": "Noch keine Angebote.",
+    "drivers": "Fahrer",
+    "addDriver": "+ Fahrer hinzufügen",
+    "driversLoadError": "Fahrer konnten nicht geladen werden.",
+    "noDriversYet": "Noch keine Fahrer.",
+    "menuItems": "Menüartikel",
+    "addItem": "+ Artikel hinzufügen",
+    "menuItemsLoadError": "Menüartikel konnten nicht geladen werden.",
+    "noMenuItemsYet": "Noch keine Menüartikel."
+  },
+  "dealForm": {
+    "editTitle": "Angebot bearbeiten",
+    "newTitle": "Neues Angebot",
+    "titlePlaceholder": "Titel, z. B. Happy Hour",
+    "percentOff": "% Rabatt",
+    "amountOff": "€ Rabatt",
+    "percentPlaceholder": "z. B. 20",
+    "amountPlaceholder": "z. B. 2,00",
+    "starts": "Beginnt",
+    "ends": "Endet",
+    "announce": "Dieses Angebot per Push ankündigen",
+    "saveError": "Angebot konnte nicht gespeichert werden. Bitte erneut versuchen."
+  },
+  "dealRow": {
+    "startsAt": "Beginnt {{date}}",
+    "ended": "Beendet",
+    "activeUntil": "Aktiv bis {{date}}",
+    "percentOff": "{{value}}% Rabatt",
+    "amountOff": "€{{value}} Rabatt",
+    "removeError": "Angebot konnte nicht entfernt werden. Bitte erneut versuchen."
+  },
+  "driverForm": {
+    "editTitle": "Fahrer bearbeiten",
+    "newTitle": "Neuer Fahrer",
+    "namePlaceholder": "Name des Fahrers",
+    "saveError": "Fahrer konnte nicht gespeichert werden. Bitte erneut versuchen."
+  },
+  "driverRow": {
+    "updateError": "Fahrer konnte nicht aktualisiert werden. Bitte erneut versuchen.",
+    "removeError": "Fahrer konnte nicht entfernt werden. Bitte erneut versuchen.",
+    "activeLabel": "{{name}} aktiv",
+    "tokenHint": "Fahrer-Token — per WhatsApp/SMS senden (noch keine Fahrer-App)"
+  },
+  "menuItemForm": {
+    "editTitle": "Artikel bearbeiten",
+    "newTitle": "Neuer Artikel",
+    "namePlaceholder": "Name",
+    "pricePlaceholder": "Preis (z. B. 6,50)",
+    "saveError": "Artikel konnte nicht gespeichert werden. Bitte erneut versuchen."
+  },
+  "menuItemRow": {
+    "updateError": "Artikel konnte nicht aktualisiert werden. Bitte erneut versuchen.",
+    "removeError": "Artikel konnte nicht entfernt werden. Bitte erneut versuchen.",
+    "availableLabel": "{{name}} verfügbar"
+  },
+  "rushHourAlert": {
+    "title": "Stoßzeiten-Hinweis",
+    "close": "Schließen",
+    "description": "Sendet einen Hinweis an alle Studierenden mit aktivierten Benachrichtigungen — kein Rabatt, nur ein Hinweis, dass gerade wenig los ist. Nachricht leer lassen, um den Standardtext zu senden: „{{default}}\"",
+    "placeholder": "Optionale eigene Nachricht — Standard: „{{default}}\"",
+    "sendError": "Hinweis konnte nicht gesendet werden. Bitte erneut versuchen.",
+    "sentTo_one": "An {{count}} Studierende(n) gesendet.",
+    "sentTo_other": "An {{count}} Studierende gesendet.",
+    "sending": "Wird gesendet…",
+    "sendAlert": "Hinweis senden"
+  }
+}

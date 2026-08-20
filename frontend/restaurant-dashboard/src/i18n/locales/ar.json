@@ -1,0 +1,171 @@
+{
+  "common": {
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "saving": "جارٍ الحفظ…",
+    "edit": "تعديل",
+    "remove": "إزالة",
+    "removing": "جارٍ الإزالة…",
+    "confirmRemove": "تأكيد الإزالة",
+    "copy": "نسخ",
+    "copied": "تم النسخ!",
+    "outForDelivery": "في الطريق"
+  },
+  "language": {
+    "label": "اللغة"
+  },
+  "layout": {
+    "tabs": {
+      "queue": "الطلبات",
+      "manage": "الإدارة"
+    },
+    "logOut": "تسجيل الخروج"
+  },
+  "login": {
+    "title": "CUB Eats",
+    "subtitle": "لوحة تحكم المطعم",
+    "tokenLabel": "رابط/رمز لوحة التحكم",
+    "tokenPlaceholder": "الصق رمز لوحة التحكم",
+    "invalidToken": "رابط لوحة التحكم هذا غير صالح. تحقق منه وحاول مرة أخرى.",
+    "serverError": "تعذّر الوصول إلى الخادم. حاول مرة أخرى.",
+    "checking": "جارٍ التحقق…",
+    "openDashboard": "فتح لوحة التحكم"
+  },
+  "queue": {
+    "live": "مباشر",
+    "connecting": "جارٍ الاتصال…",
+    "loadError": "تعذّر تحميل قائمة الطلبات.",
+    "sections": {
+      "newOrders": "طلبات جديدة",
+      "awaitingDriver": "بانتظار سائق",
+      "drivers": "السائقون",
+      "liveDrivers": "السائقون المباشرون"
+    },
+    "empty": {
+      "noNewOrders": "لا توجد طلبات جديدة حاليًا.",
+      "nothingWaitingOnDriver": "لا يوجد طلب بانتظار سائق.",
+      "noDrivers": "لا يوجد سائقون بعد — أضف واحدًا من \"الإدارة\".",
+      "noDriversSharing": "لا يوجد سائق يشارك موقعه حاليًا."
+    },
+    "unassignError": "تعذّر إلغاء تعيين هذا الطلب. حاول مرة أخرى."
+  },
+  "driverZone": {
+    "ordersAssigned_zero": "{{count}} طلبات مُسندة",
+    "ordersAssigned_one": "طلب واحد مُسند",
+    "ordersAssigned_two": "طلبان مُسندان",
+    "ordersAssigned_few": "{{count}} طلبات مُسندة",
+    "ordersAssigned_many": "{{count}} طلبًا مُسندًا",
+    "ordersAssigned_other": "{{count}} طلب مُسند",
+    "assignError": "تعذّر إسناد هذا الطلب. حاول مرة أخرى.",
+    "unassignError": "تعذّر إلغاء إسناد هذا الطلب. حاول مرة أخرى.",
+    "dispatchError": "تعذّر الإرسال. حاول مرة أخرى.",
+    "dispatching": "جارٍ الإرسال…",
+    "dropHint": "اسحب طلبًا إلى هنا لإسناده.",
+    "removeFromZone": "إزالة من المنطقة"
+  },
+  "orderCard": {
+    "orderNumber": "طلب #{{number}}",
+    "dropOffBlock": "{{college}} — مبنى {{block}}",
+    "dropOffAndPayment": "{{dropOff}} · الدفع {{method}} عند التسليم",
+    "genericError": "حدث خطأ ما. حاول مرة أخرى.",
+    "refuseReasonPlaceholder": "السبب (اختياري) — مثال: غير متوفر في المخزون",
+    "studentWillSee": "سيرى الطالب: \"{{message}}\"",
+    "refuse": "رفض",
+    "refusing": "جارٍ الرفض…",
+    "confirmRefuse": "تأكيد الرفض",
+    "accept": "قبول",
+    "accepting": "جارٍ القبول…",
+    "updating": "جارٍ التحديث…",
+    "noFurtherAction": "لا حاجة لأي إجراء إضافي."
+  },
+  "paymentMethod": {
+    "cash": "نقدًا",
+    "card": "بالبطاقة"
+  },
+  "status": {
+    "placed": "جديد",
+    "confirmed": "مؤكد",
+    "out_for_delivery": "في الطريق",
+    "delivered": "تم التوصيل",
+    "refused": "مرفوض",
+    "cancelled": "ملغى",
+    "expired": "منتهي الصلاحية"
+  },
+  "manage": {
+    "status": "الحالة",
+    "open": "مفتوح",
+    "closed": "مغلق",
+    "dealsOffers": "العروض والخصومات",
+    "newDeal": "+ عرض جديد",
+    "dealsLoadError": "تعذّر تحميل العروض.",
+    "noDealsYet": "لا توجد عروض بعد.",
+    "drivers": "السائقون",
+    "addDriver": "+ إضافة سائق",
+    "driversLoadError": "تعذّر تحميل السائقين.",
+    "noDriversYet": "لا يوجد سائقون بعد.",
+    "menuItems": "عناصر القائمة",
+    "addItem": "+ إضافة عنصر",
+    "menuItemsLoadError": "تعذّر تحميل عناصر القائمة.",
+    "noMenuItemsYet": "لا توجد عناصر في القائمة بعد."
+  },
+  "dealForm": {
+    "editTitle": "تعديل العرض",
+    "newTitle": "عرض جديد",
+    "titlePlaceholder": "العنوان، مثال: ساعة سعيدة",
+    "percentOff": "% خصم",
+    "amountOff": "€ خصم",
+    "percentPlaceholder": "مثال: 20",
+    "amountPlaceholder": "مثال: 2.00",
+    "starts": "يبدأ",
+    "ends": "ينتهي",
+    "announce": "الإعلان عن هذا العرض عبر الإشعارات",
+    "saveError": "تعذّر حفظ هذا العرض. حاول مرة أخرى."
+  },
+  "dealRow": {
+    "startsAt": "يبدأ {{date}}",
+    "ended": "انتهى",
+    "activeUntil": "فعّال حتى {{date}}",
+    "percentOff": "خصم {{value}}%",
+    "amountOff": "خصم €{{value}}",
+    "removeError": "تعذّر إزالة هذا العرض. حاول مرة أخرى."
+  },
+  "driverForm": {
+    "editTitle": "تعديل السائق",
+    "newTitle": "سائق جديد",
+    "namePlaceholder": "اسم السائق",
+    "saveError": "تعذّر حفظ السائق. حاول مرة أخرى."
+  },
+  "driverRow": {
+    "updateError": "تعذّر تحديث السائق. حاول مرة أخرى.",
+    "removeError": "تعذّر إزالة السائق. حاول مرة أخرى.",
+    "activeLabel": "{{name}} نشط",
+    "tokenHint": "رمز السائق — أرسله عبر واتساب/رسالة نصية (لا يوجد تطبيق سائق بعد)"
+  },
+  "menuItemForm": {
+    "editTitle": "تعديل العنصر",
+    "newTitle": "عنصر جديد",
+    "namePlaceholder": "الاسم",
+    "pricePlaceholder": "السعر (مثال: 6.50)",
+    "saveError": "تعذّر حفظ العنصر. حاول مرة أخرى."
+  },
+  "menuItemRow": {
+    "updateError": "تعذّر تحديث العنصر. حاول مرة أخرى.",
+    "removeError": "تعذّر إزالة العنصر. حاول مرة أخرى.",
+    "availableLabel": "{{name}} متوفر"
+  },
+  "rushHourAlert": {
+    "title": "تنبيه أوقات الهدوء",
+    "close": "إغلاق",
+    "description": "أرسل تذكيرًا لجميع الطلاب الذين فعّلوا الإشعارات — بدون خصم، مجرد تنبيه بأن الوضع هادئ حاليًا. اترك الرسالة فارغة لإرسال النص الافتراضي: \"{{default}}\"",
+    "placeholder": "رسالة مخصصة اختيارية — الافتراضي: \"{{default}}\"",
+    "sendError": "تعذّر إرسال التنبيه. حاول مرة أخرى.",
+    "sentTo_zero": "لم يتم الإرسال إلى أي طالب.",
+    "sentTo_one": "تم الإرسال إلى طالب واحد.",
+    "sentTo_two": "تم الإرسال إلى طالبين.",
+    "sentTo_few": "تم الإرسال إلى {{count}} طلاب.",
+    "sentTo_many": "تم الإرسال إلى {{count}} طالبًا.",
+    "sentTo_other": "تم الإرسال إلى {{count}} طالب.",
+    "sending": "جارٍ الإرسال…",
+    "sendAlert": "إرسال التنبيه"
+  }
+}

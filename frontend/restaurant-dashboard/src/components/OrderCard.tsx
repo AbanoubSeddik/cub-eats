@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
@@ -6,6 +7,7 @@ import { Button, Card, StatusChip } from "./ui";
 
 export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpdated: (order: Order) => void; onRemoved: (orderId: number) => void }) {
   const { auth } = useAuth();
+  const { t } = useTranslation();
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(false);
@@ -21,7 +23,7 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
       const updated = await action();
       onUpdated(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Something went wrong. Try again.");
+      setError(err instanceof ApiError ? err.detail : t("orderCard.genericError"));
     } finally {
       setLoading(false);
     }
@@ -34,13 +36,13 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
       await api.refuseOrder(token, order.id, reason.trim());
       onRemoved(order.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Something went wrong. Try again.");
+      setError(err instanceof ApiError ? err.detail : t("orderCard.genericError"));
       setLoading(false);
     }
   };
 
   const dropOffLabel = order.drop_point.block_label
-    ? `${order.drop_point.college_name} — Block ${order.drop_point.block_label}`
+    ? t("orderCard.dropOffBlock", { college: order.drop_point.college_name, block: order.drop_point.block_label })
     : order.drop_point.college_name;
 
   return (
@@ -50,14 +52,14 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
             3-up at ~320px wide, and Title-size headings collided with the
             two-word "OUT FOR DELIVERY" chip and wrapped. Density wins over
             using the biggest scale step here. */}
-        <h3 className="text-lg font-bold text-navy">Order #{order.order_number}</h3>
+        <h3 className="text-lg font-bold text-navy">{t("orderCard.orderNumber", { number: order.order_number })}</h3>
         <div className="shrink-0">
           <StatusChip status={order.status} />
         </div>
       </div>
 
       <p className="text-sm text-navy/60">
-        {dropOffLabel} &middot; pay {order.payment_method} on delivery
+        {t("orderCard.dropOffAndPayment", { dropOff: dropOffLabel, method: t(`paymentMethod.${order.payment_method}`) })}
       </p>
       <a href={`tel:${order.student_phone_number}`} className="text-sm text-mobility-blue font-medium">
         {order.student_phone_number}
@@ -105,37 +107,42 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason (optional) — e.g. out of stock"
+            placeholder={t("orderCard.refuseReasonPlaceholder")}
             rows={2}
             className="w-full rounded-input border border-navy/15 px-3.5 py-2.5 text-sm mb-1 focus:outline-none focus:ring-2 focus:ring-diversity-red/40 focus:border-diversity-red/40"
           />
+          {/* The quoted portion is deliberately NOT translated — it's a
+              preview of the literal English message the backend actually
+              appends and sends to the student (see apps/orders/views.py),
+              regardless of the dashboard's own display language. Only the
+              surrounding "Student will see:" framing is localized. */}
           <p className="text-xs text-navy/40 mb-3">
-            Student will see: "{`${reason.trim()} Please place a new order :)`.trim()}"
+            {t("orderCard.studentWillSee", { message: `${reason.trim()} Please place a new order :)`.trim() })}
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" fullWidth onClick={() => setRefusing(false)} disabled={loading}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button variant="danger" fullWidth onClick={confirmRefuse} disabled={loading}>
-              {loading ? "Refusing…" : "Confirm refuse"}
+              {loading ? t("orderCard.refusing") : t("orderCard.confirmRefuse")}
             </Button>
           </div>
         </div>
       ) : order.status === "placed" ? (
         <div className="flex gap-2">
           <Button variant="danger" fullWidth onClick={() => setRefusing(true)} disabled={loading}>
-            Refuse
+            {t("orderCard.refuse")}
           </Button>
           <Button variant="primary" fullWidth onClick={() => runAction(() => api.acceptOrder(token, order.id))} disabled={loading}>
-            {loading ? "Accepting…" : "Accept"}
+            {loading ? t("orderCard.accepting") : t("orderCard.accept")}
           </Button>
         </div>
       ) : order.status === "confirmed" ? (
         <Button variant="primary" fullWidth onClick={() => runAction(() => api.outForDelivery(token, order.id))} disabled={loading}>
-          {loading ? "Updating…" : "Out for Delivery"}
+          {loading ? t("orderCard.updating") : t("common.outForDelivery")}
         </Button>
       ) : (
-        <p className="text-sm text-center text-navy/40 py-1">No further action needed.</p>
+        <p className="text-sm text-center text-navy/40 py-1">{t("orderCard.noFurtherAction")}</p>
       )}
     </Card>
   );

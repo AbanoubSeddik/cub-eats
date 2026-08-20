@@ -877,184 +877,152 @@ student app.
     genuinely separate open dashboard tabs with zero reload, and batch-dispatch confirmed to update
     both dashboard tabs and the student's tracking screen live. Frontend-only change (restaurant-
     dashboard), confirmed no backend/student-app files touched.
-- **Stage 3 — DONE.** New `frontend/driver-app`, same scaffold pattern as `restaurant-dashboard`
-  (Vite + React + TS + Tailwind v4, ported design tokens, port 5175) but deliberately not a copy in
-  spirit — a driver uses this one-handed, outdoors, possibly on a bike/scooter, so it's one screen,
-  large tap targets, minimal chrome, no tabs.
-  - **Auth**: `/login/<token>` magic-link, same no-account pattern as the restaurant dashboard —
-    this is what turns Stage 2's copyable driver token into a real working link. New
-    `DriverWhoAmIView` (`GET /api/driver/me/`) added to resolve a token to a name for the login
-    screen, mirroring `DashboardWhoAmIView`.
-  - **Backend**: `DriverOrderSerializer`/`DriverDropPointSerializer` (`apps/orders/serializers.py`)
-    — a driver-scoped order view separate from `OrderDashboardSerializer`, exposing the student's
-    phone number and the college's id/name/`primary_color`, scoped to the driver actually assigned
-    (same not-leaked-beyond-who-needs-it posture as the dashboard's own phone exposure). Only
-    `primary_color` is surfaced, not `secondary_color` — checked what's actually used elsewhere
-    first (the location picker, the campus map markers) and found every real usage site only ever
-    renders `primary_color`; matched that precedent instead of inventing a two-tone treatment
-    nothing else in the app has, even though `secondary_color` exists on the model (Nordmetall has
-    one). `DriverMyOrdersView`/`DriverMarkDeliveredView` swapped onto this new serializer.
-  - **Real-time**: new `DriverConsumer` (`ws/driver/<token>/`), same token-auth pattern as
-    `RestaurantDashboardConsumer`, one group per driver. `realtime.notify_status_changed()` — the
-    single existing choke point every status transition already flows through — gained one more
-    push: if an order has a driver assigned, its current state (via `DriverOrderSerializer`) is
-    also sent to that driver's group. This one addition covers both directions for free: a fresh
-    batch-dispatch (order enters the driver app's list on the `out_for_delivery` transition) and
-    mark-delivered (order leaves it), including from a second device for the same driver, with no
-    separate call site needed for either.
-  - **Screen**: orders grouped by college, college name colored via `primary_color`, sorted by
-    block within a college (nulls-first for single-point colleges). Each card leads with the block
-    letter at Display scale — "the single most important piece of information," not a corner
-    label — falling back to "•" for single-point colleges. Call is a real `tel:` link (hand-styled
-    to match `Button`'s visual output, since `Button` only renders a `<button>` and `tel:` needs a
-    real `<a>`); Delivered calls the Stage 1 endpoint and removes the card from the local list on
-    success, with the WS push above independently confirming the same removal.
-  - **Color-usage decision, flagged**: this app's `Button` primary variant stays Mobility Blue
-    (matching the other two apps — used for the login screen's submit action), and Healthy Green
-    is its own separate `success` variant used *only* for Delivered — genuinely caught myself about
-    to make Delivered's Healthy Green the default primary color for every button in the app before
-    writing this, which would have quietly broken CLAUDE.md's "Healthy Green reserved for
-    confirmed/out_for_delivery/delivered" rule the moment a second button existed on any screen.
-  - **Real bug found and fixed, not theoretical**: the driver app's dev origin (`localhost:5175`)
-    wasn't in `CORS_ALLOWED_ORIGINS`' default list, so the very first login attempt failed with a
-    browser CORS error, not a clean 401/403 — the request never reached Django at all. Added it
-    alongside the restaurant dashboard's own origin in `config/settings.py`; also added a
-    `driver-app` entry to `.claude/launch.json` (port 5175) so it launches the same way the other
-    two apps do.
-  - **Verified live, end-to-end, nothing mocked**: logged in via the actual magic-link URL (using a
-    real driver token created through Stage 2's roster UI). Placed and accepted 3 real orders
-    across 3 different colleges (Krupp Block B, Mercator Block A, Nordmetall — no block), assigned
-    and batch-dispatched all three to the driver from the restaurant dashboard while the driver
-    app sat open and un-refreshed — all three arrived live via the new WS push, correctly grouped
-    (3 sections, alphabetical), color-coded (Krupp red, Mercator blue, Nordmetall yellow), and
-    block-sorted, with Nordmetall's card correctly showing "•" for its null block. Confirmed each
-    order's `tel:` link resolved to that order's actual student phone number. Marked the Krupp
-    order delivered: it disappeared from the driver's own list immediately, and the student's
-    tracking screen — open and watched the whole time, never reloaded — advanced live to
-    "Delivered" with the 4th waypoint filling, closing the full loop from dispatch to delivery.
-    Backend checks (`manage.py check`, `makemigrations --check`) and both frontend builds
-    (`tsc -b` + `vite build`) clean throughout. All test data (3 orders, 3 students, 1 driver)
-    cleaned up after verification.
-  - **Small UI polish pass, post-verification**: `OrderCard.tsx`'s "Call" pill button became an
-    icon-only circular button (green phone glyph, same `tel:` destination) and the payment line
-    dropped from "Pay {method} on arrival" to just the method name ("Cash"/"Card"). **Flagged
-    color-usage exception**: the call icon's green is Healthy Green, which CLAUDE.md otherwise
-    reserves for `confirmed`/`out_for_delivery`/`delivered` order-status signaling — treated as a
-    deliberate one-off here since green-for-call is its own unrelated, universal UI convention, not
-    an order-status cue, so it doesn't actually conflict with what that rule protects against.
-    Verified live against a real out_for_delivery order in both payment-method states.
-- **Stage 4 — DONE. Real GPS live tracking, both student app and restaurant dashboard. This closes
-  out the entire Driver flow feature — Stages 1–4 are now all complete.**
-  - **Backend — position storage, scoped decision flagged**: `Driver` gained `last_lat`/`last_lng`
-    (`DecimalField(max_digits=9, decimal_places=6)`, matching `DropPoint.lat/lng` precision) and
-    `last_location_at`, directly on the model rather than a separate history-log table — v1 only
-    ever needs "where is this driver right now," never a movement trail, so a second table would be
-    pure overhead. Migrated.
-  - **`update_driver_location(*, driver, lat, lng)`** (`apps/orders/services.py`) is, per this
-    project's established one-function-owns-the-state pattern, the only place those three fields
-    are ever set. **Privacy/traffic gate, decided explicitly**: a position is only stored and
-    broadcast if the driver currently has at least one `out_for_delivery` order — otherwise it's
-    silently ignored (`{"stored": false}`, HTTP 200, not an error), both to respect a driver's
-    privacy once they're off-duty and to avoid pointless broadcast traffic nobody's watching. No row
-    lock/transaction — this is a frequent (every few seconds), last-write-wins overwrite of an
-    absolute value, not a read-modify-write that could race destructively, matching the
-    lightweight-on-purpose posture of the endpoint that calls it.
-  - **`POST /api/driver/location/`** (`DriverLocationView`, `DriverLocationSerializer`) —
-    driver-authenticated (reuses Stage 3's `DriverTokenAuthentication`/`IsAuthenticatedDriver`
-    unchanged), minimal validation (just `lat`/`lng`), designed to be cheap enough to call every few
-    seconds.
-  - **Broadcast, two audiences from one call site**: `notify_driver_location()`
-    (`apps/orders/realtime.py`) pushes a `driver.location` event to (1) every currently-tracking
-    order's own WS group (`order_group_name(order_id)`, for however many `out_for_delivery` orders
-    that driver holds at once — batch-dispatch means this is often more than one) and (2) the
-    driver's restaurant's dashboard group. `order_ids` is computed once by the caller
-    (`update_driver_location`) and passed in rather than re-queried here. New `driver_location`
-    handler added to both `RestaurantDashboardConsumer` and `OrderStatusConsumer` (`DriverConsumer`
-    itself is untouched — it's the driver's own app, which doesn't need its own position echoed
-    back).
-  - **Architectural decision, flagged**: deliberately did NOT add `last_lat`/`last_lng` to the
-    restaurant-facing `DriverSerializer` in `apps.restaurants`, even though that would seem like the
-    obvious place. `apps.orders` is allowed to import from `apps.restaurants` in this codebase, never
-    the reverse — and "is this driver currently active" is order-state knowledge
-    (`out_for_delivery` orders), so exposing it from the restaurants app would require exactly that
-    reverse import. Resolved by keeping the restaurant dashboard's driver positions purely
-    WS-driven, with client-side staleness aging (see below) — which is also arguably *more* correct
-    for a "live" map, since it can never show a resurrected stale position from a page-load REST
-    fetch.
-  - **Also plumbed through for the student map**: `DropPointSummarySerializer` gained `lat`/`lng`
-    (already-public static coordinates — no new exposure risk) so the tracking screen can render the
-    drop-off pin without a second fetch.
-  - **Driver app** (`OrdersScreen.tsx`): uses the browser's Geolocation `watchPosition`, gated on
-    `hasActiveOrders = orders.length > 0`. **Update interval, decided and justified**: `watchPosition`
-    callback frequency is device/browser-controlled and not something to rely on directly, so it's
-    decoupled from the actual network-send frequency via a `setInterval` reading the latest position
-    out of a ref — sends every **5000ms**. Justified by this project's own "Short Walk" campus-scale
-    framing (Design system section): every real distance here is at most a few hundred metres, so 5s
-    feels live without meaningfully burning battery/data, unlike a citywide-delivery app where a
-    slower interval would be the sane default.
-  - **Permission UX, per the request's own "not a bare dialog" instruction**: a `Card`-based priming
-    prompt ("Share your location so students can see you on the way") appears the first time
-    `hasActiveOrders` becomes true — not on login — with explicit "Not now"/"Share location" buttons.
-    Uses `navigator.permissions.query({name: "geolocation"})` first to skip the prompt entirely when
-    permission was already decided in an earlier session, so a returning driver isn't nagged every
-    shift. Sharing stops (clears the `watchPosition` handle and the send interval) the moment
-    `hasActiveOrders` goes false, i.e. their last order is marked delivered — matches the explicit
-    "stop sending when no active orders remain" requirement, and is the frontend mirror of the
-    backend's own off-duty gate above.
-  - **Student app** (`DriverMap.tsx`, new; wired into `OrderStatusScreen.tsx`): reuses the exact same
-    Leaflet + OpenStreetMap stack as the location picker's `CampusMap` — no new dependency for this
-    app. Renders only when `order.status === "out_for_delivery"` — gone both before (no driver
-    assigned yet) and after (delivered, nothing left to track). Driver marker in **Mobility Blue**
-    (CLAUDE.md's "Short Walk" rule reserves that color specifically for "anything genuinely in
-    motion" — directly cited as the reason, not an arbitrary pick); drop-off marker in Navy, as a
-    fixed reference point rather than a motion element. Subscribes to `driver.location` on the
-    tracking screen's existing WS connection (no second socket). Continuously `flyToBounds`-re-fits
-    on every position update, not just once on mount — at campus scale, "keep the driver and the
-    drop-off both visible" is the entire point of the map. Renders a reasonable single-point view
-    (centered on drop-off) before the driver's first position arrives, rather than blocking on it.
-  - **Restaurant dashboard** (`DriversMap.tsx`, new; first-ever Leaflet/react-leaflet dependency in
-    this app — `npm install leaflet react-leaflet` + `@types/leaflet`). **Placement, decided and
-    flagged**: a new standalone "Live drivers" section appended below the existing 3-region
-    drag-and-drop layout, not folded into the driver-zones area — those zones are already dense
-    (drag targets, per-driver dispatch buttons, order cards) and are about *pre-dispatch staging*, a
-    different concern from this map's *post-dispatch situational awareness*. Shows every one of the
-    restaurant's currently-active drivers as one pin each (Mobility Blue circle with the driver's
-    initial), all on one map, continuously re-fit to keep them all in frame. **Client-side staleness
-    aging**: positions arrive purely over WS (see the architectural decision above — no REST fetch
-    backs this map), tracked as `{ ...pin, updatedAt }`; a 5s sweep interval drops any pin older than
-    `DRIVER_PIN_STALE_MS = 20000` (4× the driver app's own 5s send interval, tolerating a couple of
-    missed/delayed sends without flicker while still clearing a driver who's actually gone idle
-    reasonably promptly) — there's no explicit "driver went idle" event, so the dashboard has to
-    notice the absence of updates itself rather than being told.
-  - **Verified live, fully end-to-end, nothing mocked**: since this sandbox's browser automation
-    can't grant real Geolocation permission or supply real GPS coordinates (same category of
-    limitation as the project's already-documented Stripe PCI-iframe and Notification-permission
-    restrictions), verification drove the real backend directly via `curl` against the actual
-    driver-authenticated API while watching real, live WS-connected browser tabs for the resulting
-    UI changes — the same technique already used for Stage 2's native HTML5 drag-and-drop
-    verification. Confirmed, in order: `POST /api/driver/location/` with no active order returns
-    `{"stored": false}` (off-duty gate). Created a real order (Krupp Block B) and driver; confirmed
-    the student's tracking screen shows **no map** while `placed`. Accepted, assigned, and
-    batch-dispatched the order; confirmed the map appeared live via WS the instant the status became
-    `out_for_delivery`, correctly centered on the real drop-off. Sent two real position updates in
-    sequence and confirmed the driver's Mobility Blue marker appeared and then visibly moved, live
-    and without reload, on **both** the student's map and the restaurant dashboard's new "Live
-    drivers" map (dashboard tab opened fresh mid-flow, confirming it has no dependency on a REST
-    fetch — WS-only, as designed). Marked the order delivered via the driver-authenticated endpoint,
-    then confirmed a further `POST /api/driver/location/` call now returns `{"stored": false}` again
-    (broadcast correctly stopped) and that the student's tracking screen's map disappeared once the
-    4th waypoint ("Delivered") filled. All test data (1 order, 1 student + session, 1 driver) cleaned
-    up after verification. Backend checks (`manage.py check`, `makemigrations --check`) and all three
-    frontend builds (`tsc -b` + `vite build`, driver-app/student-app/restaurant-dashboard) clean
-    throughout.
+- **Stage 3 — DONE, committed `0552de3`.** The driver's own app.
+  - New `frontend/driver-app` — genuinely minimal: one screen, no tabs. Magic-link login at
+    `/login/<token>` (now a real working link, since Stage 2's roster token is real). New
+    driver-scoped serializer exposing the student's phone number (same pattern as
+    `OrderDashboardSerializer` for restaurants, scoped to the driver's own assigned orders only) and
+    a new `DriverConsumer` WebSocket (same token-auth pattern as `RestaurantDashboardConsumer`) for
+    live dispatch pushes.
+  - Orders grouped by college, color-coded by college (`primary_color`/`secondary_color`, reused
+    directly), sorted by block within a college, block letter large/prominent per card (a "•"
+    fallback for single-point colleges like Nordmetall that have no block). Large tap targets
+    throughout (Call, Delivered) — deliberately built for one-handed, outdoor, on-the-move use, not
+    polished chrome.
+  - **Real bug found and fixed**: the driver app's dev origin was missing from
+    `CORS_ALLOWED_ORIGINS`, so the first login attempt failed as a raw browser CORS error before
+    ever reaching Django (not a clean 401) — fixed in `config/settings.py`.
+  - **Design-system discipline self-caught mid-implementation**: nearly made Healthy Green the
+    app's default button color (since the Delivered action needed it), which would have silently
+    broken the "Healthy Green reserved for confirmed/out_for_delivery/delivered" rule the moment any
+    second button appeared anywhere in the app. Kept `primary` on Mobility Blue (consistent with the
+    other two apps) and gave Delivered its own dedicated `success` variant instead.
+  - **Verified live, fully**: real magic-link login, three real orders across three different
+    colleges (Krupp/Mercator/Nordmetall) batch-dispatched while the driver app sat open — all
+    arrived via the live WS push with correct grouping/color-coding/block-sorting including the "•"
+    fallback. Tap-to-call confirmed resolving to the correct student's number. Marking an order
+    delivered removed it from the driver's list and the student's tracking screen (watched live the
+    whole time) advanced to "Delivered" with zero reload.
+- **Stage 4 — DONE, committed `1115d01`. Driver flow is now fully complete — all 4 stages built,
+  verified live, committed.**
+  - `Driver` gained live position fields (lat/lng/updated_at). New driver-authenticated endpoint to
+    push position updates; **only accepted/broadcast while that driver has at least one active
+    `out_for_delivery` order** — verified live both directions (`{"stored": false}` before dispatch
+    and again after delivery), so a driver's location is never even stored outside the narrow window
+    it's actually needed, not just hidden in the UI.
+  - Driver app: `watchPosition`-based sharing every 5s while an active dispatched order exists,
+    foreground-only per the documented platform limitation, with a real-context permission prompt
+    (not a bare browser dialog) and automatic stop when no active orders remain.
+  - Student app: `DriverMap` (reusing the existing Leaflet/OSM setup, no new dependency) renders
+    only during `out_for_delivery` — a Mobility Blue live driver marker plus a Navy fixed drop-off
+    pin, updating over the existing WebSocket connection. Confirmed absent while `placed`/`confirmed`
+    and gone again once `delivered`.
+  - Restaurant dashboard: new "Live drivers" map showing all of that restaurant's currently-active
+    drivers at once, updating in real time.
+  - **Minor cleanup caught along the way**: a stray unreachable `return expired_count` line left
+    over from an earlier edit, sitting dead after `batch_dispatch`'s own return — removed.
+  - **Verified live, full checklist, nothing mocked**: no map while `placed`; map + live driver
+    marker appear during `out_for_delivery`; both the student's map and the restaurant dashboard's
+    map update in real time as the driver's position changes (confirmed the marker moving to a
+    second position on both surfaces); broadcasting stops immediately on `delivered`; map disappears
+    on the student side once delivered. All three frontends + backend build/check clean throughout.
 
-**Driver flow feature: complete.** All four staged pieces (backend foundation + delivered state,
-dashboard restructure + driver roster, the driver's own app, and real GPS live tracking) are built
-and verified live end-to-end. The only remaining related item is the pre-flagged Stage 4 scope
-boundary itself, not a gap: **foreground-only tracking is permanent for this browser-based driver
-app**, not a temporary limitation — continuous background GPS while the phone is locked would need a
-native wrap (Capacitor, same pattern as the student app's own native packaging track), which is not
-currently planned for the driver app.
+**Driver app UI tweaks — DONE, committed `f239376`.** Call button changed to an icon-only green
+circular phone button (same `tel:` destination, accessible name preserved via `aria-label` —
+confirmed via the accessibility tree, not just visually); payment label simplified to just "Cash" or
+"Card" instead of the longer phrasing. **Flagged color-usage exception**: the green phone icon
+technically overlaps with Healthy Green's reservation for `confirmed`/`out_for_delivery`/`delivered`
+status only — treated as a deliberate, flagged exception (green-for-call is a near-universal UI
+convention) rather than a silent rule violation, consistent with how this project has always handled
+judgment calls against its own established rules.
+
+## Restaurant dashboard multi-language support (German/Turkish/Arabic/English)
+
+**DONE.** Scoped deliberately to the restaurant dashboard only — a distinct decision from the
+earlier "no multi-language" call for the student app (see the Feature ideas roundup section below),
+which was reasoned around Constructor being an English-only instruction university. Restaurant staff
+are a different population entirely, so that reasoning doesn't transfer.
+
+- **Library**: `react-i18next` + `i18next` (`frontend/restaurant-dashboard/src/i18n/`) — a real React
+  i18n library, not an embedded Google Translate widget. That was explicitly ruled out per the
+  request: Google Translate widgets rewrite text nodes directly in the DOM, which collides with
+  React's own reconciliation and produces real `removeChild` crashes when React tries to update a
+  node the widget has already mutated out from under it.
+- **Every UI string extracted** across all 13 restaurant-dashboard screens/components (`DealForm`,
+  `DealRow`, `DriverForm`, `DriverRow`, `DriverZone`, `MenuItemForm`, `MenuItemRow`, `OrderCard`,
+  `RushHourAlertPanel`, `StatusChip`, `DashboardLayout`, `LoginScreen`, `QueueScreen`,
+  `ManageScreen`) into `src/i18n/locales/{en,de,tr,ar}.json` — 120 keys, structurally identical
+  across all four files (verified with a key-parity script before wiring anything up).
+- **Two deliberate non-translations, flagged inline in the code, not oversights**: (1) the restaurant
+  name and the "CUB Eats" brand/login title stay as literal proper nouns in every language — nothing
+  to translate. (2) The refuse-reason preview ("Student will see: ...") and the rush-hour alert's
+  default-message hint keep the *quoted portion* in literal English regardless of dashboard
+  language — that's a preview of what the backend actually sends the student (`apps/orders/views.py`
+  hardcodes those messages in English), so translating the preview would make it lie about what's
+  actually being sent. Only the surrounding framing sentence is localized.
+- **Pluralization**: i18next's `_one`/`_other` suffix convention, resolved per-language via
+  `Intl.PluralRules` — used for "N orders assigned" (`DriverZone`) and "Sent to N students"
+  (`RushHourAlertPanel`). **Real bug found and fixed during live verification, not theoretical**:
+  Arabic's CLDR plural system has a `zero` category distinct from `one`/`other` (unlike English/
+  German/Turkish, which only have `one`/`other`); the initial draft only defined `_one`/`_other` for
+  Arabic, so a driver zone at its normal starting count of 0 orders had no matching Arabic key,
+  i18next fell through to `fallbackLng: "en"`, *also* found no `_zero` key there, and finally
+  resolved against English's `_other` — silently rendering the raw English string "0 orders
+  assigned" inside an otherwise-Arabic UI. Fixed by adding full CLDR plural coverage
+  (`_zero`/`_one`/`_two`/`_few`/`_many`/`_other`) for both pluralized keys in `ar.json` specifically
+  (the other three languages only ever resolve to `one`/`other`, so they didn't need the extra
+  categories). This was a genuine cross-language-fallback bug, not a translation-quality gap, so it
+  was fixed outright rather than left for native-speaker review.
+- **Language switcher**: `LanguageSwitcher.tsx`, a native `<select>` in `DashboardLayout`'s header
+  (reachable from both Queue and Manage, since the header is shared) — deliberately not a custom
+  dropdown, since a native select mirrors correctly under RTL for free and needs no extra a11y work
+  for a 4-option utility control. Languages are labeled by endonym ("English", "Deutsch", "Türkçe",
+  "العربية"), not translated into the current UI language — standard convention for language
+  pickers, so a reader can find their language without already reading the current one. Choice
+  persists in `localStorage`; no browser-language auto-detection on first visit (defaults to
+  English) — deliberately predictable rather than surprising staff with whatever their OS reports.
+- **Real RTL layout, not just translated strings** — the explicit ask, verified live, not assumed:
+  `i18n/index.ts` sets `document.documentElement.dir`/`lang` on init and on every `languageChanged`
+  event (via `i18n.dir(language)`), which is what actually flips CSS logical-property flow and
+  Tailwind's built-in `rtl:`/`ltr:` variants. Most of the dashboard's layout mirrors for free once
+  `dir="rtl"` is set — Flexbox's `row` main axis and CSS Grid's column placement both reverse
+  automatically per the CSS spec when the containing block's `direction` is RTL, which covers the
+  Queue tab's 3-region layout, the driver drag-and-drop zones, and every `flex justify-between` row
+  in the app (order cards, form button pairs, section headers) with zero extra code. What does
+  **not** auto-mirror, and needed explicit fixes: the open/closed toggle's `pl-1 pr-3` asymmetric
+  padding → converted to logical `ps-1 pe-3`; the toggle-switch thumb's `translate-x-5` transform
+  (used by both the open/closed toggle and the shared `Switch` primitive, so one fix covered driver-
+  active and menu-item-availability toggles too) → paired with `rtl:-translate-x-5` so the thumb
+  slides the correct physical direction in both modes; the file-upload button's `file:mr-3` → logical
+  `file:me-3`. No `absolute`/`fixed`-positioned elements exist in this app (checked directly), so
+  there was nothing else physical-offset-based to convert.
+- **Translations are machine-drafted, explicitly flagged, not final**: German, Turkish, and Arabic
+  content was drafted directly (not sourced from a translation API) as a first pass, matching the
+  session's own framing that these need native-speaker review before real restaurant staff see them
+  — **especially Arabic**, where register/tone matters more for a professional context than the
+  literal correctness a machine draft can get right. One nuance surfaced during verification worth a
+  native speaker's eye specifically: mixed Latin/Arabic strings (e.g. "Krupp — مبنى B", a German
+  college name + Arabic "block" word + Latin block letter) render via the Unicode bidi algorithm in
+  a way that's visually correct per spec but can look unintuitive to a first-time reader — a native
+  speaker may prefer restructuring the phrase order or adding explicit directional marks, which is a
+  content/typography call, not a code bug.
+- **Verified live, end-to-end, nothing mocked**: real order, driver, and deal data created via
+  Django shell, dashboard logged in via a real magic-link token. Switched through all 4 languages
+  live (no reload) via the header selector: confirmed every screen's strings correctly localize
+  (Queue's 3 regions + card + driver zones, Manage's Status/Rush-hour/Deals/Drivers/Menu-items
+  sections, the DealForm's dropdown/date-labels/checkbox), confirmed real interpolated data (order
+  numbers, prices, dates, percentages, driver/item names) renders correctly inside the translated
+  strings, confirmed the deliberately-untranslated backend-literal previews stay in English inside
+  otherwise-translated sentences, and confirmed zero console errors switching between any pair of
+  languages. Arabic RTL specifically verified as *real* layout mirroring, not just text direction:
+  header (logo right, nav+switcher+logout left), order cards (status chip and price both flip
+  sides), Accept/Refuse button order swaps, the open/closed toggle's thumb slides the correct
+  direction, and the New Deal form's dropdown/Save-Cancel button pair both mirror correctly. Found
+  and fixed the Arabic zero-plural bug (above) during this same pass. All test data cleaned up
+  after verification. `tsc -b` and `vite build` both clean throughout.
+
+**Live-tracking ETA + straight-line route line — sent, not yet confirmed built.** Check status
+before assuming this is done.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
 

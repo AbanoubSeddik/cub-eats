@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { MenuItem } from "../lib/types";
 import { Button, Card, Switch } from "./ui";
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function MenuItemRow({ token, item, onEdit, onUpdated, onRemoved }: Props) {
+  const { t } = useTranslation();
   const [toggling, setToggling] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -24,7 +26,7 @@ export function MenuItemRow({ token, item, onEdit, onUpdated, onRemoved }: Props
       const updated = await api.updateMenuItem(token, item.id, { is_available: !item.is_available });
       onUpdated(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Couldn't update this item. Try again.");
+      setError(err instanceof ApiError ? err.detail : t("menuItemRow.updateError"));
     } finally {
       setToggling(false);
     }
@@ -37,7 +39,7 @@ export function MenuItemRow({ token, item, onEdit, onUpdated, onRemoved }: Props
       await api.deleteMenuItem(token, item.id);
       onRemoved(item.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Couldn't remove this item. Try again.");
+      setError(err instanceof ApiError ? err.detail : t("menuItemRow.removeError"));
       setRemoving(false);
     }
   };
@@ -51,7 +53,7 @@ export function MenuItemRow({ token, item, onEdit, onUpdated, onRemoved }: Props
           <p className="text-base font-medium text-navy">{item.name}</p>
           <p className="text-price text-navy/70">&euro;{item.price}</p>
         </div>
-        <Switch checked={item.is_available} onChange={toggleAvailable} disabled={toggling} label={`${item.name} available`} />
+        <Switch checked={item.is_available} onChange={toggleAvailable} disabled={toggling} label={t("menuItemRow.availableLabel", { name: item.name })} />
       </div>
 
       {error && <p className="text-sm text-diversity-red">{error}</p>}
@@ -59,19 +61,19 @@ export function MenuItemRow({ token, item, onEdit, onUpdated, onRemoved }: Props
       {confirmingRemove ? (
         <div className="flex gap-2 mt-1">
           <Button variant="secondary" fullWidth onClick={() => setConfirmingRemove(false)} disabled={removing}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant="danger" fullWidth onClick={remove} disabled={removing}>
-            {removing ? "Removing…" : "Confirm remove"}
+            {removing ? t("common.removing") : t("common.confirmRemove")}
           </Button>
         </div>
       ) : (
         <div className="flex gap-3 mt-1">
           <button onClick={onEdit} className="text-sm font-medium text-mobility-blue">
-            Edit
+            {t("common.edit")}
           </button>
           <button onClick={() => setConfirmingRemove(true)} className="text-sm font-medium text-diversity-red">
-            Remove
+            {t("common.remove")}
           </button>
         </div>
       )}

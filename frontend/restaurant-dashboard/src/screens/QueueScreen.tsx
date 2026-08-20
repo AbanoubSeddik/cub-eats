@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Driver, Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
@@ -35,6 +36,7 @@ const REMOVE_FROM_QUEUE_STATUSES: ReadonlySet<Order["status"]> = new Set([
 
 export function QueueScreen() {
   const { auth } = useAuth();
+  const { t } = useTranslation();
   const [orders, setOrders] = useState<Order[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export function QueueScreen() {
     api
       .listQueue(auth.token)
       .then(setOrders)
-      .catch((err) => setError(err instanceof ApiError ? err.detail : "Couldn't load the queue."));
+      .catch((err) => setError(err instanceof ApiError ? err.detail : t("queue.loadError")));
     // Drivers are managed from the Manage tab, not this screen — fetched
     // once here so the zones exist without needing a manual reload after
     // adding one. A driver added/renamed on another open tab doesn't push
@@ -153,7 +155,7 @@ export function QueueScreen() {
       const updated = await api.unassignOrder(auth!.token, orderId);
       handleUpdated(updated);
     } catch (err) {
-      setUnassignError(err instanceof ApiError ? err.detail : "Couldn't unassign this order. Try again.");
+      setUnassignError(err instanceof ApiError ? err.detail : t("queue.unassignError"));
     }
   };
 
@@ -181,15 +183,15 @@ export function QueueScreen() {
     <>
       <p className="text-xs text-navy/40 flex items-center gap-1.5 mb-3">
         <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-healthy-green" : "bg-navy/20"}`} />
-        {connected ? "Live" : "Connecting…"}
+        {connected ? t("queue.live") : t("queue.connecting")}
       </p>
 
       {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
 
       {/* Region 1 — new orders, existing accept/refuse behavior, unchanged. */}
       <section className="mb-6">
-        <h2 className="text-label text-navy/50 mb-2">New orders</h2>
-        {newOrders.length === 0 && !error && <p className="text-sm text-navy/35 py-4">No new orders right now.</p>}
+        <h2 className="text-label text-navy/50 mb-2">{t("queue.sections.newOrders")}</h2>
+        {newOrders.length === 0 && !error && <p className="text-sm text-navy/35 py-4">{t("queue.empty.noNewOrders")}</p>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {newOrders.map((order) => (
             <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
@@ -201,7 +203,7 @@ export function QueueScreen() {
         {/* Region 2 — accepted, awaiting a driver. Also the drop target for
             dragging a card back out of a driver's zone before dispatch. */}
         <section>
-          <h2 className="text-label text-navy/50 mb-2">Awaiting driver</h2>
+          <h2 className="text-label text-navy/50 mb-2">{t("queue.sections.awaitingDriver")}</h2>
           <div
             onDragEnter={() => setUnassignedDragOver(true)}
             onDragOver={(e) => e.preventDefault()}
@@ -215,7 +217,7 @@ export function QueueScreen() {
           >
             {unassignError && <p className="text-sm text-diversity-red mb-2">{unassignError}</p>}
             {unassignedConfirmed.length === 0 ? (
-              <p className="text-sm text-navy/35 py-4 text-center">Nothing waiting on a driver.</p>
+              <p className="text-sm text-navy/35 py-4 text-center">{t("queue.empty.nothingWaitingOnDriver")}</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-1 xl:grid-cols-2">
                 {unassignedConfirmed.map((order) => (
@@ -237,9 +239,9 @@ export function QueueScreen() {
         {/* Region 3 — one dotted zone per active driver (plus any
             deactivated driver still holding orders, see driversToShow). */}
         <section>
-          <h2 className="text-label text-navy/50 mb-2">Drivers</h2>
+          <h2 className="text-label text-navy/50 mb-2">{t("queue.sections.drivers")}</h2>
           {driversToShow.length === 0 ? (
-            <p className="text-sm text-navy/35 py-4">No drivers yet — add one from Manage.</p>
+            <p className="text-sm text-navy/35 py-4">{t("queue.empty.noDrivers")}</p>
           ) : (
             <div className="space-y-3">
               {driversToShow.map((driver) => (
@@ -269,9 +271,9 @@ export function QueueScreen() {
           already out. Placed last since it's a summary view, not part of
           the drag-and-drop workflow above it. */}
       <section className="mt-6">
-        <h2 className="text-label text-navy/50 mb-2">Live drivers</h2>
+        <h2 className="text-label text-navy/50 mb-2">{t("queue.sections.liveDrivers")}</h2>
         {activeDriverPins.length === 0 ? (
-          <p className="text-sm text-navy/35 py-4">No drivers currently sharing their location.</p>
+          <p className="text-sm text-navy/35 py-4">{t("queue.empty.noDriversSharing")}</p>
         ) : (
           <DriversMap pins={activeDriverPins} />
         )}

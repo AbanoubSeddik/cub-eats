@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 
 // Shared shell for both dashboard screens — restaurant name, the
 // Queue/Manage tab switcher, and Log out. The per-screen WS "Live" status
@@ -7,9 +9,11 @@ import { useAuth } from "../context/AuthContext";
 // Queue-specific state; a shared layout has no business owning it), and
 // the open/closed toggle + rush-hour alert trigger that used to live here
 // relocated into ManageScreen — see CLAUDE.md's Restaurant dashboard
-// section for the reasoning.
+// section for the reasoning. The language switcher lives here too — it's
+// the one control every screen in the dashboard should be able to reach.
 export function DashboardLayout() {
   const { auth, logout } = useAuth();
+  const { t } = useTranslation();
 
   return (
     <div className="min-h-screen bg-light-grey">
@@ -19,11 +23,12 @@ export function DashboardLayout() {
 
           <div className="flex items-center gap-3">
             <nav className="flex items-center gap-1 bg-light-grey rounded-full p-1">
-              <TabLink to="/queue" label="Queue" />
-              <TabLink to="/manage" label="Manage" />
+              <TabLink to="/queue" label={t("layout.tabs.queue")} />
+              <TabLink to="/manage" label={t("layout.tabs.manage")} />
             </nav>
+            <LanguageSwitcher />
             <button onClick={logout} className="text-sm text-navy/60">
-              Log out
+              {t("layout.logOut")}
             </button>
           </div>
         </div>
