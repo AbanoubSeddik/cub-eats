@@ -7,10 +7,10 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 // Queue/Manage tab switcher, and Log out. The per-screen WS "Live" status
 // dot moved out of this header and into QueueScreen's own content (it's
 // Queue-specific state; a shared layout has no business owning it), and
-// the open/closed toggle + rush-hour alert trigger that used to live here
-// relocated into ManageScreen — see CLAUDE.md's Restaurant dashboard
-// section for the reasoning. The language switcher lives here too — it's
-// the one control every screen in the dashboard should be able to reach.
+// the open/closed toggle that used to live here relocated into
+// ManageScreen — see CLAUDE.md's Restaurant dashboard section for the
+// reasoning. The language switcher lives here too — it's the one control
+// every screen in the dashboard should be able to reach.
 export function DashboardLayout() {
   const { auth, logout } = useAuth();
   const { t } = useTranslation();

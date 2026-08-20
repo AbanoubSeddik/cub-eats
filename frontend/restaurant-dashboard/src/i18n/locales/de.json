@@ -91,10 +91,10 @@
     "status": "Status",
     "open": "Geöffnet",
     "closed": "Geschlossen",
-    "dealsOffers": "Angebote & Aktionen",
-    "newDeal": "+ Neues Angebot",
-    "dealsLoadError": "Angebote konnten nicht geladen werden.",
-    "noDealsYet": "Noch keine Angebote.",
+    "dealsOffers": "Happy Hour",
+    "newDeal": "+ Neue Happy Hour",
+    "dealsLoadError": "Happy Hour konnte nicht geladen werden.",
+    "noDealsYet": "Noch keine Happy Hour eingerichtet.",
     "drivers": "Fahrer",
     "addDriver": "+ Fahrer hinzufügen",
     "driversLoadError": "Fahrer konnten nicht geladen werden.",
@@ -105,17 +105,17 @@
     "noMenuItemsYet": "Noch keine Menüartikel."
   },
   "dealForm": {
-    "editTitle": "Angebot bearbeiten",
-    "newTitle": "Neues Angebot",
-    "titlePlaceholder": "Titel, z. B. Happy Hour",
+    "editTitle": "Happy Hour bearbeiten",
+    "newTitle": "Neue Happy Hour",
+    "titlePlaceholder": "Titel, z. B. 20 % Rabatt auf Mittagessen",
     "percentOff": "% Rabatt",
     "amountOff": "€ Rabatt",
     "percentPlaceholder": "z. B. 20",
     "amountPlaceholder": "z. B. 2,00",
     "starts": "Beginnt",
     "ends": "Endet",
-    "announce": "Dieses Angebot per Push ankündigen",
-    "saveError": "Angebot konnte nicht gespeichert werden. Bitte erneut versuchen."
+    "announce": "Diese Happy Hour per Push ankündigen",
+    "saveError": "Happy Hour konnte nicht gespeichert werden. Bitte erneut versuchen."
   },
   "dealRow": {
     "startsAt": "Beginnt {{date}}",
@@ -123,7 +123,7 @@
     "activeUntil": "Aktiv bis {{date}}",
     "percentOff": "{{value}}% Rabatt",
     "amountOff": "€{{value}} Rabatt",
-    "removeError": "Angebot konnte nicht entfernt werden. Bitte erneut versuchen."
+    "removeError": "Happy Hour konnte nicht entfernt werden. Bitte erneut versuchen."
   },
   "driverForm": {
     "editTitle": "Fahrer bearbeiten",
@@ -148,16 +148,5 @@
     "updateError": "Artikel konnte nicht aktualisiert werden. Bitte erneut versuchen.",
     "removeError": "Artikel konnte nicht entfernt werden. Bitte erneut versuchen.",
     "availableLabel": "{{name}} verfügbar"
-  },
-  "rushHourAlert": {
-    "title": "Stoßzeiten-Hinweis",
-    "close": "Schließen",
-    "description": "Sendet einen Hinweis an alle Studierenden mit aktivierten Benachrichtigungen — kein Rabatt, nur ein Hinweis, dass gerade wenig los ist. Nachricht leer lassen, um den Standardtext zu senden: „{{default}}\"",
-    "placeholder": "Optionale eigene Nachricht — Standard: „{{default}}\"",
-    "sendError": "Hinweis konnte nicht gesendet werden. Bitte erneut versuchen.",
-    "sentTo_one": "An {{count}} Studierende(n) gesendet.",
-    "sentTo_other": "An {{count}} Studierende gesendet.",
-    "sending": "Wird gesendet…",
-    "sendAlert": "Hinweis senden"
   }
 }

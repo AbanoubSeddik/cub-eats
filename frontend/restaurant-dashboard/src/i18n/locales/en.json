@@ -91,10 +91,10 @@
     "status": "Status",
     "open": "Open",
     "closed": "Closed",
-    "dealsOffers": "Deals & Offers",
-    "newDeal": "+ New deal",
-    "dealsLoadError": "Couldn't load deals.",
-    "noDealsYet": "No deals yet.",
+    "dealsOffers": "Happy Hour",
+    "newDeal": "+ New Happy Hour",
+    "dealsLoadError": "Couldn't load Happy Hour offers.",
+    "noDealsYet": "No Happy Hour set up yet.",
     "drivers": "Drivers",
     "addDriver": "+ Add driver",
     "driversLoadError": "Couldn't load drivers.",
@@ -105,17 +105,17 @@
     "noMenuItemsYet": "No menu items yet."
   },
   "dealForm": {
-    "editTitle": "Edit deal",
-    "newTitle": "New deal",
-    "titlePlaceholder": "Title, e.g. Happy Hour",
+    "editTitle": "Edit Happy Hour",
+    "newTitle": "New Happy Hour",
+    "titlePlaceholder": "Title, e.g. 20% off lunch",
     "percentOff": "% off",
     "amountOff": "€ off",
     "percentPlaceholder": "e.g. 20",
     "amountPlaceholder": "e.g. 2.00",
     "starts": "Starts",
     "ends": "Ends",
-    "announce": "Announce this deal via push",
-    "saveError": "Couldn't save this deal. Try again."
+    "announce": "Announce this Happy Hour via push",
+    "saveError": "Couldn't save this Happy Hour. Try again."
   },
   "dealRow": {
     "startsAt": "Starts {{date}}",
@@ -123,7 +123,7 @@
     "activeUntil": "Active until {{date}}",
     "percentOff": "{{value}}% off",
     "amountOff": "€{{value}} off",
-    "removeError": "Couldn't remove this deal. Try again."
+    "removeError": "Couldn't remove this Happy Hour. Try again."
   },
   "driverForm": {
     "editTitle": "Edit driver",
@@ -148,16 +148,5 @@
     "updateError": "Couldn't update this item. Try again.",
     "removeError": "Couldn't remove this item. Try again.",
     "availableLabel": "{{name}} available"
-  },
-  "rushHourAlert": {
-    "title": "Rush hour alert",
-    "close": "Close",
-    "description": "Push a nudge to every student with notifications on — no discount, just a heads-up that you're quiet right now. Leave the message blank to send the default: \"{{default}}\"",
-    "placeholder": "Optional custom message — default: \"{{default}}\"",
-    "sendError": "Couldn't send the alert. Try again.",
-    "sentTo_one": "Sent to {{count}} student.",
-    "sentTo_other": "Sent to {{count}} students.",
-    "sending": "Sending…",
-    "sendAlert": "Send alert"
   }
 }

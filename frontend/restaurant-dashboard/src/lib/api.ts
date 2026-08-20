@@ -63,12 +63,6 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ is_active: isActive }),
     }),
-  sendRushHourAlert: (token: string, message: string) =>
-    request<{ sent: number }>(token, "/api/dashboard/rush-hour-alert/", {
-      method: "POST",
-      body: JSON.stringify({ message }),
-    }),
-
   listMenuItems: (token: string) => request<MenuItem[]>(token, "/api/dashboard/menu-items/"),
 
   createMenuItem: (token: string, data: { name: string; price: string; image?: File }) => {

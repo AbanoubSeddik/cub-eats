@@ -1100,6 +1100,18 @@ updates over the same WebSocket connection.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
+**The "rush hour alert" feature described in this section (immediate, no-discount push nudge) is
+RETIRED — genuinely removed, not kept alongside anything.** It was a misunderstanding of the
+original request from the start: what the founder actually meant was a scheduled discount window
+with an announcement, i.e. "Happy Hour" — see the dedicated "Happy Hour" section further down for
+the current, correct feature and its full detail. `RushHourAlertView`, `RushHourAlertSerializer`,
+`RushHourAlertThrottle`, the `rush_hour_alert` throttle scope/`RUSH_HOUR_ALERTS_PER_DAY` env var, and
+`RushHourAlertPanel` are all deleted from the codebase, not just hidden — `POST
+/api/dashboard/rush-hour-alert/` now 404s. The rest of this section (the dashboard restructure,
+Deals/Offers Stage 1/2) is kept below as the historical record of what actually shipped and when —
+Deals/Offers itself (the `Deal` model, its dashboard UI, checkout auto-apply, the student-facing
+banner) is untouched by the retirement and is exactly what Happy Hour now is.
+
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope
 creep — DONE, committed `d41f403`.** The dashboard gained a "Manage" tab (alongside the existing
 live "Queue," which stayed untouched) housing menu item CRUD (add/edit/remove/toggle availability —
@@ -1253,6 +1265,69 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     real order during its active window, confirmed the exact same discount rendered identically on
     Cart → Checkout → tracking's frozen fields → the dashboard's live-pushed Queue card through
     Accept. Confirmed an order placed outside a deal's window gets `discount_amount = 0`.
+
+## Happy Hour (retires "Rush hour alert")
+
+**DONE.** "Rush hour alert" (immediate, no-discount push nudge) is retired entirely — a genuine
+misunderstanding of the founder's original request, not a feature kept alongside a new one. What the
+founder actually meant from the start was **Happy Hour**: a scheduled time window with a discount,
+announced via push. That's exactly what the existing `Deal` model already was (`starts_at`/`ends_at`
++ `discount_type`/`discount_value` + an announce-on-create push mechanism, all built for the earlier
+Deals/Offers stage — see that section above). This was a UI/naming consolidation, not a new system —
+no new model, no new backend concept.
+
+- **Retired, confirmed genuinely gone, not just hidden**: `RushHourAlertView`,
+  `RushHourAlertSerializer`, `apps/restaurants/throttling.py`'s `RushHourAlertThrottle` (the whole
+  file, since that throttle was its only content), the `rush_hour_alert` `DEFAULT_THROTTLE_RATES`
+  scope entry and `RUSH_HOUR_ALERTS_PER_DAY` env var/`.env.example` entry, and the frontend's
+  `RushHourAlertPanel.tsx` + its `ManageScreen` usage + `api.ts`'s `sendRushHourAlert`. Checked for
+  other dependents before deleting: `Restaurant.is_authenticated` (added originally *for*
+  `RushHourAlertThrottle`'s `UserRateThrottle`) is kept — it's genuine general DRF/Django
+  compatibility infra, not rush-hour-specific, and nothing else currently needs it removed just
+  because its original reason is gone. `POST /api/dashboard/rush-hour-alert/` now genuinely 404s,
+  verified directly against the running server, not just removed from the UI.
+- **The announcement push now carries the founder's actual framing**, which is the entire point of
+  this change: `"Between {window}: {discount}!"` (e.g. `"Between 18:27–22:27: 20.00% off!"`) instead
+  of generic "new deal!" copy. Two small new helpers in `apps/restaurants/views.py`:
+  `_format_happy_hour_window()` (local-time `HH:MM–HH:MM` for the normal same-day case, falling back
+  to a dated format if a deal happens to span midnight — `Deal` itself doesn't require same-day) and
+  `_discount_label()` (the existing `"{value}% off"`/`"€{value} off"` formatting, matching the
+  frontend's own `DealRow` formatting precedent). Notification title: `"{restaurant}: Happy Hour!"`.
+- **UI reframing, deliberately just copy — no component/state renames**: the Manage tab's section
+  header, empty state, form titles, and the announce checkbox all now say "Happy Hour" instead of
+  "Deals & Offers"/"deal" — but `DealForm`, `DealRow`, `api.createDeal()`, the `Deal` type, etc. all
+  keep their existing names. Renaming the underlying code to match would have been pure churn with
+  no behavioral benefit; the model docstring itself now explains "this is also Happy Hour" for
+  anyone reading the code fresh. Placeholder copy also changed from `"Title, e.g. Happy Hour"` to
+  `"Title, e.g. 20% off lunch"` — redundant once the whole section is already titled "Happy Hour".
+- **"Happy Hour" itself stays untranslated across all four dashboard languages** (English, German,
+  Turkish, Arabic — including staying in Latin script inside the Arabic strings), the same treatment
+  already given to the "CUB Eats" brand name — a deliberate, flagged choice, not an oversight, so
+  restaurant staff and the founder can refer to the feature by one consistent name regardless of
+  dashboard language. Verified all four `i18n/locales/*.json` files still have identical key sets
+  after removing the `rushHourAlert` block from each (Arabic's extra CLDR plural-category keys under
+  `driverZone.ordersAssigned_*`, from the earlier i18n work, are pre-existing and unrelated).
+- **Everything about Deals/Offers itself is completely unchanged**: the one-active-deal-at-a-time
+  constraint, `place_order()`'s auto-apply at checkout, the student-facing menu banner, the frozen
+  `deal_title`/`discount_amount` snapshot on `Order` — none of it needed to change, because it
+  already did exactly what Happy Hour needs. This section's only real changes are the retirement
+  itself and the announcement copy.
+- **Verified live, end-to-end, nothing mocked**: confirmed `POST /api/dashboard/rush-hour-alert/`
+  genuinely 404s against the running server (not just removed from the UI). Created a real Happy
+  Hour ("Afternoon Happy Hour", 20% off, an active same-day window) through the actual updated
+  dashboard UI — first attempt's announce checkbox silently didn't register via a scripted
+  `form_input` set (a sandbox/automation quirk, not a real bug — confirmed by reading the checkbox's
+  own `.checked` DOM property before resubmitting with a real click), second attempt correctly
+  returned `announced_to` in the response. Verified the *exact* announcement text the real code
+  produces by calling the actual `_format_happy_hour_window()`/`_discount_label()` helpers against
+  the real created `Deal` row (not reimplemented/guessed): `"Between 18:27–22:27: 20.00% off!"`,
+  matching the founder's framing exactly. Confirmed the student-facing menu banner still renders the
+  same real deal ("Afternoon Happy Hour — 20.00% off") unchanged. Confirmed checkout auto-apply is
+  unchanged by calling the real `place_order()` service function directly: a genuine €6.50 item
+  correctly discounted to €1.30 off (20%) during the deal's real active window. All test data (2
+  deals across two attempts, 1 order, 1 student) cleaned up after verification. Backend checks
+  (`manage.py check`, `makemigrations --check`) and the restaurant-dashboard build (`tsc -b` +
+  `vite build`) clean throughout.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 

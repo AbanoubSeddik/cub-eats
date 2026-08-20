@@ -143,10 +143,6 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "otp_request": "3/hour",
         "order_placement": "10/hour",
-        # Configurable (like ORDER_EXPIRY_MINUTES) so a shrunk value can be
-        # dropped in for local testing without touching code — see
-        # apps/restaurants/throttling.py.
-        "rush_hour_alert": f"{env.int('RUSH_HOUR_ALERTS_PER_DAY', default=3)}/day",
     },
 }
 

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Deal, Driver, MenuItem } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
-import { RushHourAlertPanel } from "../components/RushHourAlertPanel";
 import { MenuItemForm } from "../components/MenuItemForm";
 import { MenuItemRow } from "../components/MenuItemRow";
 import { DealForm } from "../components/DealForm";
@@ -44,7 +43,9 @@ export function ManageScreen() {
     }
   };
 
-  // --- Deals & Offers ---
+  // --- Happy Hour (see apps/restaurants/models.py's Deal — Happy Hour is
+  // this same model, reframed; the old separate rush-hour-alert feature
+  // is retired entirely, not kept alongside this) ---
   const [deals, setDeals] = useState<Deal[]>([]);
   const [dealsError, setDealsError] = useState<string | null>(null);
   const [showAddDealForm, setShowAddDealForm] = useState(false);
@@ -160,8 +161,6 @@ export function ManageScreen() {
           </button>
         )}
       </Card>
-
-      <RushHourAlertPanel token={auth.token} />
 
       <Card>
         <div className="flex items-center justify-between mb-3">

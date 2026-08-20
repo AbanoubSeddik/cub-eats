@@ -95,10 +95,10 @@
     "status": "الحالة",
     "open": "مفتوح",
     "closed": "مغلق",
-    "dealsOffers": "العروض والخصومات",
-    "newDeal": "+ عرض جديد",
-    "dealsLoadError": "تعذّر تحميل العروض.",
-    "noDealsYet": "لا توجد عروض بعد.",
+    "dealsOffers": "Happy Hour",
+    "newDeal": "+ Happy Hour جديدة",
+    "dealsLoadError": "تعذّر تحميل Happy Hour.",
+    "noDealsYet": "لا توجد Happy Hour بعد.",
     "drivers": "السائقون",
     "addDriver": "+ إضافة سائق",
     "driversLoadError": "تعذّر تحميل السائقين.",
@@ -109,17 +109,17 @@
     "noMenuItemsYet": "لا توجد عناصر في القائمة بعد."
   },
   "dealForm": {
-    "editTitle": "تعديل العرض",
-    "newTitle": "عرض جديد",
-    "titlePlaceholder": "العنوان، مثال: ساعة سعيدة",
+    "editTitle": "تعديل Happy Hour",
+    "newTitle": "Happy Hour جديدة",
+    "titlePlaceholder": "العنوان، مثال: خصم 20% على الغداء",
     "percentOff": "% خصم",
     "amountOff": "€ خصم",
     "percentPlaceholder": "مثال: 20",
     "amountPlaceholder": "مثال: 2.00",
     "starts": "يبدأ",
     "ends": "ينتهي",
-    "announce": "الإعلان عن هذا العرض عبر الإشعارات",
-    "saveError": "تعذّر حفظ هذا العرض. حاول مرة أخرى."
+    "announce": "الإعلان عن Happy Hour عبر الإشعارات",
+    "saveError": "تعذّر حفظ Happy Hour. حاول مرة أخرى."
   },
   "dealRow": {
     "startsAt": "يبدأ {{date}}",
@@ -127,7 +127,7 @@
     "activeUntil": "فعّال حتى {{date}}",
     "percentOff": "خصم {{value}}%",
     "amountOff": "خصم €{{value}}",
-    "removeError": "تعذّر إزالة هذا العرض. حاول مرة أخرى."
+    "removeError": "تعذّر إزالة Happy Hour. حاول مرة أخرى."
   },
   "driverForm": {
     "editTitle": "تعديل السائق",
@@ -152,20 +152,5 @@
     "updateError": "تعذّر تحديث العنصر. حاول مرة أخرى.",
     "removeError": "تعذّر إزالة العنصر. حاول مرة أخرى.",
     "availableLabel": "{{name}} متوفر"
-  },
-  "rushHourAlert": {
-    "title": "تنبيه أوقات الهدوء",
-    "close": "إغلاق",
-    "description": "أرسل تذكيرًا لجميع الطلاب الذين فعّلوا الإشعارات — بدون خصم، مجرد تنبيه بأن الوضع هادئ حاليًا. اترك الرسالة فارغة لإرسال النص الافتراضي: \"{{default}}\"",
-    "placeholder": "رسالة مخصصة اختيارية — الافتراضي: \"{{default}}\"",
-    "sendError": "تعذّر إرسال التنبيه. حاول مرة أخرى.",
-    "sentTo_zero": "لم يتم الإرسال إلى أي طالب.",
-    "sentTo_one": "تم الإرسال إلى طالب واحد.",
-    "sentTo_two": "تم الإرسال إلى طالبين.",
-    "sentTo_few": "تم الإرسال إلى {{count}} طلاب.",
-    "sentTo_many": "تم الإرسال إلى {{count}} طالبًا.",
-    "sentTo_other": "تم الإرسال إلى {{count}} طالب.",
-    "sending": "جارٍ الإرسال…",
-    "sendAlert": "إرسال التنبيه"
   }
 }

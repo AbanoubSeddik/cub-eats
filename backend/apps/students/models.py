@@ -40,7 +40,8 @@ class Student(models.Model):
     # the browser's own all-or-nothing Notification permission. A student
     # can have permission granted and a real PushSubscription on file but
     # still have either category off; both apps/orders/services.py's
-    # out_for_delivery trigger and RushHourAlertView filter on these
+    # out_for_delivery trigger and the Deal-announcement push (Happy Hour —
+    # see apps/restaurants/views.py's DashboardDealsView) filter on these
     # before ever calling send_push_to_students(), so "off" is honored at
     # send time regardless of what the frontend does or doesn't gate.
     # order_status_notifications defaults True to match this app's
@@ -50,11 +51,10 @@ class Student(models.Model):
     # restaurant nudges are marketing-style content, not a transactional
     # status update the student is actively waiting on, and defaulting
     # marketing push to opt-in (rather than opt-out) is the safer choice
-    # for a small pilot that depends on the channel not feeling spammy —
-    # CLAUDE.md's rush-hour throttle note ("an unlimited channel degrades
-    # for everyone") applies to over-defaulting just as much as over-rate.
-    # The master toggle on the Settings screen still gives a one-tap way to
-    # opt in to both at once.
+    # for a small pilot that depends on the channel not feeling spammy — an
+    # unlimited/over-defaulted channel degrades for everyone, not just the
+    # restaurant that over-sends. The master toggle on the Settings screen
+    # still gives a one-tap way to opt in to both at once.
     order_status_notifications = models.BooleanField(default=True)
     promotional_notifications = models.BooleanField(default=False)
 

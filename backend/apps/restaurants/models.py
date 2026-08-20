@@ -29,10 +29,10 @@ class Restaurant(models.Model):
 
     # Not built on AbstractBaseUser (dashboard access is a bare token, no
     # account system — see CLAUDE.md's Auth section), so this doesn't come
-    # for free. Needed for DRF's stock UserRateThrottle (see
-    # apps/restaurants/throttling.py's RushHourAlertThrottle), which checks
+    # for free. General DRF/Django compatibility attribute — e.g. any future
+    # DRF UserRateThrottle scoped to a Restaurant would need
     # request.user.is_authenticated to decide whether to key on the user's
-    # pk vs. the request's IP — same reasoning/precedent as
+    # pk vs. the request's IP, same reasoning/precedent as
     # Student.is_authenticated. DashboardTokenAuthentication only ever
     # returns a real Restaurant here, so this is always true in practice.
     is_authenticated = True
@@ -71,6 +71,14 @@ class Deal(models.Model):
     separate later stage). Auto-applied at checkout by
     apps/orders/services.place_order() for whichever deal is active
     (starts_at <= now <= ends_at) at order time — no code entry needed.
+
+    This model is also the entire implementation of "Happy Hour" (see
+    apps/restaurants/views.py's DashboardDealsView) — the founder's actual
+    original request, which the earlier "rush hour alert" (retired) had
+    misread as an immediate no-discount nudge instead of a scheduled
+    discount window. No separate Happy Hour model exists or is needed:
+    starts_at/ends_at + discount_type/value + the announce-on-create push
+    is exactly Happy Hour's shape already.
 
     Only one deal may be active at a restaurant at a time (see
     DashboardDealWriteSerializer's overlap validation) — a deliberate,

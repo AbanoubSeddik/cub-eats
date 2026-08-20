@@ -91,10 +91,10 @@
     "status": "Durum",
     "open": "Açık",
     "closed": "Kapalı",
-    "dealsOffers": "Fırsatlar ve Kampanyalar",
-    "newDeal": "+ Yeni kampanya",
-    "dealsLoadError": "Kampanyalar yüklenemedi.",
-    "noDealsYet": "Henüz kampanya yok.",
+    "dealsOffers": "Happy Hour",
+    "newDeal": "+ Yeni Happy Hour",
+    "dealsLoadError": "Happy Hour yüklenemedi.",
+    "noDealsYet": "Henüz Happy Hour ayarlanmadı.",
     "drivers": "Sürücüler",
     "addDriver": "+ Sürücü ekle",
     "driversLoadError": "Sürücüler yüklenemedi.",
@@ -105,17 +105,17 @@
     "noMenuItemsYet": "Henüz menü öğesi yok."
   },
   "dealForm": {
-    "editTitle": "Kampanyayı düzenle",
-    "newTitle": "Yeni kampanya",
-    "titlePlaceholder": "Başlık, örn. Mutlu Saatler",
+    "editTitle": "Happy Hour'u düzenle",
+    "newTitle": "Yeni Happy Hour",
+    "titlePlaceholder": "Başlık, örn. Öğle yemeğinde %20 indirim",
     "percentOff": "% indirim",
     "amountOff": "€ indirim",
     "percentPlaceholder": "örn. 20",
     "amountPlaceholder": "örn. 2.00",
     "starts": "Başlangıç",
     "ends": "Bitiş",
-    "announce": "Bu kampanyayı push bildirimiyle duyur",
-    "saveError": "Kampanya kaydedilemedi. Tekrar deneyin."
+    "announce": "Bu Happy Hour'u push bildirimiyle duyur",
+    "saveError": "Happy Hour kaydedilemedi. Tekrar deneyin."
   },
   "dealRow": {
     "startsAt": "{{date}} tarihinde başlıyor",
@@ -123,7 +123,7 @@
     "activeUntil": "{{date}} tarihine kadar aktif",
     "percentOff": "%{{value}} indirim",
     "amountOff": "€{{value}} indirim",
-    "removeError": "Kampanya kaldırılamadı. Tekrar deneyin."
+    "removeError": "Happy Hour kaldırılamadı. Tekrar deneyin."
   },
   "driverForm": {
     "editTitle": "Sürücüyü düzenle",
@@ -148,16 +148,5 @@
     "updateError": "Öğe güncellenemedi. Tekrar deneyin.",
     "removeError": "Öğe kaldırılamadı. Tekrar deneyin.",
     "availableLabel": "{{name}} mevcut"
-  },
-  "rushHourAlert": {
-    "title": "Yoğun saat bildirimi",
-    "close": "Kapat",
-    "description": "Bildirimleri açık olan tüm öğrencilere bir hatırlatma gönderin — indirim yok, sadece şu anda sakin olduğunuza dair bir uyarı. Varsayılan metni göndermek için mesajı boş bırakın: \"{{default}}\"",
-    "placeholder": "Opsiyonel özel mesaj — varsayılan: \"{{default}}\"",
-    "sendError": "Bildirim gönderilemedi. Tekrar deneyin.",
-    "sentTo_one": "{{count}} öğrenciye gönderildi.",
-    "sentTo_other": "{{count}} öğrenciye gönderildi.",
-    "sending": "Gönderiliyor…",
-    "sendAlert": "Bildirim gönder"
   }
 }

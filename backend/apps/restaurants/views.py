@@ -1,3 +1,4 @@
+from django.utils import timezone as django_timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny
@@ -8,7 +9,7 @@ from apps.students.models import Student
 from apps.students.push import send_push_to_students
 
 from .authentication import DashboardTokenAuthentication
-from .models import Deal, Driver, MenuItem, Restaurant
+from .models import Deal, DiscountType, Driver, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
 from .serializers import (
     ActiveDealSerializer,
@@ -22,6 +23,25 @@ from .serializers import (
     RestaurantMenuSerializer,
     get_active_deal,
 )
+
+
+def _format_happy_hour_window(starts_at, ends_at):
+    """Human-readable local time window for the Happy Hour announcement
+    push, e.g. "18:00–20:00" for the normal same-day case, or
+    "Aug 21, 18:00 – Aug 22, 20:00" if a deal happens to span midnight —
+    Deal itself doesn't require same-day (see its own docstring), so this
+    stays correct either way rather than assuming the common case."""
+    local_start = django_timezone.localtime(starts_at)
+    local_end = django_timezone.localtime(ends_at)
+    if local_start.date() == local_end.date():
+        return f"{local_start.strftime('%H:%M')}–{local_end.strftime('%H:%M')}"
+    return f"{local_start.strftime('%b %d, %H:%M')} – {local_end.strftime('%b %d, %H:%M')}"
+
+
+def _discount_label(deal):
+    if deal.discount_type == DiscountType.PERCENTAGE:
+        return f"{deal.discount_value}% off"
+    return f"€{deal.discount_value} off"
 
 
 class RestaurantListView(ListAPIView):
@@ -140,19 +160,29 @@ class RestaurantActiveDealView(APIView):
 
 class DashboardDealsView(APIView):
     """GET/POST /api/dashboard/deals/ — the authenticated restaurant's own
-    deals, past/current/future alike (Manage needs to show a deal's full
-    lifecycle, not just what's active right now — see DealSerializer).
-    POST creates one, scoped to this restaurant same as menu items.
+    Happy Hour offers, past/current/future alike (Manage needs to show a
+    deal's full lifecycle, not just what's active right now — see
+    DealSerializer). POST creates one, scoped to this restaurant same as
+    menu items.
 
-    Optional (CLAUDE.md: "only if time allows"): pass `announce: true` to
-    also broadcast a push about the new deal, reusing the exact same
-    send_push_to_students()/promotional_notifications gate as
-    RushHourAlertView. Deliberately NOT throttled the way rush-hour alerts
-    are — flagged choice: a deal is naturally rate-limited already by the
-    one-active-deal-at-a-time rule (see Deal's docstring), so spamming
-    "new deal" announcements would require actually creating and deleting
-    real deals over and over, a much higher-friction abuse path than
-    rush-hour's single-tap nudge.
+    "Happy Hour" is this feature's real, user-facing name — what the
+    founder actually meant from the start by "rush hour alert" (a
+    misunderstanding: the request was always for a scheduled discount
+    window with an announcement, not an immediate no-discount nudge). The
+    underlying model stays `Deal` (already exactly the right shape:
+    starts_at/ends_at + discount_type/value + this announce mechanism) —
+    this is a naming/framing consolidation, not a parallel system. The
+    now-retired RushHourAlertView/RushHourAlertThrottle are gone entirely,
+    not kept alongside this.
+
+    Optional: pass `announce: true` to also broadcast a push about the new
+    Happy Hour, gated on promotional_notifications same as every other
+    promotional push in this app. Deliberately NOT throttled — flagged
+    choice, unchanged from before: a deal is naturally rate-limited already
+    by the one-active-deal-at-a-time rule (see Deal's docstring), so
+    spamming announcements would require actually creating and deleting
+    real deals over and over, a much higher-friction abuse path than the
+    old rush-hour single-tap nudge ever was.
     """
 
     authentication_classes = [DashboardTokenAuthentication]
@@ -170,8 +200,11 @@ class DashboardDealsView(APIView):
         response_data = DealSerializer(deal).data
         if str(request.data.get("announce", "")).lower() in ("true", "1"):
             students = Student.objects.filter(promotional_notifications=True)
-            body = f"{deal.title} — new deal at {request.user.name}!"
-            response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: new deal!", body)
+            # The founder's actual framing, not generic "new deal!" copy —
+            # this specific wording is the point of the feature.
+            window = _format_happy_hour_window(deal.starts_at, deal.ends_at)
+            body = f"Between {window}: {_discount_label(deal)}!"
+            response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: Happy Hour!", body)
 
         return Response(response_data, status=status.HTTP_201_CREATED)
 
