@@ -110,16 +110,19 @@ def notify_assignment_changed(order):
     )
 
 
-def notify_driver_location(driver, order_ids):
+def notify_driver_location(driver, order_ids, drop_points):
     """Push a driver's current position to two audiences: (1) the
     order-tracking group for every one of `order_ids` (the student watching
     each currently out_for_delivery order this driver has), and (2) the
     driver's restaurant's dashboard group (so staff see all of their active
-    drivers on one map). `order_ids` is passed in rather than queried here —
-    the caller (services.update_driver_location) already computed it to
-    decide whether to store the position at all, so this function stays a
-    pure "given already-known state, broadcast it" step, same as every
-    other function in this module."""
+    drivers on one map). `order_ids` and `drop_points` (a list of
+    {"lat", "lng"} dicts, one per active order, for the restaurant
+    dashboard's route-line map — a student's own tracking screen already
+    has its single order's drop-off client-side and just ignores this
+    field) are both passed in rather than looked up here — the caller
+    (services.update_driver_location) already resolved them, so this
+    function stays a pure "given already-known state, broadcast it" step,
+    same as every other function in this module."""
     channel_layer = get_channel_layer()
     if channel_layer is None:
         return
@@ -129,6 +132,7 @@ def notify_driver_location(driver, order_ids):
         "driver_name": driver.name,
         "lat": str(driver.last_lat),
         "lng": str(driver.last_lng),
+        "drop_points": drop_points,
     }
     for order_id in order_ids:
         async_to_sync(channel_layer.group_send)(

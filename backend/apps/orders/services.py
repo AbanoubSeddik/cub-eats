@@ -383,9 +383,18 @@ def update_driver_location(*, driver, lat, lng):
     last-write-wins overwrite of an absolute value, not a read-modify-write
     that could race destructively; the same lightweight-on-purpose posture
     as the endpoint calling this (see DriverLocationView).
+
+    select_related("drop_point") here (not a second query per order) so
+    the restaurant dashboard's route-line map (Stage 4's ETA/route-line
+    follow-up) gets each active order's drop-off coordinates in the same
+    broadcast, without realtime.py needing to query anything itself — that
+    module's own convention is "given already-known state, broadcast it,"
+    never look anything up on its own.
     """
-    order_ids = list(Order.objects.filter(driver=driver, status=OrderStatus.OUT_FOR_DELIVERY).values_list("id", flat=True))
-    if not order_ids:
+    active_orders = list(
+        Order.objects.filter(driver=driver, status=OrderStatus.OUT_FOR_DELIVERY).select_related("drop_point")
+    )
+    if not active_orders:
         return False
 
     driver.last_lat = lat
@@ -393,5 +402,7 @@ def update_driver_location(*, driver, lat, lng):
     driver.last_location_at = timezone.now()
     driver.save(update_fields=["last_lat", "last_lng", "last_location_at"])
 
-    realtime.notify_driver_location(driver, order_ids)
+    order_ids = [order.id for order in active_orders]
+    drop_points = [{"lat": str(order.drop_point.lat), "lng": str(order.drop_point.lng)} for order in active_orders]
+    realtime.notify_driver_location(driver, order_ids, drop_points)
     return True

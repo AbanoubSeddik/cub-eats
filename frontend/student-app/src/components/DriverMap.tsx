@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, Polyline, TileLayer, useMap } from "react-leaflet";
 import type { LatLng } from "../lib/mapLayout";
 
 // Mobility Blue — CLAUDE.md reserves this specifically for "anything
@@ -12,6 +12,12 @@ import type { LatLng } from "../lib/mapLayout";
 // else (order state) or the motion color that means something else again.
 const DRIVER_COLOR = "#00B2FF";
 const DROP_OFF_COLOR = "#00204D";
+// Same Mobility Blue as the driver marker — this line represents literal
+// motion (a live route), not static chrome. Dashed, not solid: a visual
+// cue on its own that this is a straight-line estimate, not a real
+// street-following route (see CLAUDE.md's Location picker section on why
+// this app avoids paid routing APIs).
+const ROUTE_LINE_OPTIONS = { color: DRIVER_COLOR, weight: 3, opacity: 0.6, dashArray: "6 8" };
 
 function driverIcon() {
   return L.divIcon({
@@ -102,7 +108,12 @@ export function DriverMap({ driverPosition, dropOffPosition }: { driverPosition:
         />
         <FitBounds points={points} />
         <Marker position={dropOffPosition} icon={dropOffIcon()} />
-        {driverPosition && <Marker position={driverPosition} icon={driverIcon()} />}
+        {driverPosition && (
+          <>
+            <Polyline positions={[driverPosition, dropOffPosition]} pathOptions={ROUTE_LINE_OPTIONS} />
+            <Marker position={driverPosition} icon={driverIcon()} />
+          </>
+        )}
       </MapContainer>
     </div>
   );

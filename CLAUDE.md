@@ -1021,8 +1021,82 @@ are a different population entirely, so that reasoning doesn't transfer.
   and fixed the Arabic zero-plural bug (above) during this same pass. All test data cleaned up
   after verification. `tsc -b` and `vite build` both clean throughout.
 
-**Live-tracking ETA + straight-line route line — sent, not yet confirmed built.** Check status
-before assuming this is done.
+## Live-tracking ETA + straight-line route line
+
+**DONE.** Adds to the Stage 4 driver GPS live tracking already built — an ETA and a route line on
+top of the existing driver/drop-off markers, both recalculating live as the driver's position
+updates over the same WebSocket connection.
+
+- **ETA — client-side, haversine, no routing API** (`frontend/student-app/src/lib/geo.ts`,
+  new file). `haversineDistanceMeters()` is straight-line ("as the crow flies") distance, matching
+  this project's consistent avoidance of paid mapping services (same reasoning as the original
+  Leaflet/OSM-over-Google-Maps decision). **Assumed speed: 12 km/h**, a deliberate blend between
+  walking (~5 km/h) and biking/scooter (~15-20 km/h) — the driver flow doesn't record which mode a
+  given driver actually uses, so this sits between the two extremes rather than defaulting to
+  either, so the estimate doesn't systematically over- or under-shoot depending on the driver's
+  real mode. Computed purely client-side (no backend round-trip) since it's already exactly the
+  kind of preview-only estimate this project's `computeDiscountCents()` precedent established —
+  safe here for the same reason: nothing about ETA display needs server authority. Displayed as
+  `"~N min away"` (`formatEta()`), floored at 1 so a driver right on top of the drop-off never
+  reads as `"~0 min away"` (which would misleadingly suggest already-arrived) — matches the
+  project's honest-copy principle (same spirit as the refund failure-state copy, the original
+  no-fake-ETA reasoning itself).
+- **Where it renders**: inside `OutForDeliveryBanner` (new optional `etaLabel` prop), right below
+  the existing "Head to X now" line — the one banner CLAUDE.md already calls out for real visual
+  weight, so the ETA lives with it rather than as a separate element. Recomputed on every render
+  from `driverPosition`/`dropOffPosition` (both already in `OrderStatusScreen`'s state) — no extra
+  effect or state needed, and it disappears automatically whenever the banner does, since both are
+  gated on the same `order.status === "out_for_delivery"` check.
+- **Scoped to the student's own tracking screen only, not the restaurant dashboard's live-drivers
+  map — a deliberate decision, flagged**: a single driver can be batch-dispatched with several
+  simultaneous orders, each with its own drop-off, so there's no single "the" ETA number to show
+  next to a driver pin on that map without arbitrarily picking one order among a batch. The
+  student's own screen has exactly one relevant drop-off, which is what makes a single ETA number
+  meaningful there.
+- **Route line — both maps**: a dashed Mobility Blue polyline between the driver's live position
+  and the drop-off point, using react-leaflet's `Polyline` (no new dependency, same package already
+  in both apps). Dashed, not solid — a deliberate visual cue on its own that this is a straight-line
+  estimate, not a real street-following route, consistent with the "no external routing API" scope
+  decision. Mobility Blue matches the driver marker's own color (CLAUDE.md's rule: reserved for
+  "anything genuinely in motion," which a live route literally is).
+  - **Student app** (`DriverMap.tsx`): one line between the existing driver/drop-off markers,
+    only rendered once `driverPosition` is non-null (same gate the driver marker itself already
+    used).
+  - **Restaurant dashboard** (`DriversMap.tsx`): needed a real backend change, not just a frontend
+    one — a driver's dashboard pin previously carried no drop-off coordinates at all. `DriverPin`
+    gained `dropPoints: {lat, lng}[]` (a list, not a single point — a batch-dispatched driver can
+    be heading to several drop-offs from one live position at once, so the map draws one dashed
+    line + one Navy drop-off marker per active order, fanning out from the driver's single pin).
+    `FitBounds` extended to include every drop point in its bounds calculation too, so the driver
+    and all their active destinations stay framed together.
+- **Backend — extending the existing broadcast, not a new endpoint**: `update_driver_location()`
+  (`apps/orders/services.py`) now `select_related("drop_point")` on the driver's active orders (one
+  query, not N+1) and resolves each one's coordinates; `notify_driver_location()`
+  (`apps/orders/realtime.py`) gained a `drop_points` parameter threaded straight into the existing
+  `driver.location` WS payload. Kept `realtime.py` itself query-free on principle — that module's
+  established convention is "given already-known state, broadcast it," never look anything up
+  itself — so the extra query lives in `services.py`, which already had the order list in hand. A
+  student's own tracking screen receives the same `drop_points` field in its payload too (harmless,
+  simply unused there — it already has its own single order's drop-off client-side).
+- **Verified live, end-to-end, nothing mocked**: real order/driver/student created via Django shell,
+  driven through `out_for_delivery` via the real dashboard-token API calls. Sent a sequence of real
+  position updates via the actual driver-authenticated `POST /api/driver/location/` endpoint at
+  decreasing distances from the real drop-off point and confirmed the ETA text genuinely decreased
+  through distinct values — `"~4 min away"` → `"~3 min away"` → `"~1 min away"` (the first number
+  matching this task's own example exactly, not cherry-picked) — live on the student's tracking
+  screen with zero reload. Confirmed via direct DOM inspection (not just visual screenshots, which a
+  small map crop can make ambiguous) that both the student's map and the restaurant dashboard's live
+  map each rendered exactly one dashed Mobility-Blue `<path>` and two markers, and that the
+  dashboard's route/marker tracked the driver's position correctly across multiple position updates
+  in the same live session. Marked the order delivered via the real driver-authenticated endpoint,
+  confirmed a further location POST correctly returned `{"stored": false}` (broadcast stopped, this
+  is Stage 4's existing off-duty gate, not new behavior), and confirmed the map/banner/ETA all
+  disappeared together on the student's screen. Backend checks (`manage.py check`,
+  `makemigrations --check`) and both frontend builds (`tsc -b` + `vite build`) clean throughout. One
+  real 403 observed mid-verification was chased down and confirmed to be an artifact of the test
+  setup itself (a stale pre-auth request fired before the test session token was injected into
+  localStorage), not a real bug — reproduced the same request directly against the backend with the
+  real token and confirmed a clean 200. All test data cleaned up after verification.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
 

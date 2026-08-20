@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Order } from "../lib/types";
 import type { LatLng } from "../lib/mapLayout";
+import { formatEta, haversineDistanceMeters } from "../lib/geo";
 import { useAuth } from "../context/AuthContext";
 import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
@@ -209,6 +210,10 @@ export function OrderStatusScreen() {
     ? `${order.drop_point.college_name} — Block ${order.drop_point.block_label}`
     : order.drop_point.college_name;
   const dropOffPosition: LatLng = [parseFloat(order.drop_point.lat), parseFloat(order.drop_point.lng)];
+  // Recomputed every render, so it updates live as driverPosition changes
+  // over the WS connection above — no separate effect/state needed. Only
+  // shown once a real position has arrived (see OutForDeliveryBanner).
+  const etaLabel = driverPosition ? formatEta(haversineDistanceMeters(driverPosition, dropOffPosition)) : null;
 
   return (
     <div className="px-page py-page">
@@ -224,7 +229,7 @@ export function OrderStatusScreen() {
         <p className="text-xs text-navy/40 mb-2">Reconnecting to live updates&hellip;</p>
       )}
 
-      {order.status === "out_for_delivery" && <OutForDeliveryBanner dropOffLabel={dropOffLabel} />}
+      {order.status === "out_for_delivery" && <OutForDeliveryBanner dropOffLabel={dropOffLabel} etaLabel={etaLabel} />}
       {/* Only during out_for_delivery — not before (no driver yet) or
           after (delivered, nothing left to track). See CLAUDE.md's Driver
           flow Stage 4. */}

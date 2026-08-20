@@ -101,6 +101,10 @@ export function QueueScreen() {
             driverName: msg.driver_name,
             lat: parseFloat(msg.lat),
             lng: parseFloat(msg.lng),
+            dropPoints: (msg.drop_points ?? []).map((d: { lat: string; lng: string }) => ({
+              lat: parseFloat(d.lat),
+              lng: parseFloat(d.lng),
+            })),
             updatedAt: Date.now(),
           },
         }));
