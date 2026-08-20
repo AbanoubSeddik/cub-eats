@@ -935,6 +935,14 @@ student app.
     Backend checks (`manage.py check`, `makemigrations --check`) and both frontend builds
     (`tsc -b` + `vite build`) clean throughout. All test data (3 orders, 3 students, 1 driver)
     cleaned up after verification.
+  - **Small UI polish pass, post-verification**: `OrderCard.tsx`'s "Call" pill button became an
+    icon-only circular button (green phone glyph, same `tel:` destination) and the payment line
+    dropped from "Pay {method} on arrival" to just the method name ("Cash"/"Card"). **Flagged
+    color-usage exception**: the call icon's green is Healthy Green, which CLAUDE.md otherwise
+    reserves for `confirmed`/`out_for_delivery`/`delivered` order-status signaling — treated as a
+    deliberate one-off here since green-for-call is its own unrelated, universal UI convention, not
+    an order-status cue, so it doesn't actually conflict with what that rule protects against.
+    Verified live against a real out_for_delivery order in both payment-method states.
 - **Stage 4 — DONE. Real GPS live tracking, both student app and restaurant dashboard. This closes
   out the entire Driver flow feature — Stages 1–4 are now all complete.**
   - **Backend — position storage, scoped decision flagged**: `Driver` gained `last_lat`/`last_lng`

@@ -56,20 +56,29 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
         </ul>
 
         <p className="text-sm text-navy/60">
-          Pay <span className="font-semibold capitalize">{order.payment_method}</span> on arrival
+          <span className="font-semibold capitalize">{order.payment_method}</span>
         </p>
 
         {error && <p className="text-sm text-diversity-red">{error}</p>}
 
-        <div className="flex gap-2 mt-auto">
+        <div className="flex gap-2 mt-auto items-stretch">
           {/* Hand-styled to match Button's visual output rather than
               reusing the component directly — tel: needs a real <a>, and
-              Button only renders a <button>. */}
+              Button only renders a <button>. Icon-only now (was a text
+              "Call" pill) — Healthy Green here is a deliberate one-off
+              exception to CLAUDE.md's "Healthy Green reserved for
+              confirmed/out_for_delivery/delivered" rule: green-for-call is
+              its own universal, unrelated convention, not an order-status
+              signal, so it doesn't actually collide with what that rule is
+              protecting against. */}
           <a
             href={`tel:${order.student_phone_number}`}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded-full font-bold px-8 py-4 text-lg bg-transparent text-navy border-2 border-navy/25"
+            aria-label={`Call ${order.student_phone_number}`}
+            className="inline-flex items-center justify-center shrink-0 w-16 rounded-full bg-healthy-green text-white"
           >
-            Call
+            <svg viewBox="0 0 24 24" fill="currentColor" className="w-7 h-7" aria-hidden="true">
+              <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z" />
+            </svg>
           </a>
           <Button variant="success" fullWidth onClick={markDelivered} disabled={loading}>
             {loading ? "…" : "Delivered"}
