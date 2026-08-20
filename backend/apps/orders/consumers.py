@@ -58,6 +58,9 @@ class RestaurantDashboardConsumer(AsyncJsonWebsocketConsumer):
     async def order_assignment_changed(self, event):
         await self.send_json(event["payload"])
 
+    async def driver_location(self, event):
+        await self.send_json(event["payload"])
+
 
 class DriverConsumer(AsyncJsonWebsocketConsumer):
     """One group per driver. A driver's own app subscribes here after
@@ -125,4 +128,7 @@ class OrderStatusConsumer(AsyncJsonWebsocketConsumer):
         return Order.objects.filter(pk=order_id).exists()
 
     async def order_status_changed(self, event):
+        await self.send_json(event["payload"])
+
+    async def driver_location(self, event):
         await self.send_json(event["payload"])

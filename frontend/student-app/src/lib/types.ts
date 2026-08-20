@@ -65,6 +65,8 @@ export interface OrderDropPoint {
   id: number;
   college_name: string;
   block_label: string | null;
+  lat: string;
+  lng: string;
 }
 
 export interface Order {

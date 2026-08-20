@@ -369,4 +369,29 @@ def batch_dispatch(*, driver_id, restaurant):
         for order_id in order_ids
     ]
 
-    return expired_count
+
+def update_driver_location(*, driver, lat, lng):
+    """The only place Driver.last_lat/last_lng/last_location_at are ever
+    set. Only stores (and broadcasts) the position if the driver actually
+    has at least one currently out_for_delivery order — both to respect
+    driver privacy while off-duty and to avoid pointless broadcast traffic
+    for a driver nobody is tracking. Returns whether the position was
+    actually stored, so the (lightweight, high-frequency) view can report
+    that back without needing to duplicate this check itself.
+
+    No row lock / transaction — this is a frequent (every few seconds),
+    last-write-wins overwrite of an absolute value, not a read-modify-write
+    that could race destructively; the same lightweight-on-purpose posture
+    as the endpoint calling this (see DriverLocationView).
+    """
+    order_ids = list(Order.objects.filter(driver=driver, status=OrderStatus.OUT_FOR_DELIVERY).values_list("id", flat=True))
+    if not order_ids:
+        return False
+
+    driver.last_lat = lat
+    driver.last_lng = lng
+    driver.last_location_at = timezone.now()
+    driver.save(update_fields=["last_lat", "last_lng", "last_location_at"])
+
+    realtime.notify_driver_location(driver, order_ids)
+    return True

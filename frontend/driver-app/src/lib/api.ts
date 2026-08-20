@@ -46,4 +46,12 @@ export const api = {
   listMyOrders: (token: string) => request<Order[]>(token, "/api/driver/orders/"),
   markDelivered: (token: string, orderId: number) =>
     request<Order>(token, `/api/driver/orders/${orderId}/delivered/`, { method: "POST" }),
+  // Backend silently no-ops (stores/broadcasts nothing) if this driver has
+  // no active out_for_delivery order right now — see CLAUDE.md's Driver
+  // flow Stage 4 — so callers don't need to branch on the response here.
+  updateLocation: (token: string, lat: number, lng: number) =>
+    request<{ stored: boolean }>(token, "/api/driver/location/", {
+      method: "POST",
+      body: JSON.stringify({ lat, lng }),
+    }),
 };

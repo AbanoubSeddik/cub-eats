@@ -20,6 +20,7 @@ urlpatterns = [
     path("driver/me/", views.DriverWhoAmIView.as_view(), name="driver-whoami"),
     path("driver/orders/", views.DriverMyOrdersView.as_view(), name="driver-my-orders"),
     path("driver/orders/<int:order_id>/delivered/", views.DriverMarkDeliveredView.as_view(), name="driver-mark-delivered"),
+    path("driver/location/", views.DriverLocationView.as_view(), name="driver-location"),
     path("payments/create-intent/", views.CreatePaymentIntentView.as_view(), name="payment-create-intent"),
     path("payments/config/", views.PaymentConfigView.as_view(), name="payment-config"),
 ]

@@ -24,6 +24,7 @@ from apps.students.push import send_push_to_students
 from . import services
 from .models import Order, OrderActor, OrderStatus
 from .serializers import (
+    DriverLocationSerializer,
     DriverOrderSerializer,
     OrderCreateSerializer,
     OrderDashboardSerializer,
@@ -386,6 +387,39 @@ class DriverMarkDeliveredView(APIView):
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(DriverOrderSerializer(order).data)
+
+
+class DriverLocationView(APIView):
+    """POST /api/driver/location/ — a driver's own current position,
+    called frequently (every few seconds) while their app is open in the
+    foreground and they have at least one active out_for_delivery order
+    (see CLAUDE.md's Driver flow Stage 4 — foreground-only by design, no
+    background GPS). Lightweight on purpose: minimal validation, no audit
+    trail, only the latest position is kept.
+
+    services.update_driver_location() silently no-ops (stores nothing,
+    broadcasts nothing) if the driver has no active out_for_delivery order
+    right now — both to respect driver privacy off-duty and to avoid
+    pointless broadcast traffic. The response's `stored` flag reflects
+    that, for a caller that wants to know (the driver app itself doesn't
+    currently branch on it — it already gates sending on having an active
+    order client-side too — but a 200 either way keeps this endpoint from
+    needing special-cased error handling for what's actually the normal
+    steady state right after a driver's last delivery).
+    """
+
+    authentication_classes = [DriverTokenAuthentication]
+    permission_classes = [IsAuthenticatedDriver]
+
+    def post(self, request):
+        serializer = DriverLocationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        stored = services.update_driver_location(
+            driver=request.user,
+            lat=serializer.validated_data["lat"],
+            lng=serializer.validated_data["lng"],
+        )
+        return Response({"stored": stored})
 
 
 class RushHourAlertView(APIView):

@@ -74,7 +74,13 @@ class DropPointSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = DropPoint
-        fields = ["id", "college_name", "block_label"]
+        # lat/lng added for Driver flow Stage 4 — the student tracking
+        # screen's live map needs the drop-off point's real coordinates to
+        # plot its fixed marker. Harmless to include everywhere this
+        # serializer is already used (order history, the dashboard) — these
+        # are static, already-public campus coordinates (the same ones the
+        # location picker shows), not sensitive.
+        fields = ["id", "college_name", "block_label", "lat", "lng"]
 
 
 class OrderDetailSerializer(serializers.ModelSerializer):
@@ -215,3 +221,14 @@ class DriverOrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = ["id", "order_number", "status", "payment_method", "drop_point", "items", "student_phone_number"]
+
+
+class DriverLocationSerializer(serializers.Serializer):
+    """POST /api/driver/location/ input — plain Serializer, not tied to
+    the Driver model directly, since this is deliberately lightweight (see
+    DriverLocationView): just enough validation to reject garbage before
+    services.update_driver_location() decides whether it's even worth
+    storing."""
+
+    lat = serializers.DecimalField(max_digits=9, decimal_places=6)
+    lng = serializers.DecimalField(max_digits=9, decimal_places=6)

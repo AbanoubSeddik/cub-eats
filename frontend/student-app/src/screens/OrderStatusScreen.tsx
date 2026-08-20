@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Order } from "../lib/types";
+import type { LatLng } from "../lib/mapLayout";
 import { useAuth } from "../context/AuthContext";
 import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
 import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
 import { DeliveredBanner } from "../components/DeliveredBanner";
+import { DriverMap } from "../components/DriverMap";
 
 // Shared by the cancelled/expired/refused terminal screens — same honest,
 // state-driven refund copy in every case, just the surrounding framing
@@ -31,6 +33,7 @@ export function OrderStatusScreen() {
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [driverPosition, setDriverPosition] = useState<LatLng | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const permissionRequestedRef = useRef(false);
 
@@ -71,6 +74,12 @@ export function OrderStatusScreen() {
           // backend services.py), so a second push often follows within a
           // second or two once that attempt resolves.
           setOrder((prev) => (prev ? { ...prev, status: msg.status, refund_status: msg.refund_status } : prev));
+        } else if (msg.event === "driver.location") {
+          // Backend only ever sends this while the order is genuinely
+          // out_for_delivery with a driver actively sharing (see
+          // apps/orders/services.update_driver_location) — no client-side
+          // gating needed here beyond where the map itself renders, below.
+          setDriverPosition([parseFloat(msg.lat), parseFloat(msg.lng)]);
         }
       };
 
@@ -199,6 +208,7 @@ export function OrderStatusScreen() {
   const dropOffLabel = order.drop_point.block_label
     ? `${order.drop_point.college_name} — Block ${order.drop_point.block_label}`
     : order.drop_point.college_name;
+  const dropOffPosition: LatLng = [parseFloat(order.drop_point.lat), parseFloat(order.drop_point.lng)];
 
   return (
     <div className="px-page py-page">
@@ -215,6 +225,10 @@ export function OrderStatusScreen() {
       )}
 
       {order.status === "out_for_delivery" && <OutForDeliveryBanner dropOffLabel={dropOffLabel} />}
+      {/* Only during out_for_delivery — not before (no driver yet) or
+          after (delivered, nothing left to track). See CLAUDE.md's Driver
+          flow Stage 4. */}
+      {order.status === "out_for_delivery" && <DriverMap driverPosition={driverPosition} dropOffPosition={dropOffPosition} />}
       {order.status === "delivered" && <DeliveredBanner />}
 
       <Card className="mb-sm">

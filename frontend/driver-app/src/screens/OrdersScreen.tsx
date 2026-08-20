@@ -1,8 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { OrderCard } from "../components/OrderCard";
+import { Button, Card } from "../components/ui";
+
+// Decoupled from watchPosition's own callback frequency, which varies by
+// device/browser (high-accuracy GPS can fire much more often than this) —
+// a fixed send interval balances live-feeling movement at campus walking/
+// biking distances against battery and data usage. 5s is short enough that
+// a student's map still feels "live" over a delivery that only ever covers
+// a few hundred metres (see CLAUDE.md's "Short Walk" framing), and long
+// enough that it doesn't meaningfully add to battery/data cost the way a
+// 1s interval would for no real perceptible benefit at these distances.
+const LOCATION_SEND_INTERVAL_MS = 5000;
 
 interface CollegeGroup {
   collegeId: number;
@@ -40,6 +51,16 @@ export function OrdersScreen() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [sharingLocation, setSharingLocation] = useState(false);
+  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const sendIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastPositionRef = useRef<{ lat: number; lng: number } | null>(null);
+  // Once the driver has explicitly said no (denied, or geolocation simply
+  // isn't available), don't keep re-prompting every time hasActiveOrders
+  // flips — that would be nagging, not "at a sensible moment."
+  const promptSuppressedRef = useRef(false);
 
   useEffect(() => {
     if (!auth) return;
@@ -74,6 +95,98 @@ export function OrdersScreen() {
     return () => ws.close();
   }, [auth]);
 
+  const hasActiveOrders = orders.length > 0;
+
+  const stopSharingLocation = () => {
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    if (sendIntervalRef.current !== null) {
+      clearInterval(sendIntervalRef.current);
+      sendIntervalRef.current = null;
+    }
+    lastPositionRef.current = null;
+    setSharingLocation(false);
+  };
+
+  const startSharingLocation = () => {
+    setShowLocationPrompt(false);
+    if (!("geolocation" in navigator)) {
+      promptSuppressedRef.current = true;
+      setLocationError("This browser can't share your location.");
+      return;
+    }
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        lastPositionRef.current = { lat: position.coords.latitude, lng: position.coords.longitude };
+      },
+      () => {
+        // Covers both a denial and a runtime failure (signal lost, etc.) —
+        // either way, stop trying and tell the driver plainly; nothing
+        // else in the app depends on this, so it's not a blocking error.
+        promptSuppressedRef.current = true;
+        setLocationError("Location sharing is off — students won't see your live position.");
+        stopSharingLocation();
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
+    );
+    setSharingLocation(true);
+    setLocationError(null);
+    sendIntervalRef.current = setInterval(() => {
+      const pos = lastPositionRef.current;
+      if (pos && auth) {
+        api.updateLocation(auth.token, pos.lat, pos.lng).catch(() => {});
+      }
+    }, LOCATION_SEND_INTERVAL_MS);
+  };
+
+  // The actual trigger for sharing: having at least one active
+  // out_for_delivery order, not login and not app-open in general — this
+  // fires whenever that first becomes true, whether that's a fresh
+  // dispatch arriving while the app is already open, or the app being
+  // (re)opened when orders already exist. Explicit context first: if the
+  // browser has already remembered a real "granted"/"denied" answer from a
+  // previous session (checked via the Permissions API, when available),
+  // skip repeating the ask — re-explaining something already decided is
+  // nagging, not "at a sensible moment."
+  useEffect(() => {
+    if (!hasActiveOrders) {
+      stopSharingLocation();
+      setShowLocationPrompt(false);
+      return;
+    }
+    if (sharingLocation || promptSuppressedRef.current) return;
+
+    let cancelled = false;
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" })
+        .then((result) => {
+          if (cancelled) return;
+          if (result.state === "granted") {
+            startSharingLocation();
+          } else if (result.state === "denied") {
+            promptSuppressedRef.current = true;
+            setLocationError("Location sharing is off — students won't see your live position.");
+          } else {
+            setShowLocationPrompt(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setShowLocationPrompt(true);
+        });
+    } else {
+      setShowLocationPrompt(true);
+    }
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasActiveOrders]);
+
+  useEffect(() => stopSharingLocation, []);
+
   const handleDelivered = (orderId: number) => {
     setOrders((prev) => prev.filter((o) => o.id !== orderId));
   };
@@ -96,6 +209,36 @@ export function OrdersScreen() {
 
       <main className="px-page py-page pb-12">
         {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
+
+        {/* Real context before the browser's own permission dialog, at the
+            moment it actually matters (an active delivery), not on login —
+            see CLAUDE.md's Driver flow Stage 4. */}
+        {showLocationPrompt && (
+          <Card className="mb-4">
+            <p className="text-base font-bold text-navy mb-1">Share your location?</p>
+            <p className="text-sm text-navy/60 mb-3">
+              Students can see you approaching on their tracking map while you deliver. Only shared while you have an
+              active order, never after.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={() => {
+                  promptSuppressedRef.current = true;
+                  setShowLocationPrompt(false);
+                }}
+              >
+                Not now
+              </Button>
+              <Button fullWidth onClick={startSharingLocation}>
+                Share location
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {locationError && <p className="text-sm text-navy/40 mb-3">{locationError}</p>}
 
         {groups.length === 0 && !error && (
           <p className="text-center text-navy/40 py-16 text-lg">No orders assigned right now.</p>

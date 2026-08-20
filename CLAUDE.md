@@ -935,8 +935,118 @@ student app.
     Backend checks (`manage.py check`, `makemigrations --check`) and both frontend builds
     (`tsc -b` + `vite build`) clean throughout. All test data (3 orders, 3 students, 1 driver)
     cleaned up after verification.
-- **Stage 4: real GPS live tracking**, both student app and restaurant dashboard. Deliberately last,
-  biggest and most novel technical piece — see the foreground-only-tracking flag above. Not started.
+- **Stage 4 — DONE. Real GPS live tracking, both student app and restaurant dashboard. This closes
+  out the entire Driver flow feature — Stages 1–4 are now all complete.**
+  - **Backend — position storage, scoped decision flagged**: `Driver` gained `last_lat`/`last_lng`
+    (`DecimalField(max_digits=9, decimal_places=6)`, matching `DropPoint.lat/lng` precision) and
+    `last_location_at`, directly on the model rather than a separate history-log table — v1 only
+    ever needs "where is this driver right now," never a movement trail, so a second table would be
+    pure overhead. Migrated.
+  - **`update_driver_location(*, driver, lat, lng)`** (`apps/orders/services.py`) is, per this
+    project's established one-function-owns-the-state pattern, the only place those three fields
+    are ever set. **Privacy/traffic gate, decided explicitly**: a position is only stored and
+    broadcast if the driver currently has at least one `out_for_delivery` order — otherwise it's
+    silently ignored (`{"stored": false}`, HTTP 200, not an error), both to respect a driver's
+    privacy once they're off-duty and to avoid pointless broadcast traffic nobody's watching. No row
+    lock/transaction — this is a frequent (every few seconds), last-write-wins overwrite of an
+    absolute value, not a read-modify-write that could race destructively, matching the
+    lightweight-on-purpose posture of the endpoint that calls it.
+  - **`POST /api/driver/location/`** (`DriverLocationView`, `DriverLocationSerializer`) —
+    driver-authenticated (reuses Stage 3's `DriverTokenAuthentication`/`IsAuthenticatedDriver`
+    unchanged), minimal validation (just `lat`/`lng`), designed to be cheap enough to call every few
+    seconds.
+  - **Broadcast, two audiences from one call site**: `notify_driver_location()`
+    (`apps/orders/realtime.py`) pushes a `driver.location` event to (1) every currently-tracking
+    order's own WS group (`order_group_name(order_id)`, for however many `out_for_delivery` orders
+    that driver holds at once — batch-dispatch means this is often more than one) and (2) the
+    driver's restaurant's dashboard group. `order_ids` is computed once by the caller
+    (`update_driver_location`) and passed in rather than re-queried here. New `driver_location`
+    handler added to both `RestaurantDashboardConsumer` and `OrderStatusConsumer` (`DriverConsumer`
+    itself is untouched — it's the driver's own app, which doesn't need its own position echoed
+    back).
+  - **Architectural decision, flagged**: deliberately did NOT add `last_lat`/`last_lng` to the
+    restaurant-facing `DriverSerializer` in `apps.restaurants`, even though that would seem like the
+    obvious place. `apps.orders` is allowed to import from `apps.restaurants` in this codebase, never
+    the reverse — and "is this driver currently active" is order-state knowledge
+    (`out_for_delivery` orders), so exposing it from the restaurants app would require exactly that
+    reverse import. Resolved by keeping the restaurant dashboard's driver positions purely
+    WS-driven, with client-side staleness aging (see below) — which is also arguably *more* correct
+    for a "live" map, since it can never show a resurrected stale position from a page-load REST
+    fetch.
+  - **Also plumbed through for the student map**: `DropPointSummarySerializer` gained `lat`/`lng`
+    (already-public static coordinates — no new exposure risk) so the tracking screen can render the
+    drop-off pin without a second fetch.
+  - **Driver app** (`OrdersScreen.tsx`): uses the browser's Geolocation `watchPosition`, gated on
+    `hasActiveOrders = orders.length > 0`. **Update interval, decided and justified**: `watchPosition`
+    callback frequency is device/browser-controlled and not something to rely on directly, so it's
+    decoupled from the actual network-send frequency via a `setInterval` reading the latest position
+    out of a ref — sends every **5000ms**. Justified by this project's own "Short Walk" campus-scale
+    framing (Design system section): every real distance here is at most a few hundred metres, so 5s
+    feels live without meaningfully burning battery/data, unlike a citywide-delivery app where a
+    slower interval would be the sane default.
+  - **Permission UX, per the request's own "not a bare dialog" instruction**: a `Card`-based priming
+    prompt ("Share your location so students can see you on the way") appears the first time
+    `hasActiveOrders` becomes true — not on login — with explicit "Not now"/"Share location" buttons.
+    Uses `navigator.permissions.query({name: "geolocation"})` first to skip the prompt entirely when
+    permission was already decided in an earlier session, so a returning driver isn't nagged every
+    shift. Sharing stops (clears the `watchPosition` handle and the send interval) the moment
+    `hasActiveOrders` goes false, i.e. their last order is marked delivered — matches the explicit
+    "stop sending when no active orders remain" requirement, and is the frontend mirror of the
+    backend's own off-duty gate above.
+  - **Student app** (`DriverMap.tsx`, new; wired into `OrderStatusScreen.tsx`): reuses the exact same
+    Leaflet + OpenStreetMap stack as the location picker's `CampusMap` — no new dependency for this
+    app. Renders only when `order.status === "out_for_delivery"` — gone both before (no driver
+    assigned yet) and after (delivered, nothing left to track). Driver marker in **Mobility Blue**
+    (CLAUDE.md's "Short Walk" rule reserves that color specifically for "anything genuinely in
+    motion" — directly cited as the reason, not an arbitrary pick); drop-off marker in Navy, as a
+    fixed reference point rather than a motion element. Subscribes to `driver.location` on the
+    tracking screen's existing WS connection (no second socket). Continuously `flyToBounds`-re-fits
+    on every position update, not just once on mount — at campus scale, "keep the driver and the
+    drop-off both visible" is the entire point of the map. Renders a reasonable single-point view
+    (centered on drop-off) before the driver's first position arrives, rather than blocking on it.
+  - **Restaurant dashboard** (`DriversMap.tsx`, new; first-ever Leaflet/react-leaflet dependency in
+    this app — `npm install leaflet react-leaflet` + `@types/leaflet`). **Placement, decided and
+    flagged**: a new standalone "Live drivers" section appended below the existing 3-region
+    drag-and-drop layout, not folded into the driver-zones area — those zones are already dense
+    (drag targets, per-driver dispatch buttons, order cards) and are about *pre-dispatch staging*, a
+    different concern from this map's *post-dispatch situational awareness*. Shows every one of the
+    restaurant's currently-active drivers as one pin each (Mobility Blue circle with the driver's
+    initial), all on one map, continuously re-fit to keep them all in frame. **Client-side staleness
+    aging**: positions arrive purely over WS (see the architectural decision above — no REST fetch
+    backs this map), tracked as `{ ...pin, updatedAt }`; a 5s sweep interval drops any pin older than
+    `DRIVER_PIN_STALE_MS = 20000` (4× the driver app's own 5s send interval, tolerating a couple of
+    missed/delayed sends without flicker while still clearing a driver who's actually gone idle
+    reasonably promptly) — there's no explicit "driver went idle" event, so the dashboard has to
+    notice the absence of updates itself rather than being told.
+  - **Verified live, fully end-to-end, nothing mocked**: since this sandbox's browser automation
+    can't grant real Geolocation permission or supply real GPS coordinates (same category of
+    limitation as the project's already-documented Stripe PCI-iframe and Notification-permission
+    restrictions), verification drove the real backend directly via `curl` against the actual
+    driver-authenticated API while watching real, live WS-connected browser tabs for the resulting
+    UI changes — the same technique already used for Stage 2's native HTML5 drag-and-drop
+    verification. Confirmed, in order: `POST /api/driver/location/` with no active order returns
+    `{"stored": false}` (off-duty gate). Created a real order (Krupp Block B) and driver; confirmed
+    the student's tracking screen shows **no map** while `placed`. Accepted, assigned, and
+    batch-dispatched the order; confirmed the map appeared live via WS the instant the status became
+    `out_for_delivery`, correctly centered on the real drop-off. Sent two real position updates in
+    sequence and confirmed the driver's Mobility Blue marker appeared and then visibly moved, live
+    and without reload, on **both** the student's map and the restaurant dashboard's new "Live
+    drivers" map (dashboard tab opened fresh mid-flow, confirming it has no dependency on a REST
+    fetch — WS-only, as designed). Marked the order delivered via the driver-authenticated endpoint,
+    then confirmed a further `POST /api/driver/location/` call now returns `{"stored": false}` again
+    (broadcast correctly stopped) and that the student's tracking screen's map disappeared once the
+    4th waypoint ("Delivered") filled. All test data (1 order, 1 student + session, 1 driver) cleaned
+    up after verification. Backend checks (`manage.py check`, `makemigrations --check`) and all three
+    frontend builds (`tsc -b` + `vite build`, driver-app/student-app/restaurant-dashboard) clean
+    throughout.
+
+**Driver flow feature: complete.** All four staged pieces (backend foundation + delivered state,
+dashboard restructure + driver roster, the driver's own app, and real GPS live tracking) are built
+and verified live end-to-end. The only remaining related item is the pre-flagged Stage 4 scope
+boundary itself, not a gap: **foreground-only tracking is permanent for this browser-based driver
+app**, not a temporary limitation — continuous background GPS while the phone is locked would need a
+native wrap (Capacitor, same pattern as the student app's own native packaging track), which is not
+currently planned for the driver app.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
 

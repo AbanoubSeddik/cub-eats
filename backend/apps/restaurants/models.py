@@ -126,6 +126,20 @@ class Driver(models.Model):
     is_active = models.BooleanField(default=True, help_text="An inactive driver can't authenticate — use this to remove a driver without losing their delivery history.")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Live GPS position (Driver flow Stage 4) — latest-known only, no
+    # history log, same precision as DropPoint.lat/lng. Deliberately fields
+    # on Driver itself rather than a separate model: v1 only ever needs
+    # "where is this driver right now," never a movement history, so a
+    # second model/table would just be overhead with nothing to query it
+    # for. Only meaningful while the driver has an active out_for_delivery
+    # order — see apps.orders.services.update_driver_location, the only
+    # place these are ever written; a stale value here after their last
+    # delivery doesn't mean they're currently trackable, callers must not
+    # assume so from these fields alone.
+    last_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    last_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    last_location_at = models.DateTimeField(null=True, blank=True)
+
     # Same reasoning as Restaurant.is_authenticated above — needed for any
     # future DRF UserRateThrottle keyed on request.user, and
     # DriverTokenAuthentication only ever returns a real Driver here.

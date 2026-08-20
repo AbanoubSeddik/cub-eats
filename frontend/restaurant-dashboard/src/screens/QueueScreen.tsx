@@ -5,6 +5,15 @@ import { useAuth } from "../context/AuthContext";
 import { OrderCard } from "../components/OrderCard";
 import { DraggableOrderCard } from "../components/DraggableOrderCard";
 import { DriverZone } from "../components/DriverZone";
+import { DriversMap, type DriverPin } from "../components/DriversMap";
+
+// A driver sends a position roughly every 5s while active (see the driver
+// app) — 20s (4x that) tolerates a couple of missed/delayed sends without
+// the pin flickering, while still dropping a driver who's actually gone
+// idle (delivered their last order, closed the app) reasonably promptly.
+// Purely client-side aging since positions arrive only via WS, never REST
+// — see DriversMap's own docstring for why that's deliberate.
+const DRIVER_PIN_STALE_MS = 20000;
 
 // Once an order reaches any of these it no longer belongs in any of the
 // three regions below — out_for_delivery included, now that the queue is
@@ -33,6 +42,7 @@ export function QueueScreen() {
   const [draggedOrderId, setDraggedOrderId] = useState<number | null>(null);
   const [unassignedDragOver, setUnassignedDragOver] = useState(false);
   const [unassignError, setUnassignError] = useState<string | null>(null);
+  const [driverPins, setDriverPins] = useState<Record<number, DriverPin & { updatedAt: number }>>({});
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -81,11 +91,44 @@ export function QueueScreen() {
         setOrders((prev) =>
           prev.map((o) => (o.id === msg.id ? { ...o, driver_id: msg.driver_id, driver_name: msg.driver_name } : o)),
         );
+      } else if (msg.event === "driver.location") {
+        setDriverPins((prev) => ({
+          ...prev,
+          [msg.driver_id]: {
+            driverId: msg.driver_id,
+            driverName: msg.driver_name,
+            lat: parseFloat(msg.lat),
+            lng: parseFloat(msg.lng),
+            updatedAt: Date.now(),
+          },
+        }));
       }
     };
 
     return () => ws.close();
   }, [auth]);
+
+  // No "driver went idle" event exists — the backend simply stops sending
+  // driver.location once a driver has no active out_for_delivery order, so
+  // this screen has to notice that absence itself rather than being told.
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setDriverPins((prev) => {
+        const now = Date.now();
+        const next: typeof prev = {};
+        let changed = false;
+        for (const [id, pin] of Object.entries(prev)) {
+          if (now - pin.updatedAt < DRIVER_PIN_STALE_MS) {
+            next[Number(id)] = pin;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   const handleUpdated = (updated: Order) => {
     setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
@@ -131,6 +174,8 @@ export function QueueScreen() {
   // driver_id, not in any zone since inactive drivers are normally
   // filtered out) — a defensive inclusion, not the common case.
   const driversToShow = drivers.filter((d) => d.is_active || orders.some((o) => o.driver_id === d.id));
+
+  const activeDriverPins = Object.values(driverPins);
 
   return (
     <>
@@ -215,6 +260,22 @@ export function QueueScreen() {
           )}
         </section>
       </div>
+
+      {/* Live drivers map — a new standalone section rather than folded
+          into the driver-zones area above: those zones are already dense
+          (drag targets, dispatch buttons, order cards) and are about
+          pre-dispatch staging, a fundamentally different concern from "where
+          is everyone right now" situational awareness once orders are
+          already out. Placed last since it's a summary view, not part of
+          the drag-and-drop workflow above it. */}
+      <section className="mt-6">
+        <h2 className="text-label text-navy/50 mb-2">Live drivers</h2>
+        {activeDriverPins.length === 0 ? (
+          <p className="text-sm text-navy/35 py-4">No drivers currently sharing their location.</p>
+        ) : (
+          <DriversMap pins={activeDriverPins} />
+        )}
+      </section>
     </>
   );
 }
