@@ -1,5 +1,9 @@
+import decimal
+
+from django.conf import settings
 from rest_framework import serializers
 
+from apps.locations.geo import haversine_km
 from apps.locations.models import DropPoint
 from apps.restaurants.models import Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
@@ -28,7 +32,25 @@ class OrderCreateSerializer(serializers.Serializer):
     # authenticated request (StudentTokenAuthentication) instead of trusting
     # a client-supplied phone number.
     restaurant_id = serializers.IntegerField()
-    drop_point_id = serializers.IntegerField()
+    # Exactly one of drop_point_id OR (custom_lat + custom_lng) must be
+    # given — see validate() below. custom_address is optional even when a
+    # custom location is used (a bare pin-drop with no reverse-geocoded
+    # label yet is still a valid, if less friendly, order).
+    drop_point_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    # max_digits/decimal_places deliberately more generous here than the
+    # model's own 6-decimal-place storage (~11cm precision, already far
+    # more than this feature needs) — real bug caught live: Photon
+    # routinely returns 7 decimal places (e.g. 53.0831456), and DRF's
+    # DecimalField.validate_precision() unconditionally *rejects* (its
+    # `rounding` param only affects a later quantize step that never runs
+    # once validate_precision has already failed) rather than rounding
+    # excess precision. Hard-rejecting a real, valid geocoded coordinate
+    # would break the ordinary happy path, not just an edge case, so this
+    # field accepts the extra precision and validate() below explicitly
+    # rounds down to 6 places before it's used or stored.
+    custom_lat = serializers.DecimalField(max_digits=11, decimal_places=8, required=False, allow_null=True, default=None)
+    custom_lng = serializers.DecimalField(max_digits=11, decimal_places=8, required=False, allow_null=True, default=None)
+    custom_address = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
     # Optional: absent/blank when the service fee is fully covered by a
     # referral credit instead of charged via Stripe — see PlaceOrderView,
@@ -45,9 +67,38 @@ class OrderCreateSerializer(serializers.Serializer):
         return value
 
     def validate_drop_point_id(self, value):
-        if not DropPoint.objects.filter(pk=value).exists():
+        if value is not None and not DropPoint.objects.filter(pk=value).exists():
             raise serializers.ValidationError("Drop point not found")
         return value
+
+    def validate(self, attrs):
+        has_drop_point = attrs.get("drop_point_id") is not None
+        has_custom = attrs.get("custom_lat") is not None and attrs.get("custom_lng") is not None
+        if has_drop_point == has_custom:  # both set, or neither
+            raise serializers.ValidationError(
+                "Specify exactly one of drop_point_id or a custom location (custom_lat and custom_lng)."
+            )
+        if has_custom:
+            # Round to the model's actual stored precision (6 places) here,
+            # once, rather than at every downstream read site — see the
+            # field comments above for why input parsing allows more.
+            quantum = decimal.Decimal("0.000001")
+            attrs["custom_lat"] = attrs["custom_lat"].quantize(quantum, rounding=decimal.ROUND_HALF_UP)
+            attrs["custom_lng"] = attrs["custom_lng"].quantize(quantum, rounding=decimal.ROUND_HALF_UP)
+
+            # Authoritative geofence check — never trust the client's own
+            # distance math (lib/geo.ts), same "server re-verifies, client
+            # is only immediate UX feedback" posture as Stripe amount
+            # verification elsewhere in this codebase.
+            distance_km = haversine_km(
+                (attrs["custom_lat"], attrs["custom_lng"]), (settings.CAMPUS_CENTER_LAT, settings.CAMPUS_CENTER_LNG),
+            )
+            if distance_km > settings.MAX_CUSTOM_LOCATION_DISTANCE_KM:
+                raise serializers.ValidationError(
+                    {"custom_lat": f"That location is {distance_km:.1f} km from campus — must be within "
+                                    f"{settings.MAX_CUSTOM_LOCATION_DISTANCE_KM:.0f} km."}
+                )
+        return attrs
 
     def validate_items(self, value):
         restaurant_id = self.initial_data.get("restaurant_id")
@@ -109,6 +160,9 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "order_number",
             "restaurant_id",
             "drop_point",
+            "custom_lat",
+            "custom_lng",
+            "custom_address",
             "status",
             "payment_method",
             "service_fee_amount",
@@ -169,6 +223,7 @@ class OrderHistorySerializer(serializers.ModelSerializer):
             "restaurant_image_url",
             "restaurant_is_active",
             "drop_point",
+            "custom_address",
             "status",
             "payment_method",
             "service_fee_amount",
@@ -240,7 +295,10 @@ class DriverOrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ["id", "order_number", "status", "payment_method", "drop_point", "items", "student_phone_number"]
+        fields = [
+            "id", "order_number", "status", "payment_method", "drop_point",
+            "custom_lat", "custom_lng", "custom_address", "items", "student_phone_number",
+        ]
 
 
 class DriverLocationSerializer(serializers.Serializer):

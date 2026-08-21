@@ -20,7 +20,11 @@ export interface Order {
   id: number;
   order_number: string;
   restaurant_id: number;
-  drop_point: OrderDropPoint;
+  // null for a custom (geocoded, off the fixed college list) drop-off —
+  // see CLAUDE.md's "Custom student location" section — custom_address is
+  // the fallback label in that case.
+  drop_point: OrderDropPoint | null;
+  custom_address: string | null;
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;

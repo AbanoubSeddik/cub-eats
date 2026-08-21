@@ -19,8 +19,13 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
     }
   };
 
-  const blockLabel = order.drop_point.block_label;
-  const accent = order.drop_point.college_primary_color;
+  // order.drop_point is null for a custom (geocoded, off the fixed college
+  // list) drop-off — see CLAUDE.md's "Custom student location" section.
+  // Falls back to a plain Navy accent + the address instead of a
+  // college/block; real per-order styling for a custom pin is Stage 2's job.
+  const blockLabel = order.drop_point?.block_label ?? null;
+  const accent = order.drop_point?.college_primary_color ?? "#00204d";
+  const locationLabel = order.drop_point ? order.drop_point.college_name : (order.custom_address ?? "Custom location");
 
   return (
     <Card padded={false} className="flex overflow-hidden">
@@ -41,7 +46,7 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
         <div>
           <p className="text-lg font-bold text-navy">Order #{order.order_number}</p>
           <p className="text-sm text-navy/60">
-            {order.drop_point.college_name}
+            {locationLabel}
             {blockLabel ? ` — Block ${blockLabel}` : ""}
           </p>
         </div>

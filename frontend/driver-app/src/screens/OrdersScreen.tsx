@@ -22,22 +22,33 @@ interface CollegeGroup {
   orders: Order[];
 }
 
+// Sentinel bucket for orders with a custom (geocoded, off the fixed
+// college list) drop-off — see CLAUDE.md's "Custom student location"
+// section. No real college id could ever collide with this. A proper
+// college-equivalent treatment for custom locations (its own color/sort
+// logic) is Stage 2's job — this is only the non-crashing fallback.
+const CUSTOM_LOCATION_GROUP_ID = -1;
+
 function groupByCollege(orders: Order[]): CollegeGroup[] {
   const groups = new Map<number, CollegeGroup>();
   for (const order of orders) {
     const dp = order.drop_point;
-    let group = groups.get(dp.college_id);
+    const groupId = dp ? dp.college_id : CUSTOM_LOCATION_GROUP_ID;
+    let group = groups.get(groupId);
     if (!group) {
-      group = { collegeId: dp.college_id, collegeName: dp.college_name, collegeColor: dp.college_primary_color, orders: [] };
-      groups.set(dp.college_id, group);
+      group = dp
+        ? { collegeId: dp.college_id, collegeName: dp.college_name, collegeColor: dp.college_primary_color, orders: [] }
+        : { collegeId: CUSTOM_LOCATION_GROUP_ID, collegeName: "Custom locations", collegeColor: "#00204d", orders: [] };
+      groups.set(groupId, group);
     }
     group.orders.push(order);
   }
   const result = Array.from(groups.values());
-  // Sorted by block within a college — nulls (single-point colleges) first,
-  // since there's nothing to sort them against.
+  // Sorted by block within a college — nulls (single-point colleges, and
+  // every custom-location order) first, since there's nothing to sort them
+  // against.
   for (const group of result) {
-    group.orders.sort((a, b) => (a.drop_point.block_label ?? "").localeCompare(b.drop_point.block_label ?? ""));
+    group.orders.sort((a, b) => (a.drop_point?.block_label ?? "").localeCompare(b.drop_point?.block_label ?? ""));
   }
   result.sort((a, b) => a.collegeName.localeCompare(b.collegeName));
   return result;

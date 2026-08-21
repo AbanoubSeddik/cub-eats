@@ -162,11 +162,12 @@ restaurant/menu onboarding UI — just a free internal utility, keep it going fo
 
 ## Location picker — real map via Leaflet + OpenStreetMap (not Google Maps)
 
-Only the fixed colleges below, each with 1 or more drop points. No free-text "other" address option
-for MVP. Uses **Leaflet.js + OpenStreetMap tiles** — no API key, no billing account required (unlike
-Google Maps). If usage ever scales well beyond campus, OSM's own tile servers ask for reasonable
-request volume; swapping to a dedicated free-tier tile provider (MapTiler, Stadia Maps) at that
-point is a one-line tile-URL config change, not a rewrite.
+The fixed colleges below, each with 1 or more drop points, **plus a custom (geocoded) location —
+see the dedicated "Custom student location" section below for that un-defer.** Uses **Leaflet.js +
+OpenStreetMap tiles** — no API key, no billing account required (unlike Google Maps). If usage ever
+scales well beyond campus, OSM's own tile servers ask for reasonable request volume; swapping to a
+dedicated free-tier tile provider (MapTiler, Stadia Maps) at that point is a one-line tile-URL
+config change, not a rewrite.
 
 | College | Mascot / colors | Points |
 | --- | --- | --- |
@@ -185,6 +186,93 @@ point is a one-line tile-URL config change, not a rewrite.
 - Bottom half: mirrored list. Nordmetall/C3 are single rows; Krupp/Mercator rows expand inline to
   show their block chips (Krupp: A/B/C/E/F, Mercator: A/B/C).
 - Selection state stays synced both directions (map tap ↔ list tap).
+
+## Custom student location
+
+**Stage 1 — DONE (geocoding infrastructure + the picker UI only; downstream display polish is
+Stage 2).** Un-defers the original "no free-text other address" MVP decision (see the Location
+picker section above) — a student can now search a real address or drop/drag a pin, in addition to
+the fixed college/block picker, which is unchanged and still the primary path.
+
+- **Geocoding: Photon** (`photon.komoot.io`) — free, no API key, purpose-built for autocomplete
+  (unlike raw Nominatim, which asks callers not to hit it for live type-ahead). Same escape-hatch
+  flag already used for OSM tiles: a public free-tier service, fine for now, swap to a dedicated/
+  self-hosted instance later if usage scales well beyond campus. Two uses, both called directly from
+  the browser (no backend proxy, same posture as Leaflet's own tile fetches): forward search
+  (type-ahead, debounced 300ms, biased toward campus via Photon's `lat`/`lon` params without being
+  restricted to it) and reverse geocoding (pin position → human-readable label). `lib/photon.ts`
+  builds a short label from whichever of Photon's address parts are actually present (it has no
+  single "formatted address" field).
+- **Data model**: `Order.drop_point` is now nullable; `custom_lat`/`custom_lng`/`custom_address`
+  added alongside. Exactly one of `drop_point` OR the `custom_*` fields is ever set, never both —
+  same discriminated-choice pattern already established by `OrderItem`'s `menu_item` vs `bundle`
+  (enforced at the serializer layer, not a DB `CheckConstraint`, matching that precedent exactly).
+- **Geofencing — 15km from the campus centroid, enforced both sides.** `CAMPUS_CENTER_LAT`/
+  `CAMPUS_CENTER_LNG` (settings, default `53.1673`/`8.6547`) is the same point already hardcoded as
+  `CampusMap.tsx`'s `CAMPUS_CENTER` (verified: it's the real centroid of the 4 colleges' own anchor
+  points) — kept as its own setting rather than a shared config file so the two can't silently drift
+  without at least being a deliberate edit in both places. `MAX_CUSTOM_LOCATION_DISTANCE_KM` default
+  `15`. Server-side (`OrderCreateSerializer.validate`, via a new `apps/locations/geo.py:haversine_km`
+  — a plain-Python mirror of the frontend's existing `lib/geo.ts:haversineDistanceMeters`, no geopy/
+  GDAL dependency) is the **authoritative** check — never trusts the client's own distance math,
+  same posture as Stripe amount verification elsewhere in this codebase. Client-side
+  (`lib/geo.ts:MAX_CUSTOM_LOCATION_DISTANCE_KM`) is purely immediate UX feedback, both in the search
+  dropdown (rejects a too-far suggestion inline, no navigation) and the pin-drop confirmation sheet
+  (disables "Use this location").
+- **Real bug found and fixed during live verification, not theoretical**: placing an order with a
+  real Photon-geocoded coordinate failed outright — `{"custom_lat": ["Ensure that there are no more
+  than 6 decimal places."]}` — even though 53.1673-style 6-decimal precision was exactly what the
+  model stores. Photon routinely returns 7 decimal places (e.g. `53.0831456`), and DRF's
+  `DecimalField.validate_precision()` in the installed DRF version (3.17.2) unconditionally *rejects*
+  excess precision — its `rounding` constructor kwarg only affects a later `quantize()` step that
+  never runs once `validate_precision` has already failed, so passing `rounding=` doesn't fix this on
+  its own (confirmed by reading DRF's own source before landing the real fix). Fixed by widening the
+  *input* fields' precision (`max_digits=11, decimal_places=8`, generous enough that no real
+  geocoder response gets rejected) and explicitly `Decimal.quantize()`-rounding to the model's actual
+  6-place precision once in `OrderCreateSerializer.validate()`, before the geofence check and before
+  it's persisted — one rounding point, not one per downstream read site. Caught live via a real
+  order-placement call with a real Photon coordinate, not by inspection; hard-rejecting a real, valid
+  geocoded address would have broken the ordinary happy path, not just an edge case.
+- **Explicitly NOT in this stage** (per the request that scoped it): downstream *display* polish for
+  a custom-location order on the dashboard's order cards, the driver app's college-grouped/color-
+  coded/block-sorted list, and the tracking screen's map treatment — those stay Stage 2. This stage
+  only guarantees those surfaces don't *crash* on a null `drop_point`: `_serialize_order()`
+  (`apps/orders/realtime.py`, the WS "new order" push) and `update_driver_location()`
+  (`apps/orders/services.py`, the route-line broadcast — falls back to `custom_lat`/`custom_lng` when
+  an active order has no `drop_point`) both needed explicit null-guards, since they read
+  `order.drop_point.X` directly rather than through DRF's field-level serialization (which already
+  degrades a null nested serializer field to `null` automatically, with no code needed). The
+  restaurant dashboard's `OrderCard`, the driver app's `OrderCard` + `OrdersScreen.groupByCollege`
+  (buckets orderless-college orders into a sentinel "Custom locations" group, `collegeId: -1`, so
+  the existing college-keyed `Map` doesn't collide), and the student tracking screen all fall back to
+  plain address text — functional, not (yet) styled as its own distinct treatment.
+- **Picker UI** (`LocationPickerScreen.tsx`, `CampusMap.tsx`) — extends the existing drop-off step,
+  doesn't replace the college picker: a search field above the map (type-ahead dropdown, selecting a
+  suggestion commits immediately and continues to checkout — same "tap and go" feel as a single-point
+  college); tapping empty map space drops a pin (`CampusMap` gained `customPin`/`onMapClick`/
+  `onCustomPinDrag` props via `react-leaflet`'s `useMapEvents`), draggable afterward, both paths
+  converging on a `Sheet`-based "Use this location?" confirmation showing the (loading, then
+  resolved) reverse-geocoded address, a distance warning if over the geofence, and a confirm action.
+  `LocationContext`'s `SelectedLocation` became a discriminated union (`CollegeLocation |
+  CustomLocation`) — `selectCollege()`/`selectCustom()` replace the old single `select()`, and
+  `locationLabel()`/`locationColor()` helpers (custom locations get a plain Navy pin, never a college
+  color — CLAUDE.md's color-quarantine rule) are shared by `Layout`'s header chip and `CheckoutScreen`
+  so the two can't render inconsistently.
+- **Verified live, end-to-end, nothing mocked**: real Photon forward search for "Bremen Hauptbahnhof"
+  and "Krupp" both returned real suggestions and correctly routed to Checkout with the picked
+  address; a real map click dropped a pin that reverse-geocoded to a real address ("Student Activity
+  Center, College Ring, Stadtgebiet Bremen, Germany") and the confirmation sheet worked. Placed a
+  real order with a real Photon coordinate via a genuinely confirmed Stripe PaymentIntent (this is
+  where the decimal-precision bug above was caught and fixed live) and confirmed it rendered
+  correctly — `drop_point: null`, correct rounded `custom_lat`/`custom_lng`/`custom_address` — on the
+  restaurant dashboard's Queue tab and the student's tracking screen, both without crashing. Verified
+  the 15km rejection two ways: a crafted `curl` request straight at `POST /api/orders/` with a
+  Hamburg coordinate (~99km) got a clean 400 with `"That location is 98.6 km from campus — must be
+  within 15 km."`, and the picker's own search UI for "Hamburg Hauptbahnhof" showed the client-side
+  equivalent inline ("That's 99.4 km from campus…") without navigating away. All test data (the
+  order, a temporary test student/session) cleaned up after verification. Backend checks
+  (`manage.py check`, `makemigrations --check`) and all three frontend builds (`tsc -b` + `vite
+  build` for student-app, restaurant-dashboard, and driver-app) clean throughout.
 
 ## Payment
 

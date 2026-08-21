@@ -55,7 +55,22 @@ class Order(models.Model):
     # Not in CLAUDE.md's field list but required for the dashboard to know
     # which restaurant's queue an order belongs to — flagged for confirmation.
     restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="orders")
-    drop_point = models.ForeignKey(DropPoint, on_delete=models.PROTECT, related_name="orders")
+
+    # Exactly one of drop_point OR the custom_* fields is ever set, never
+    # both — same discriminated-choice pattern as OrderItem's menu_item vs
+    # bundle (see that model's docstring), enforced at the serializer layer
+    # (OrderCreateSerializer.validate), not a DB CheckConstraint, matching
+    # that same precedent. drop_point is now nullable to make room for a
+    # custom (geocoded, off the fixed college list) drop-off — see
+    # CLAUDE.md's "Custom student location" section. custom_lat/custom_lng
+    # mirror DropPoint's own precision; custom_address is the human-readable
+    # label a student searched for or that reverse-geocoding produced, shown
+    # back to them (and, eventually, the restaurant/driver) in place of a
+    # college/block name.
+    drop_point = models.ForeignKey(DropPoint, on_delete=models.PROTECT, related_name="orders", null=True, blank=True)
+    custom_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    custom_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    custom_address = models.CharField(max_length=255, blank=True, default="")
 
     # Currently-assigned driver, if any. SET_NULL — losing the Driver record
     # (e.g. a restaurant removing them from their roster) must never corrupt

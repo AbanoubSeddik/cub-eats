@@ -95,7 +95,13 @@ export interface Order {
   id: number;
   order_number: string;
   restaurant_id: number;
-  drop_point: OrderDropPoint;
+  // Exactly one of drop_point or custom_lat/custom_lng is ever set — a
+  // custom (geocoded, off the fixed college list) drop-off has drop_point
+  // null instead (see CLAUDE.md's "Custom student location" section).
+  drop_point: OrderDropPoint | null;
+  custom_lat: string | null;
+  custom_lng: string | null;
+  custom_address: string | null;
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;
@@ -130,7 +136,8 @@ export interface OrderHistoryEntry {
   restaurant_name: string;
   restaurant_image_url: string | null;
   restaurant_is_active: boolean;
-  drop_point: OrderDropPoint;
+  drop_point: OrderDropPoint | null;
+  custom_address: string | null;
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;

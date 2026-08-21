@@ -206,10 +206,18 @@ export function OrderStatusScreen() {
     }
   };
 
-  const dropOffLabel = order.drop_point.block_label
-    ? `${order.drop_point.college_name} — Block ${order.drop_point.block_label}`
-    : order.drop_point.college_name;
-  const dropOffPosition: LatLng = [parseFloat(order.drop_point.lat), parseFloat(order.drop_point.lng)];
+  // order.drop_point is null for a custom (geocoded, off the fixed college
+  // list) drop-off — see CLAUDE.md's "Custom student location" section.
+  // Falls back to the plain address/coordinates; a richer treatment (a
+  // distinct pin style, etc.) is Stage 2's job, not this screen's.
+  const dropOffLabel = order.drop_point
+    ? order.drop_point.block_label
+      ? `${order.drop_point.college_name} — Block ${order.drop_point.block_label}`
+      : order.drop_point.college_name
+    : (order.custom_address ?? "Custom location");
+  const dropOffPosition: LatLng = order.drop_point
+    ? [parseFloat(order.drop_point.lat), parseFloat(order.drop_point.lng)]
+    : [parseFloat(order.custom_lat ?? "0"), parseFloat(order.custom_lng ?? "0")];
   // Recomputed every render, so it updates live as driverPosition changes
   // over the WS connection above — no separate effect/state needed. Only
   // shown once a real position has arrived (see OutForDeliveryBanner).

@@ -41,9 +41,15 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
     }
   };
 
-  const dropOffLabel = order.drop_point.block_label
-    ? t("orderCard.dropOffBlock", { college: order.drop_point.college_name, block: order.drop_point.block_label })
-    : order.drop_point.college_name;
+  // order.drop_point is null for a custom (geocoded, off the fixed college
+  // list) drop-off — see CLAUDE.md's "Custom student location" section.
+  // Falls back to the plain address; a richer treatment (map pin, etc.) is
+  // Stage 2's job, not this card's.
+  const dropOffLabel = order.drop_point
+    ? order.drop_point.block_label
+      ? t("orderCard.dropOffBlock", { college: order.drop_point.college_name, block: order.drop_point.block_label })
+      : order.drop_point.college_name
+    : (order.custom_address ?? t("orderCard.customLocation"));
 
   return (
     <Card className="flex flex-col gap-2">

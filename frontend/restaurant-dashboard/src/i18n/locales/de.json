@@ -62,6 +62,7 @@
   "orderCard": {
     "orderNumber": "Bestellung #{{number}}",
     "dropOffBlock": "{{college}} — Block {{block}}",
+    "customLocation": "Eigener Standort",
     "dropOffAndPayment": "{{dropOff}} · Zahlung: {{method}} bei Lieferung",
     "genericError": "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
     "refuseReasonPlaceholder": "Grund (optional) — z. B. nicht vorrätig",

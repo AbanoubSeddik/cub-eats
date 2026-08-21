@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
-import { useDeliveryLocation } from "../context/LocationContext";
+import { locationColor, locationLabel, useDeliveryLocation } from "../context/LocationContext";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function Layout() {
@@ -27,14 +27,8 @@ export function Layout() {
           >
             {selected ? (
               <>
-                <span
-                  className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: selected.college.primary_color }}
-                />
-                <span className="truncate">
-                  {selected.college.name}
-                  {selected.dropPoint.block_label ? ` ${selected.dropPoint.block_label}` : ""}
-                </span>
+                <span className="inline-block h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: locationColor(selected) }} />
+                <span className="truncate">{locationLabel(selected)}</span>
               </>
             ) : (
               <span>Set drop-off</span>

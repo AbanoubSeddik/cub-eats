@@ -22,11 +22,17 @@ def _serialize_order(order):
         "status": order.status,
         "payment_method": order.payment_method,
         "student_phone_number": order.student.phone_number,
-        "drop_point": {
-            "id": order.drop_point_id,
-            "college_name": order.drop_point.college.name,
-            "block_label": order.drop_point.block_label,
-        },
+        # None for a custom (geocoded, off the fixed college list) drop-off
+        # — see CLAUDE.md's "Custom student location" section. custom_address
+        # is included alongside either way so the dashboard has *something*
+        # to show without needing a second lookup; college_id-shaped
+        # grouping/coloring for a custom drop-off is Stage 2's job.
+        "drop_point": (
+            {"id": order.drop_point_id, "college_name": order.drop_point.college.name, "block_label": order.drop_point.block_label}
+            if order.drop_point_id
+            else None
+        ),
+        "custom_address": order.custom_address or None,
         "items": [
             {"name": item.name, "price": str(item.price), "quantity": item.quantity}
             for item in order.items.all()

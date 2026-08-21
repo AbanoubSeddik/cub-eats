@@ -66,6 +66,7 @@
   "orderCard": {
     "orderNumber": "طلب #{{number}}",
     "dropOffBlock": "{{college}} — مبنى {{block}}",
+    "customLocation": "موقع مخصص",
     "dropOffAndPayment": "{{dropOff}} · الدفع {{method}} عند التسليم",
     "genericError": "حدث خطأ ما. حاول مرة أخرى.",
     "refuseReasonPlaceholder": "السبب (اختياري) — مثال: غير متوفر في المخزون",

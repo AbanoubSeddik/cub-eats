@@ -62,6 +62,7 @@
   "orderCard": {
     "orderNumber": "Sipariş #{{number}}",
     "dropOffBlock": "{{college}} — {{block}} Blok",
+    "customLocation": "Özel konum",
     "dropOffAndPayment": "{{dropOff}} · teslimatta {{method}} ödeme",
     "genericError": "Bir şeyler ters gitti. Tekrar deneyin.",
     "refuseReasonPlaceholder": "Sebep (opsiyonel) — örn. stokta yok",

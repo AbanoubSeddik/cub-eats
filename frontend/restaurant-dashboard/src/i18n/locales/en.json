@@ -62,6 +62,7 @@
   "orderCard": {
     "orderNumber": "Order #{{number}}",
     "dropOffBlock": "{{college}} — Block {{block}}",
+    "customLocation": "Custom location",
     "dropOffAndPayment": "{{dropOff}} · pay {{method}} on delivery",
     "genericError": "Something went wrong. Try again.",
     "refuseReasonPlaceholder": "Reason (optional) — e.g. out of stock",

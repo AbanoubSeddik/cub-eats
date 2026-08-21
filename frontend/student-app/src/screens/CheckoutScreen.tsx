@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { Elements } from "@stripe/react-stripe-js";
 import { useCart, cartLineId } from "../context/CartContext";
-import { useDeliveryLocation } from "../context/LocationContext";
+import { locationColor, locationLabel, useDeliveryLocation } from "../context/LocationContext";
 import { useAuth } from "../context/AuthContext";
 import { api, ApiError } from "../lib/api";
 import { computeDiscountCents, formatCents } from "../lib/money";
@@ -118,7 +118,9 @@ export function CheckoutScreen() {
     const restaurantName = cart.restaurant.name;
     const order = await api.placeOrder(auth.token, {
       restaurant_id: cart.restaurant.id,
-      drop_point_id: selected.dropPoint.id,
+      ...(selected.kind === "custom"
+        ? { custom_lat: selected.lat, custom_lng: selected.lng, custom_address: selected.address }
+        : { drop_point_id: selected.dropPoint.id }),
       payment_method: paymentMethod,
       payment_intent_id: paymentIntentId,
       items: cart.lines.map((line) =>
@@ -146,9 +148,7 @@ export function CheckoutScreen() {
     }
   };
 
-  const dropOffLabel = selected.dropPoint.block_label
-    ? `${selected.college.name} — Block ${selected.dropPoint.block_label}`
-    : selected.college.name;
+  const dropOffLabel = locationLabel(selected);
 
   return (
     <div className="px-page py-page pb-8">
@@ -215,7 +215,7 @@ export function CheckoutScreen() {
           onClick={() => navigate("/drop-off")}
           className="w-full flex items-center gap-2 rounded-full border border-navy/20 pl-1.5 pr-4 py-1.5 hover:bg-navy/5 transition-colors duration-150"
         >
-          <span className="h-6 w-6 rounded-full shrink-0" style={{ backgroundColor: selected.college.primary_color }} />
+          <span className="h-6 w-6 rounded-full shrink-0" style={{ backgroundColor: locationColor(selected) }} />
           <span className="text-sm font-medium text-navy flex-1 text-left">{dropOffLabel}</span>
           <span className="text-sm text-mobility-blue font-medium">Change</span>
         </button>

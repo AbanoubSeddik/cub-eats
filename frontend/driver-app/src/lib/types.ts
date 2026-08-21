@@ -26,7 +26,15 @@ export interface Order {
   order_number: string;
   status: OrderStatus;
   payment_method: PaymentMethod;
-  drop_point: DropPoint;
+  // null for a custom (geocoded, off the fixed college list) drop-off —
+  // see CLAUDE.md's "Custom student location" section. Real college-
+  // grouped/color-coded/block-sorted treatment for a custom drop-off is
+  // Stage 2's job — this stage only guards against it, via
+  // OrdersScreen.groupByCollege's synthetic "Custom locations" bucket.
+  drop_point: DropPoint | null;
+  custom_lat: string | null;
+  custom_lng: string | null;
+  custom_address: string | null;
   items: OrderItem[];
   student_phone_number: string;
 }

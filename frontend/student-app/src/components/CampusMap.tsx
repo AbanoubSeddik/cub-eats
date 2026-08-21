@@ -1,11 +1,9 @@
 import { useEffect } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type { College, DropPoint } from "../lib/types";
-import { collegeAnchor, dropPointLatLng, type LatLng } from "../lib/mapLayout";
-
-const CAMPUS_CENTER: LatLng = [53.1673, 8.6547];
+import { CAMPUS_CENTER, collegeAnchor, dropPointLatLng, type LatLng } from "../lib/mapLayout";
 
 function pinIcon(label: string, color: string, selected: boolean, size = 34) {
   return L.divIcon({
@@ -20,6 +18,38 @@ function pinIcon(label: string, color: string, selected: boolean, size = 34) {
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });
+}
+
+// A custom (geocoded, off the fixed college list) drop-off — see CLAUDE.md's
+// "Custom student location" section. Deliberately a plain Navy dot, not a
+// college-colored pin: college colors stay quarantined to real college
+// selections (CLAUDE.md's color-usage rules), and this isn't one. Slightly
+// larger + a white ring so it reads as "your pin" against the smaller
+// college markers.
+function customPinIcon() {
+  return L.divIcon({
+    className: "",
+    html: `<div style="
+        width:26px;height:26px;border-radius:50% 50% 50% 0;
+        background:#00204d;transform:rotate(-45deg);
+        border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);
+      "></div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 26],
+  });
+}
+
+/** Captures a tap/click on empty map space (not a marker — Leaflet markers
+ * don't bubble their own click to the map by default) to drop/move the
+ * custom pin. react-leaflet has no declarative "onClick" prop for
+ * MapContainer itself, so this is the documented way to listen. */
+function MapClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click(e) {
+      onMapClick(e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return null;
 }
 
 function FitBounds({ colleges, expandedId }: { colleges: College[]; expandedId: number | null }) {
@@ -76,6 +106,9 @@ export function CampusMap({
   selectedDropPointId,
   onCollegeTap,
   onDropPointTap,
+  customPin,
+  onMapClick,
+  onCustomPinDrag,
 }: {
   colleges: College[];
   expandedId: number | null;
@@ -83,6 +116,12 @@ export function CampusMap({
   selectedDropPointId: number | null | undefined;
   onCollegeTap: (college: College) => void;
   onDropPointTap: (college: College, dropPoint: DropPoint) => void;
+  // Custom (geocoded) drop-off pin — see CLAUDE.md's "Custom student
+  // location" section. All three optional so this component still works
+  // unchanged anywhere a custom pin doesn't apply.
+  customPin?: LatLng | null;
+  onMapClick?: (lat: number, lng: number) => void;
+  onCustomPinDrag?: (lat: number, lng: number) => void;
 }) {
   return (
     <MapContainer center={CAMPUS_CENTER} zoom={17} scrollWheelZoom={false} style={{ height: "100%", width: "100%" }}>
@@ -91,6 +130,25 @@ export function CampusMap({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <FitBounds colleges={colleges} expandedId={expandedId} />
+      {onMapClick && <MapClickHandler onMapClick={onMapClick} />}
+
+      {customPin && (
+        <Marker
+          position={customPin}
+          icon={customPinIcon()}
+          draggable={!!onCustomPinDrag}
+          eventHandlers={
+            onCustomPinDrag
+              ? {
+                  dragend: (e) => {
+                    const { lat, lng } = e.target.getLatLng();
+                    onCustomPinDrag(lat, lng);
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
 
       {colleges.map((college) => {
         const isExpanded = expandedId === college.id && college.drop_points.length > 1;

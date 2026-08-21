@@ -98,7 +98,15 @@ export const api = {
     token: string,
     payload: {
       restaurant_id: number;
-      drop_point_id: number;
+      // Exactly one of drop_point_id OR the custom_lat/custom_lng pair,
+      // mutually exclusive and re-validated server-side (including the
+      // 15km geofence — see OrderCreateSerializer.validate) — a custom
+      // (geocoded, off the fixed college list) drop-off, per CLAUDE.md's
+      // "Custom student location" section.
+      drop_point_id?: number;
+      custom_lat?: number;
+      custom_lng?: number;
+      custom_address?: string;
       payment_method: "cash" | "card";
       // Absent when the fee is fully covered by a referral credit — the
       // server decides this itself from the student's own balance, this

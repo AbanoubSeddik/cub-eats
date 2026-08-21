@@ -178,6 +178,21 @@ SERVICE_FEE_CURRENCY = env("SERVICE_FEE_CURRENCY", default="eur")
 ORDER_EXPIRY_MINUTES = env.int("ORDER_EXPIRY_MINUTES", default=8)
 ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS = env.int("ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS", default=30)
 
+# --- Custom student location (see CLAUDE.md's "Custom student location"
+# section) — un-defers the original "no free-text other address" MVP
+# decision. CAMPUS_CENTER_LAT/LNG default to the same point already
+# hardcoded as CampusMap.tsx's CAMPUS_CENTER (verified to match: it's the
+# centroid of the 4 colleges' own anchor points) — kept configurable here
+# so the two never need to silently drift if the campus reference point is
+# ever revisited, without forcing a frontend deploy in lockstep.
+# MAX_CUSTOM_LOCATION_DISTANCE_KM is enforced server-side in
+# OrderCreateSerializer — the authoritative check; client-side distance
+# math (lib/geo.ts) is immediate-feedback UX only, same "never trust the
+# client for the actual decision" posture as Stripe amount verification.
+CAMPUS_CENTER_LAT = env.float("CAMPUS_CENTER_LAT", default=53.1673)
+CAMPUS_CENTER_LNG = env.float("CAMPUS_CENTER_LNG", default=8.6547)
+MAX_CUSTOM_LOCATION_DISTANCE_KM = env.float("MAX_CUSTOM_LOCATION_DISTANCE_KM", default=15.0)
+
 # --- SMS OTP (Twilio Verify — see apps/students/otp_client.py) ---
 TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", default="")
 TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", default="")

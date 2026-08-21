@@ -8,6 +8,15 @@ import type { LatLng } from "./mapLayout";
 // short these campus distances actually are.
 const EARTH_RADIUS_METERS = 6371000;
 
+// Mirrors the backend's MAX_CUSTOM_LOCATION_DISTANCE_KM default (see
+// settings.py) — used only for immediate client-side feedback while
+// picking a custom location. The server re-checks this itself and is the
+// authoritative gate (see OrderCreateSerializer.validate) — never trust
+// this client-side number for the actual accept/reject decision, same
+// posture as every other client-computed amount in this app (e.g.
+// computeDiscountCents in money.ts).
+export const MAX_CUSTOM_LOCATION_DISTANCE_KM = 15;
+
 export function haversineDistanceMeters(a: LatLng, b: LatLng): number {
   const [lat1, lng1] = a;
   const [lat2, lng2] = b;

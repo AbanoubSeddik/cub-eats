@@ -78,7 +78,10 @@ class NoCreditAvailableError(Exception):
 
 
 @transaction.atomic
-def place_order(*, student, restaurant_id, drop_point_id, payment_method, items, stripe_payment_reference, service_fee_amount, consume_credit=False):
+def place_order(
+    *, student, restaurant_id, drop_point_id, custom_lat, custom_lng, custom_address,
+    payment_method, items, stripe_payment_reference, service_fee_amount, consume_credit=False,
+):
     """The only place an Order is created. `student` is the authenticated
     Student (resolved by the view via StudentTokenAuthentication). `items`
     is an iterable of (sellable, quantity, notes) triples — already validated
@@ -90,6 +93,10 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
     onions"), None if not given — bundles don't currently support per-item
     notes (out of this feature's scope), but the field is threaded through
     harmlessly either way.
+
+    `drop_point_id` XOR (`custom_lat`/`custom_lng`) — already validated
+    mutually-exclusive, and a custom location already geofence-checked, by
+    OrderCreateSerializer; this function just persists whichever was given.
 
     `consume_credit`: the caller (PlaceOrderView) has already decided the
     service fee is being waived by a referral credit instead of charged via
@@ -129,6 +136,9 @@ def place_order(*, student, restaurant_id, drop_point_id, payment_method, items,
         student=student,
         restaurant_id=restaurant_id,
         drop_point_id=drop_point_id,
+        custom_lat=custom_lat,
+        custom_lng=custom_lng,
+        custom_address=custom_address or "",
         payment_method=payment_method,
         service_fee_amount=service_fee_amount,
         stripe_payment_reference=stripe_payment_reference,
@@ -423,6 +433,15 @@ def update_driver_location(*, driver, lat, lng):
     driver.save(update_fields=["last_lat", "last_lng", "last_location_at"])
 
     order_ids = [order.id for order in active_orders]
-    drop_points = [{"lat": str(order.drop_point.lat), "lng": str(order.drop_point.lng)} for order in active_orders]
+    # Falls back to the custom lat/lng when an active order has no
+    # drop_point (a custom, off-the-fixed-list location — see CLAUDE.md's
+    # "Custom student location" section) so the route-line map still gets a
+    # real coordinate either way.
+    drop_points = [
+        {"lat": str(order.drop_point.lat), "lng": str(order.drop_point.lng)}
+        if order.drop_point_id
+        else {"lat": str(order.custom_lat), "lng": str(order.custom_lng)}
+        for order in active_orders
+    ]
     realtime.notify_driver_location(driver, order_ids, drop_points)
     return True
