@@ -4,6 +4,8 @@ export interface DropPoint {
   college_name: string;
   college_primary_color: string;
   block_label: string | null;
+  lat: string;
+  lng: string;
 }
 
 export interface OrderItem {

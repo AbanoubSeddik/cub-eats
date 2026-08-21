@@ -27,6 +27,21 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
   const accent = order.drop_point?.college_primary_color ?? "#00204d";
   const locationLabel = order.drop_point ? order.drop_point.college_name : (order.custom_address ?? "Custom location");
 
+  // Either sellable location already resolves to a lat/lng — a fixed
+  // college drop point (DriverDropPointSerializer now exposes lat/lng
+  // alongside the college fields) or a custom student-pinned location
+  // (custom_lat/custom_lng — see CLAUDE.md's "Custom student location"
+  // section) — so this needs no branching beyond picking whichever the
+  // order actually has. Plain deep link, not the Maps JS API/SDK: no API
+  // key or billing account, same "avoid a paid mapping service unless
+  // genuinely needed" posture as this app's Leaflet/OSM choice elsewhere.
+  const destinationLat = order.drop_point?.lat ?? order.custom_lat;
+  const destinationLng = order.drop_point?.lng ?? order.custom_lng;
+  const mapsUrl =
+    destinationLat && destinationLng
+      ? `https://www.google.com/maps/dir/?api=1&destination=${destinationLat},${destinationLng}`
+      : null;
+
   return (
     <Card padded={false} className="flex overflow-hidden">
       {/* Block letter — per CLAUDE.md's Driver flow Stage 3, "the single
@@ -66,25 +81,63 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
 
         {error && <p className="text-sm text-diversity-red">{error}</p>}
 
-        <div className="flex gap-2 mt-auto items-stretch">
-          {/* Hand-styled to match Button's visual output rather than
-              reusing the component directly — tel: needs a real <a>, and
-              Button only renders a <button>. Icon-only now (was a text
-              "Call" pill) — Healthy Green here is a deliberate one-off
-              exception to CLAUDE.md's "Healthy Green reserved for
-              confirmed/out_for_delivery/delivered" rule: green-for-call is
-              its own universal, unrelated convention, not an order-status
-              signal, so it doesn't actually collide with what that rule is
-              protecting against. */}
-          <a
-            href={`tel:${order.student_phone_number}`}
-            aria-label={`Call ${order.student_phone_number}`}
-            className="inline-flex items-center justify-center shrink-0 w-16 rounded-full bg-healthy-green text-white"
-          >
-            <svg viewBox="0 0 24 24" fill="currentColor" className="w-7 h-7" aria-hidden="true">
-              <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z" />
-            </svg>
-          </a>
+        {/* Delivered — the primary action on this card — gets its own
+            full-width row rather than sharing one with the icon buttons.
+            Real overflow caught live while adding the Maps button: three
+            items crammed into one row left "Delivered" too narrow for its
+            own text to fit (a flex item's automatic min-width is its
+            content's natural unwrapped size, so a shared row either
+            overflowed the card or squeezed the text down to illegible).
+            Stacking instead sidesteps that fragility entirely regardless of
+            screen width, and gives the actual primary action more visual
+            weight than being squeezed alongside two secondary icons ever
+            did. Call/Maps get an explicit h-16 now that they're not in a
+            row with items-stretch to size them off of. */}
+        <div className="mt-auto flex flex-col gap-2">
+          <div className="flex gap-2">
+            {/* Hand-styled to match Button's visual output rather than
+                reusing the component directly — tel: needs a real <a>, and
+                Button only renders a <button>. Icon-only now (was a text
+                "Call" pill) — Healthy Green here is a deliberate one-off
+                exception to CLAUDE.md's "Healthy Green reserved for
+                confirmed/out_for_delivery/delivered" rule: green-for-call is
+                its own universal, unrelated convention, not an order-status
+                signal, so it doesn't actually collide with what that rule is
+                protecting against. */}
+            <a
+              href={`tel:${order.student_phone_number}`}
+              aria-label={`Call ${order.student_phone_number}`}
+              className="inline-flex items-center justify-center shrink-0 w-16 h-16 rounded-full bg-healthy-green text-white"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" className="w-7 h-7" aria-hidden="true">
+                <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z" />
+              </svg>
+            </a>
+            {/* Plain https://www.google.com/maps/dir/?api=1&destination=...
+                deep link — not the Maps JS API/SDK, so no API key or billing
+                account. Prompts to open the native Google Maps app on mobile
+                if installed, otherwise falls back to Maps in the browser.
+                target="_blank" so handing off to that app/tab never unloads
+                this one. Navy (not Mobility Blue, which CLAUDE.md reserves
+                for this screen's genuinely-in-motion live-tracking accents,
+                not a static action button, and not the primary CTA here —
+                Delivered is) — same "secondary action, not a status color"
+                posture as the Call button's own deliberate green-for-call
+                exception. */}
+            {mapsUrl && (
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open directions to ${locationLabel}`}
+                className="inline-flex items-center justify-center shrink-0 w-16 h-16 rounded-full bg-navy text-white"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="w-7 h-7" aria-hidden="true">
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+                </svg>
+              </a>
+            )}
+          </div>
           <Button variant="success" fullWidth onClick={markDelivered} disabled={loading}>
             {loading ? "…" : "Delivered"}
           </Button>

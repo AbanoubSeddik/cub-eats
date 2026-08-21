@@ -1186,6 +1186,62 @@ updates over the same WebSocket connection.
   localStorage), not a real bug — reproduced the same request directly against the backend with the
   real token and confirmed a clean 200. All test data cleaned up after verification.
 
+## Driver app — "Open in Google Maps" button
+
+**DONE.** Adds a directions deep link alongside the existing Call button on each driver-app order
+card, so a driver can hand off navigation to Google Maps instead of finding the address themselves.
+
+- **Plain deep link, not the Maps JS API/SDK** — `https://www.google.com/maps/dir/?api=1&destination=
+  {lat},{lng}`, no API key or billing account, same "avoid a paid mapping service unless genuinely
+  needed" posture as this project's Leaflet/OSM choice elsewhere. On mobile this typically prompts to
+  open the native Google Maps app if installed, otherwise falls back to Maps in the browser.
+  `target="_blank" rel="noopener noreferrer"` so the handoff never unloads the driver app itself.
+- **Works for both drop-off kinds with zero branching beyond picking whichever coordinates the order
+  actually has** — a fixed college drop point or a custom student-pinned location (see "Custom
+  student location" section above) both already resolve to a lat/lng. Backend: `DriverDropPointSerializer`
+  (`apps/orders/serializers.py`) gained `lat`/`lng` fields (were previously only exposed via the
+  student-facing `DropPointSummarySerializer`) — static, already-public campus coordinates, harmless
+  to add. Frontend (`OrderCard.tsx`): `destinationLat`/`destinationLng` resolve as
+  `order.drop_point?.lat ?? order.custom_lat` (and the `lng` equivalent); the button renders only
+  when a resolved pair exists.
+- **Placement — Navy, not Mobility Blue**: sits next to the existing Call button, same `w-16 h-16`
+  icon-button sizing. Colored Navy rather than Mobility Blue deliberately — CLAUDE.md reserves
+  Mobility Blue for the primary CTA per screen and genuinely-in-motion elements (live tracking/map
+  accents), neither of which a static secondary action button is; Delivered remains this screen's
+  one Mobility-Blue-eligible primary action, and stays on its own full-width Healthy Green button
+  (a separate flagged exception, pre-existing).
+- **Real layout bug found and fixed during live verification, not theoretical**: initially added as
+  a third item in the same `flex gap-2` row as the Call icon and the full-width Delivered button.
+  At a 375px mobile viewport this overflowed the card — confirmed via `getBoundingClientRect()` that
+  Delivered was rendering at its own unshrunk content width (~145px) rather than fitting the
+  remaining ~207px of row space. Root cause: Tailwind's `w-full` (literal `width: 100%`) does not
+  behave like `flex-1`/`flex-grow` for shrinking inside a flex row, and a flex item's automatic
+  `min-width: auto` defaults to its content's natural unwrapped size, blocking shrink below that
+  even with implicit `flex-shrink: 1`. First fix attempt (wrapping the button in `flex-1 min-w-0`)
+  resolved the overflow but made "Delivered"'s own text illegibly truncated — a real usability
+  regression given this app's large-tap-target, one-handed-use design principle (CLAUDE.md's Driver
+  flow Stage 3). Final fix: restructured into two rows — Call + Maps icons on top, full-width
+  Delivered on its own row below — which sidesteps the flex-shrink fragility entirely rather than
+  patching around it, and gives Delivered more visual weight than sharing a row with two icons ever
+  did. Both icon `<a>` elements gained an explicit `h-16` once they were no longer sized via
+  `items-stretch` against the tall Delivered button in a shared row.
+- **Verified live, end-to-end, nothing mocked**: a real driver, student, and two real orders (one on
+  a fixed college drop point — Nordmetall, one on a custom geocoded location — Bremen Hauptbahnhof)
+  taken through `place_order()` → `confirmed` → assigned → `batch_dispatch()` via direct backend
+  calls, reaching the driver app's live `out_for_delivery` queue over the real WebSocket push.
+  Confirmed via DOM inspection that both order cards render a correctly-constructed Maps link:
+  `destination=53.083146,8.813542` for the custom-location order and `destination=53.168394,8.654155`
+  for the Nordmetall order — the latter matching CLAUDE.md's own documented Nordmetall coordinates
+  exactly. Visually confirmed the two-row layout fix renders "Delivered" fully legible on both cards
+  with no truncation or overflow. The actual click-through to google.com could not be observed
+  end-to-end in this sandboxed browser pane (a `target="_blank"` navigation to a real external
+  domain hangs the same way this project's Stripe PCI-iframe and notification-permission checks
+  already do — a tooling limitation, not an app defect) — proof standard matched to that same
+  established precedent: the `href` construction itself was verified correct via direct DOM
+  inspection rather than the click completing. `tsc -b` and `vite build` both clean for
+  `frontend/driver-app`; `manage.py check` clean for the backend serializer change. All test data
+  (2 orders, 1 driver, 1 student) cleaned up after verification.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **The "rush hour alert" feature described in this section (immediate, no-discount push nudge) is

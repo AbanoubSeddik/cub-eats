@@ -268,7 +268,12 @@ class DriverDropPointSerializer(serializers.ModelSerializer):
     surfaced here: every other existing usage site (the location picker,
     the campus map markers) only ever renders primary_color too — matched
     that real precedent instead of inventing a two-tone treatment nothing
-    else in the app has."""
+    else in the app has.
+
+    lat/lng added for the "Open in Google Maps" order-card button — same
+    reasoning as DropPointSummarySerializer's own lat/lng addition for
+    Driver flow Stage 4: these are static, already-public campus
+    coordinates, harmless to include."""
 
     college_id = serializers.IntegerField(source="college.id")
     college_name = serializers.CharField(source="college.name")
@@ -276,7 +281,7 @@ class DriverDropPointSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = DropPoint
-        fields = ["id", "college_id", "college_name", "college_primary_color", "block_label"]
+        fields = ["id", "college_id", "college_name", "college_primary_color", "block_label", "lat", "lng"]
 
 
 class DriverOrderSerializer(serializers.ModelSerializer):
