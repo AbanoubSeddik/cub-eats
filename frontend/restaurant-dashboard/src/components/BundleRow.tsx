@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Bundle } from "../lib/types";
+import { scheduleStatus } from "../lib/schedule";
 import { Button, Card, Switch } from "./ui";
 
 interface Props {
@@ -18,6 +19,10 @@ export function BundleRow({ token, bundle, onEdit, onUpdated, onRemoved }: Props
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // null (most bundles) means no time-limited window — see the backend's
+  // models.Bundle docstring — nothing extra to show, same as before this
+  // feature existed.
+  const status = scheduleStatus(bundle.starts_at, bundle.ends_at, t);
 
   const toggleAvailable = async () => {
     setToggling(true);
@@ -52,6 +57,7 @@ export function BundleRow({ token, bundle, onEdit, onUpdated, onRemoved }: Props
         <div>
           <p className="text-base font-medium text-navy">{bundle.name}</p>
           <p className="text-price text-navy/70">&euro;{bundle.price}</p>
+          {status && <p className={`text-xs ${status.className}`}>{status.label}</p>}
         </div>
         <Switch
           checked={bundle.is_available}

@@ -168,6 +168,8 @@
     "noMenuItems": "أضف عناصر القائمة أولاً لإنشاء وجبة.",
     "decrease": "تقليل {{name}}",
     "increase": "زيادة {{name}}",
+    "availabilityWindow": "نافذة التوفر (اختياري)",
+    "scheduleMismatch": "حدد وقت البدء والانتهاء معًا، أو اتركهما فارغين.",
     "saveError": "تعذّر حفظ الوجبة. حاول مرة أخرى."
   },
   "bundleRow": {

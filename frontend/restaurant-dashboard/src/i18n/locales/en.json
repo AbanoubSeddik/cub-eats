@@ -164,6 +164,8 @@
     "noMenuItems": "Add menu items first to build a bundle.",
     "decrease": "Decrease {{name}}",
     "increase": "Increase {{name}}",
+    "availabilityWindow": "Availability window (optional)",
+    "scheduleMismatch": "Set both a start and end time, or leave both empty.",
     "saveError": "Couldn't save this bundle. Try again."
   },
   "bundleRow": {

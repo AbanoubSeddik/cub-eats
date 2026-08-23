@@ -1,6 +1,8 @@
 import decimal
 
 from django.conf import settings
+from django.db.models import Q
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.locations.geo import haversine_km
@@ -122,9 +124,18 @@ class OrderCreateSerializer(serializers.Serializer):
         found_items_by_id = {menu_item.id: menu_item for menu_item in available_items}
         missing_items = set(menu_item_ids) - set(found_items_by_id)
 
-        available_bundles = Bundle.objects.filter(
-            pk__in=bundle_ids, restaurant_id=restaurant_id, is_available=True,
-        ).prefetch_related("bundle_items__menu_item")
+        # Same time-window re-check as the public menu endpoint (see
+        # apps.restaurants.serializers.RestaurantMenuSerializer.get_bundles)
+        # — never trust that a bundle_id reaching this endpoint was actually
+        # visible when the client fetched the menu; a stale cart or a
+        # crafted request could submit one from outside its window.
+        now = timezone.now()
+        available_bundles = (
+            Bundle.objects.filter(pk__in=bundle_ids, restaurant_id=restaurant_id, is_available=True)
+            .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
+            .filter(Q(ends_at__isnull=True) | Q(ends_at__gte=now))
+            .prefetch_related("bundle_items__menu_item")
+        )
         found_bundles_by_id = {bundle.id: bundle for bundle in available_bundles}
         missing_bundles = set(bundle_ids) - set(found_bundles_by_id)
 

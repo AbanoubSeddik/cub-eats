@@ -1040,6 +1040,32 @@ backend) through the real name step, confirmed persisted in Postgres; a real ord
 showed the name on both the real dashboard and driver app; ProfileScreen edit re-verified separately.
 All three frontend builds and backend checks clean.
 
+## Bundle time-limited availability
+
+**DONE.** `Bundle.starts_at`/`ends_at` mirror Deal's field shape exactly, just optional as a pair
+(both set together or both null — enforced in `DashboardBundleWriteSerializer.validate`) rather than
+always-required like Deal. One-time manual window, not recurring — confirmed explicitly. Outside the
+window the bundle disappears from the public menu endpoint only; the dashboard's own bundle list is
+unfiltered, so a restaurant always sees and can edit it (re-enabling is just editing the times back
+into the future, no separate action). Same time-window check re-run server-side at order placement
+(`OrderCreateSerializer.validate_items`) — never trusts that a `bundle_id` reaching that endpoint was
+actually visible when the client loaded the menu.
+
+Dashboard: `BundleForm` gained the same `starts_at`/`ends_at` datetime-local pair as `DealForm`, and
+`BundleRow` reuses `DealRow`'s exact status-label logic — both extracted into a shared
+`lib/schedule.ts` (`toDatetimeLocal`/`scheduleStatus`) rather than copy-pasted twice, reusing the
+existing `dealRow.startsAt`/`ended`/`activeUntil` translation keys since the wording was already
+generic. Clearing an existing window (both fields emptied on an edit) sends explicit empty strings,
+which the write serializer normalizes to `null` — a key genuinely absent from the request still means
+"leave unchanged," same as every other partial-update field in this app.
+
+Verified live: created a bundle with a real 5-minute window via the dashboard UI, confirmed visible
+on the public menu endpoint inside it; shrank the window to already-ended and confirmed it vanished
+from the public menu while the dashboard still showed and could edit it (status label correctly
+switched "Active until…" → "Ended"); a crafted order request for the now-outside-window bundle was
+rejected server-side; extended the window via the real edit form and confirmed the bundle reappeared
+on the public menu. Backend checks and the dashboard's build clean throughout. Test data cleaned up.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope

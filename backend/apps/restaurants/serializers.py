@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -101,7 +102,19 @@ class RestaurantMenuSerializer(serializers.ModelSerializer):
         return MenuItemSerializer(available, many=True, context=self.context).data
 
     def get_bundles(self, restaurant):
-        available = restaurant.bundles.filter(is_available=True).prefetch_related("bundle_items__menu_item")
+        # Time-window visibility (see models.Bundle's docstring) — a null
+        # starts_at/ends_at means no bound on that side, independently of
+        # the other; a bundle outside its window disappears from this
+        # public endpoint entirely, but stays fully visible/editable in the
+        # restaurant's own dashboard data (DashboardBundlesView doesn't use
+        # this method at all, so it's unaffected).
+        now = timezone.now()
+        available = (
+            restaurant.bundles.filter(is_available=True)
+            .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
+            .filter(Q(ends_at__isnull=True) | Q(ends_at__gte=now))
+            .prefetch_related("bundle_items__menu_item")
+        )
         return BundleSerializer(available, many=True, context=self.context).data
 
     def get_active_deal(self, restaurant):
@@ -202,14 +215,22 @@ class BundleItemSerializer(serializers.ModelSerializer):
 class BundleSerializer(serializers.ModelSerializer):
     """Public + dashboard read shape — the bundle's own constituent items
     nested, same "context passed through for nested image resolution"
-    pattern as RestaurantMenuSerializer.get_menu_items."""
+    pattern as RestaurantMenuSerializer.get_menu_items.
+
+    starts_at/ends_at included here (unlike Deal, which splits into a
+    public ActiveDealSerializer without starts_at and a dashboard-only
+    DealSerializer with it) since Bundle never had that public/dashboard
+    split to begin with, and the two timestamps aren't sensitive — same
+    "harmless to expose" posture as Deal's own public ends_at. The
+    dashboard's BundleRow status label reads them straight from this same
+    response."""
 
     image_url = serializers.SerializerMethodField()
     items = BundleItemSerializer(source="bundle_items", many=True, read_only=True)
 
     class Meta:
         model = Bundle
-        fields = ["id", "name", "price", "is_available", "image_url", "items"]
+        fields = ["id", "name", "price", "is_available", "starts_at", "ends_at", "image_url", "items"]
 
     def get_image_url(self, bundle):
         return resolve_image_url(self.context.get("request"), bundle.image, bundle.image_url)
@@ -230,13 +251,51 @@ class DashboardBundleWriteSerializer(serializers.ModelSerializer):
 
     Cross-restaurant `menu_item_id`s are rejected in validate_items, same
     "never trust the client, never leak another restaurant's item ids"
-    posture as OrderCreateSerializer.validate_items."""
+    posture as OrderCreateSerializer.validate_items.
+
+    starts_at/ends_at declared explicitly (not left to ModelSerializer's
+    auto-generated field) so both can be required=False + allow_null=True
+    — a plain auto-generated DateTimeField would reject an explicit null,
+    and this endpoint always goes through multipart (see the dashboard
+    view), where "clear this field" can only ever arrive as an empty
+    string, never a real null — see to_internal_value below."""
 
     items = BundleItemWriteSerializer(many=True)
+    starts_at = serializers.DateTimeField(required=False, allow_null=True)
+    ends_at = serializers.DateTimeField(required=False, allow_null=True)
 
     class Meta:
         model = Bundle
-        fields = ["name", "price", "is_available", "image", "items"]
+        fields = ["name", "price", "is_available", "starts_at", "ends_at", "image", "items"]
+
+    def to_internal_value(self, data):
+        # An empty string from the dashboard's datetime-local input means
+        # "no limit on this side" (clear it), not a malformed timestamp —
+        # DRF's DateTimeField has no allow_blank and would otherwise reject
+        # "" outright. A key genuinely absent from `data` still means
+        # "leave unchanged" under partial=True, same as every other field
+        # here — only an explicit "" is normalized to None.
+        data = dict(data)
+        for field in ("starts_at", "ends_at"):
+            if data.get(field) == "":
+                data[field] = None
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        # Same "fall back to the existing instance value when a field is
+        # absent under partial=True" pattern as
+        # DashboardDealWriteSerializer.validate — the difference here is
+        # the window is optional as a *pair* (see models.Bundle's
+        # docstring): either both starts_at and ends_at end up set, or
+        # neither does, mirroring Deal's own both-required shape rather
+        # than inventing an open-ended-on-one-side case Deal never had.
+        starts_at = attrs["starts_at"] if "starts_at" in attrs else getattr(self.instance, "starts_at", None)
+        ends_at = attrs["ends_at"] if "ends_at" in attrs else getattr(self.instance, "ends_at", None)
+        if bool(starts_at) != bool(ends_at):
+            raise serializers.ValidationError("Set both a start and end time for the visibility window, or leave both empty.")
+        if starts_at and ends_at and starts_at >= ends_at:
+            raise serializers.ValidationError({"ends_at": "End time must be after start time."})
+        return attrs
 
     def validate_items(self, value):
         if not value:

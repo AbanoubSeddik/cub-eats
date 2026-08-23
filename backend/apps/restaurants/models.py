@@ -130,12 +130,31 @@ class Bundle(models.Model):
     constituent. See BundleItem for what's inside, and
     apps/orders/models.OrderItem's bundle/is_bundle/bundle_items_snapshot
     fields for how a bundle is snapshotted onto a past order — same
-    audit-trail principle already used for MenuItem and Deal."""
+    audit-trail principle already used for MenuItem and Deal.
+
+    starts_at/ends_at mirror Deal's own field shape exactly (same names,
+    same semantics — a window is active when starts_at <= now <= ends_at),
+    just optional as a *pair*: unlike Deal, which is inherently a
+    scheduled thing and always requires both, most bundles never need a
+    time limit at all. When a window is set, both sides are required
+    together (see DashboardBundleWriteSerializer.validate) — no
+    open-ended-on-one-side case to invent, same both-or-neither shape Deal
+    already has. A one-time manual window, not automatic daily recurrence
+    (confirmed explicitly) — once a window ends, the bundle simply
+    disappears from the public menu until a restaurant edits it again (see
+    get_bundles' time-window filter below); nothing resets or reactivates
+    it on its own. Enforced both on the public menu endpoint (visibility)
+    and again at order-placement time
+    (apps/orders/serializers.OrderCreateSerializer.validate_items) — same
+    "server re-verifies, never trusts the client" posture used throughout
+    this codebase (Stripe amounts, the custom-location geofence, etc.)."""
 
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="bundles")
     name = models.CharField(max_length=150)
     price = models.DecimalField(max_digits=6, decimal_places=2)
     is_available = models.BooleanField(default=True)
+    starts_at = models.DateTimeField(null=True, blank=True, help_text="Optional visibility window — set together with ends_at, or left null.")
+    ends_at = models.DateTimeField(null=True, blank=True, help_text="Optional visibility window — set together with starts_at, or left null.")
     image = models.ImageField(upload_to="bundles/", null=True, blank=True)
     # Legacy — same reasoning as Restaurant.image_url/MenuItem.image_url above.
     image_url = models.URLField(max_length=500, null=True, blank=True, help_text="Legacy — use the Image upload field instead.")

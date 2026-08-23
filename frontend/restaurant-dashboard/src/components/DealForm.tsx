@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Deal, DiscountType } from "../lib/types";
+import { toDatetimeLocal } from "../lib/schedule";
 import { Button, Card, Input } from "./ui";
 
 interface Props {
@@ -9,15 +10,6 @@ interface Props {
   deal?: Deal; // undefined = create mode
   onSaved: (deal: Deal) => void;
   onCancel: () => void;
-}
-
-// datetime-local has no timezone of its own — the browser treats the value
-// as local time, so new Date(value)/.toISOString() round-trips correctly
-// through UTC without any manual offset math.
-function toDatetimeLocal(iso: string): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function DealForm({ token, deal, onSaved, onCancel }: Props) {

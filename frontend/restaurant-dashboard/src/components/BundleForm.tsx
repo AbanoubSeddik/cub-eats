@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Bundle, MenuItem } from "../lib/types";
+import { toDatetimeLocal } from "../lib/schedule";
 import { Button, Card, Input } from "./ui";
 
 interface Props {
@@ -21,6 +22,12 @@ export function BundleForm({ token, menuItems, bundle, onSaved, onCancel }: Prop
   const [quantities, setQuantities] = useState<Record<number, number>>(() =>
     Object.fromEntries((bundle?.items ?? []).map((item) => [item.menu_item_id, item.quantity])),
   );
+  // Both-or-neither, same shape as DealForm's own starts_at/ends_at — see
+  // the backend's models.Bundle docstring. Empty string here means "no
+  // window" throughout this form, converted to real ISO/null only at save
+  // time.
+  const [startsAt, setStartsAt] = useState(bundle?.starts_at ? toDatetimeLocal(bundle.starts_at) : "");
+  const [endsAt, setEndsAt] = useState(bundle?.ends_at ? toDatetimeLocal(bundle.ends_at) : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,16 +41,33 @@ export function BundleForm({ token, menuItems, bundle, onSaved, onCancel }: Prop
   };
 
   const items = Object.entries(quantities).map(([menuItemId, quantity]) => ({ menu_item_id: Number(menuItemId), quantity }));
-  const valid = name.trim().length > 0 && /^\d+(\.\d{1,2})?$/.test(price.trim()) && items.length > 0;
+  // Same both-or-neither check the backend enforces (validate()) —
+  // immediate client-side feedback, never the actual authority (the
+  // server re-checks regardless, same posture as every other validated
+  // field in this app).
+  const scheduleValid = !!startsAt === !!endsAt;
+  const valid = name.trim().length > 0 && /^\d+(\.\d{1,2})?$/.test(price.trim()) && items.length > 0 && scheduleValid;
 
   const save = async () => {
     if (!valid) return;
     setSaving(true);
     setError(null);
     try {
+      const base = { name: name.trim(), price: price.trim(), items, image: imageFile ?? undefined };
       const saved = bundle
-        ? await api.updateBundle(token, bundle.id, { name: name.trim(), price: price.trim(), items, image: imageFile ?? undefined })
-        : await api.createBundle(token, { name: name.trim(), price: price.trim(), items, image: imageFile ?? undefined });
+        ? await api.updateBundle(token, bundle.id, {
+            ...base,
+            // Explicit null clears an existing window when the restaurant
+            // emptied both fields on an edit — see api.ts's updateBundle
+            // docs for why undefined vs null matters here.
+            starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+            ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+          })
+        : await api.createBundle(token, {
+            ...base,
+            starts_at: startsAt ? new Date(startsAt).toISOString() : undefined,
+            ends_at: endsAt ? new Date(endsAt).toISOString() : undefined,
+          });
       onSaved(saved);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : t("bundleForm.saveError"));
@@ -95,6 +119,28 @@ export function BundleForm({ token, menuItems, bundle, onSaved, onCancel }: Prop
           ))}
         </div>
       )}
+
+      {/* Optional visibility window, both-or-neither — same datetime-local
+          pair as DealForm's starts_at/ends_at inputs, just optional here
+          (leaving both blank means no time limit at all). Clearing both on
+          an existing bundle's edit removes its window entirely — see
+          api.ts's updateBundle for how that clear signal is sent. */}
+      <p className="text-xs text-navy/50 mb-1">{t("bundleForm.availabilityWindow")}</p>
+      <label className="block text-xs text-navy/50 mb-1">{t("dealForm.starts")}</label>
+      <input
+        type="datetime-local"
+        value={startsAt}
+        onChange={(e) => setStartsAt(e.target.value)}
+        className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm text-navy mb-2"
+      />
+      <label className="block text-xs text-navy/50 mb-1">{t("dealForm.ends")}</label>
+      <input
+        type="datetime-local"
+        value={endsAt}
+        onChange={(e) => setEndsAt(e.target.value)}
+        className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm text-navy mb-2"
+      />
+      {!scheduleValid && <p className="text-xs text-diversity-red mb-2">{t("bundleForm.scheduleMismatch")}</p>}
 
       {/* file:me-3, not file:mr-3 — same RTL-mirroring reasoning as
           MenuItemForm's identical input. */}

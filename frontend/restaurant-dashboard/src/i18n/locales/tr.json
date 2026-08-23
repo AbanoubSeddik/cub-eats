@@ -164,6 +164,8 @@
     "noMenuItems": "Kombi oluşturmak için önce menü öğeleri ekleyin.",
     "decrease": "{{name}} azalt",
     "increase": "{{name}} artır",
+    "availabilityWindow": "Kullanılabilirlik zaman aralığı (isteğe bağlı)",
+    "scheduleMismatch": "Hem başlangıç hem de bitiş zamanı belirleyin, ya da ikisini de boş bırakın.",
     "saveError": "Kombi kaydedilemedi. Tekrar deneyin."
   },
   "bundleRow": {

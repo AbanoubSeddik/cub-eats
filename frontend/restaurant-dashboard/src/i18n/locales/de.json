@@ -164,6 +164,8 @@
     "noMenuItems": "Fügen Sie zuerst Menüartikel hinzu, um eine Kombi zu erstellen.",
     "decrease": "{{name}} verringern",
     "increase": "{{name}} erhöhen",
+    "availabilityWindow": "Verfügbarkeitszeitraum (optional)",
+    "scheduleMismatch": "Legen Sie sowohl eine Start- als auch eine Endzeit fest, oder lassen Sie beide leer.",
     "saveError": "Kombi konnte nicht gespeichert werden. Bitte erneut versuchen."
   },
   "bundleRow": {

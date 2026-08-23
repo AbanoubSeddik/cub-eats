@@ -91,6 +91,10 @@ export interface Bundle {
   name: string;
   price: string;
   is_available: boolean;
+  // Both set together or both null — see the backend's models.Bundle
+  // docstring. Null means no time-limited visibility window at all.
+  starts_at: string | null;
+  ends_at: string | null;
   image_url: string | null;
   items: BundleItem[];
 }

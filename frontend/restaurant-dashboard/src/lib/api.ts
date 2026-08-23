@@ -118,12 +118,24 @@ export const api = {
   // into a real list before validating.
   createBundle: (
     token: string,
-    data: { name: string; price: string; items: { menu_item_id: number; quantity: number }[]; image?: File },
+    data: {
+      name: string;
+      price: string;
+      items: { menu_item_id: number; quantity: number }[];
+      // ISO strings, both-or-neither — see the backend's models.Bundle
+      // docstring. Simply omitted (not sent as "") when the restaurant
+      // didn't set a window, since there's nothing to clear on a create.
+      starts_at?: string;
+      ends_at?: string;
+      image?: File;
+    },
   ) => {
     const form = new FormData();
     form.append("name", data.name);
     form.append("price", data.price);
     form.append("items", JSON.stringify(data.items));
+    if (data.starts_at) form.append("starts_at", data.starts_at);
+    if (data.ends_at) form.append("ends_at", data.ends_at);
     if (data.image) form.append("image", data.image);
     return request<Bundle>(token, "/api/dashboard/bundles/", { method: "POST", body: form });
   },
@@ -131,13 +143,28 @@ export const api = {
   updateBundle: (
     token: string,
     id: number,
-    changes: { name?: string; price?: string; is_available?: boolean; items?: { menu_item_id: number; quantity: number }[]; image?: File },
+    changes: {
+      name?: string;
+      price?: string;
+      is_available?: boolean;
+      items?: { menu_item_id: number; quantity: number }[];
+      // null explicitly clears an existing window (sent as "" — the
+      // backend's DashboardBundleWriteSerializer.to_internal_value treats
+      // an empty string as "clear this side", since a key genuinely
+      // absent from the request already means "leave unchanged" under
+      // partial=True). undefined means "don't touch this field at all."
+      starts_at?: string | null;
+      ends_at?: string | null;
+      image?: File;
+    },
   ) => {
     const form = new FormData();
     if (changes.name !== undefined) form.append("name", changes.name);
     if (changes.price !== undefined) form.append("price", changes.price);
     if (changes.is_available !== undefined) form.append("is_available", String(changes.is_available));
     if (changes.items !== undefined) form.append("items", JSON.stringify(changes.items));
+    if (changes.starts_at !== undefined) form.append("starts_at", changes.starts_at ?? "");
+    if (changes.ends_at !== undefined) form.append("ends_at", changes.ends_at ?? "");
     if (changes.image) form.append("image", changes.image);
     return request<Bundle>(token, `/api/dashboard/bundles/${id}/`, { method: "PATCH", body: form });
   },

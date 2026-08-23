@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Deal } from "../lib/types";
+import { scheduleStatus } from "../lib/schedule";
 import { Button, Card } from "./ui";
 
 interface Props {
@@ -9,19 +10,6 @@ interface Props {
   deal: Deal;
   onEdit: () => void;
   onRemoved: (id: number) => void;
-}
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
-// `t` passed in rather than called via a hook here — this stays a plain
-// function (not a component), so it can't call useTranslation() itself.
-function dealStatus(deal: Deal, t: (key: string, opts?: Record<string, unknown>) => string): { label: string; className: string } {
-  const now = new Date();
-  const starts = new Date(deal.starts_at);
-  const ends = new Date(deal.ends_at);
-  if (now < starts) return { label: t("dealRow.startsAt", { date: dateFormatter.format(starts) }), className: "text-navy/50" };
-  if (now > ends) return { label: t("dealRow.ended"), className: "text-navy/30" };
-  return { label: t("dealRow.activeUntil", { date: dateFormatter.format(ends) }), className: "text-healthy-green font-medium" };
 }
 
 function discountLabel(deal: Deal, t: (key: string, opts?: Record<string, unknown>) => string): string {
@@ -35,7 +23,10 @@ export function DealRow({ token, deal, onEdit, onRemoved }: Props) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const status = dealStatus(deal, t);
+  // Deal always has both starts_at/ends_at (unlike Bundle), so this is
+  // never actually null in practice — the null case only exists for
+  // scheduleStatus's Bundle caller.
+  const status = scheduleStatus(deal.starts_at, deal.ends_at, t);
 
   const remove = async () => {
     setRemoving(true);
@@ -53,7 +44,7 @@ export function DealRow({ token, deal, onEdit, onRemoved }: Props) {
     <Card className="flex flex-col gap-1.5">
       <p className="text-base font-medium text-navy">{deal.title}</p>
       <p className="text-sm text-navy/70">{discountLabel(deal, t)}</p>
-      <p className={`text-xs ${status.className}`}>{status.label}</p>
+      {status && <p className={`text-xs ${status.className}`}>{status.label}</p>}
 
       {error && <p className="text-sm text-diversity-red">{error}</p>}
 
