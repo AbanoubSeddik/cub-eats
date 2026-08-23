@@ -260,6 +260,15 @@ class OrderDashboardSerializer(OrderDetailSerializer):
     dashboard-token-authenticated views below use this one."""
 
     student_phone_number = serializers.CharField(source="student.phone_number", read_only=True)
+    # Plain CharField with a dotted source is safe here even though
+    # Student.name is nullable — unlike driver_name below, `student` itself
+    # is never null (every order has one), so the dotted lookup only ever
+    # bottoms out at None, not an AttributeError on a None parent; DRF
+    # serializes that as a plain JSON null, same as any other nullable
+    # field. Null for a student who hasn't set one yet (existing students
+    # from before this field existed, or one who skipped/hasn't reached the
+    # signup name step) — see Student.name's docstring.
+    student_name = serializers.CharField(source="student.name", read_only=True)
     # SerializerMethodField rather than source="driver.name" — a plain
     # CharField with a dotted source raises AttributeError serializing an
     # unassigned order (driver is None), it doesn't just come back null.
@@ -270,7 +279,7 @@ class OrderDashboardSerializer(OrderDetailSerializer):
         return order.driver.name if order.driver_id else None
 
     class Meta(OrderDetailSerializer.Meta):
-        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number", "driver_id", "driver_name"]
+        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number", "student_name", "driver_id", "driver_name"]
 
 
 class DriverDropPointSerializer(serializers.ModelSerializer):
@@ -311,12 +320,17 @@ class DriverOrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     drop_point = DriverDropPointSerializer(read_only=True)
     student_phone_number = serializers.CharField(source="student.phone_number", read_only=True)
+    # Null for a student who hasn't set one yet — see Student.name's
+    # docstring. Same dotted-source safety as OrderDashboardSerializer's
+    # own student_name field above (student itself is never null).
+    student_name = serializers.CharField(source="student.name", read_only=True)
 
     class Meta:
         model = Order
         fields = [
             "id", "order_number", "status", "payment_method", "drop_point",
-            "custom_lat", "custom_lng", "custom_address", "items", "student_phone_number",
+            "custom_lat", "custom_lng", "custom_address", "items",
+            "student_phone_number", "student_name",
         ]
 
 

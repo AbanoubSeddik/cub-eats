@@ -67,8 +67,12 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
       <p className="text-sm text-navy/60">
         {t("orderCard.dropOffAndPayment", { dropOff: dropOffLabel, method: t(`paymentMethod.${order.payment_method}`) })}
       </p>
+      {/* Null for a student who hasn't set a name yet (see the backend's
+          Student.name docstring) — falls back to phone-only, same as
+          before this field existed, rather than an empty/placeholder
+          name line. */}
       <a href={`tel:${order.student_phone_number}`} className="text-sm text-mobility-blue font-medium">
-        {order.student_phone_number}
+        {order.student_name ? `${order.student_name} · ${order.student_phone_number}` : order.student_phone_number}
       </a>
 
       <ul className="text-sm text-navy/80 space-y-1.5 mb-1">

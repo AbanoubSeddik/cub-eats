@@ -64,6 +64,11 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
             {locationLabel}
             {blockLabel ? ` — Block ${blockLabel}` : ""}
           </p>
+          {/* Null for a student who hasn't set a name yet — see the
+              backend's Student.name docstring. Silently omitted rather
+              than a placeholder line, same graceful-degradation posture
+              as the restaurant dashboard's own treatment. */}
+          {order.student_name && <p className="text-sm text-navy/60 font-medium">{order.student_name}</p>}
         </div>
 
         <ul className="text-sm text-navy/70 space-y-0.5">

@@ -2,7 +2,6 @@ import type {
   ActiveDeal,
   College,
   CreatePaymentIntentResponse,
-  NotificationPreferencesUpdate,
   Order,
   OrderHistoryEntry,
   OtpVerifyResponse,
@@ -11,6 +10,7 @@ import type {
   RestaurantMenu,
   RestaurantSummary,
   StudentProfile,
+  StudentProfileUpdate,
 } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
@@ -99,10 +99,13 @@ export const api = {
 
   getStudentProfile: (token: string) => request<StudentProfile>("/api/students/me/", { headers: authHeader(token) }),
 
-  updateNotificationPreferences: (token: string, prefs: NotificationPreferencesUpdate) =>
+  // Partial update — pass just the field(s) that changed (a name from the
+  // signup step or ProfileScreen, or a notification-preference toggle from
+  // Settings). Same endpoint/shape for all three call sites.
+  updateStudentProfile: (token: string, update: StudentProfileUpdate) =>
     request<StudentProfile>("/api/students/me/", {
       method: "PATCH",
-      body: JSON.stringify(prefs),
+      body: JSON.stringify(update),
       headers: authHeader(token),
     }),
 

@@ -39,6 +39,9 @@ export interface Order {
   custom_address: string | null;
   items: OrderItem[];
   student_phone_number: string;
+  // Null for a student who hasn't set one yet — see the backend's
+  // Student.name docstring.
+  student_name: string | null;
 }
 
 export interface WhoAmI {

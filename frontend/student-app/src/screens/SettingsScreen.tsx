@@ -44,7 +44,7 @@ export function SettingsScreen() {
         if (result !== "granted") return;
         await ensurePushSubscription(auth.token);
       }
-      const updated = await api.updateNotificationPreferences(auth.token, values);
+      const updated = await api.updateStudentProfile(auth.token, values);
       setProfile(updated);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Couldn't update that setting. Try again.");

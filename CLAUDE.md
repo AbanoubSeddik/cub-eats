@@ -162,12 +162,11 @@ restaurant/menu onboarding UI — just a free internal utility, keep it going fo
 
 ## Location picker — real map via Leaflet + OpenStreetMap (not Google Maps)
 
-The fixed colleges below, each with 1 or more drop points, **plus a custom (geocoded) location —
-see the dedicated "Custom student location" section below for that un-defer.** Uses **Leaflet.js +
-OpenStreetMap tiles** — no API key, no billing account required (unlike Google Maps). If usage ever
-scales well beyond campus, OSM's own tile servers ask for reasonable request volume; swapping to a
-dedicated free-tier tile provider (MapTiler, Stadia Maps) at that point is a one-line tile-URL
-config change, not a rewrite.
+Only the fixed colleges below, each with 1 or more drop points. No free-text "other" address option
+for MVP. Uses **Leaflet.js + OpenStreetMap tiles** — no API key, no billing account required (unlike
+Google Maps). If usage ever scales well beyond campus, OSM's own tile servers ask for reasonable
+request volume; swapping to a dedicated free-tier tile provider (MapTiler, Stadia Maps) at that
+point is a one-line tile-URL config change, not a rewrite.
 
 | College | Mascot / colors | Points |
 | --- | --- | --- |
@@ -186,93 +185,6 @@ config change, not a rewrite.
 - Bottom half: mirrored list. Nordmetall/C3 are single rows; Krupp/Mercator rows expand inline to
   show their block chips (Krupp: A/B/C/E/F, Mercator: A/B/C).
 - Selection state stays synced both directions (map tap ↔ list tap).
-
-## Custom student location
-
-**Stage 1 — DONE (geocoding infrastructure + the picker UI only; downstream display polish is
-Stage 2).** Un-defers the original "no free-text other address" MVP decision (see the Location
-picker section above) — a student can now search a real address or drop/drag a pin, in addition to
-the fixed college/block picker, which is unchanged and still the primary path.
-
-- **Geocoding: Photon** (`photon.komoot.io`) — free, no API key, purpose-built for autocomplete
-  (unlike raw Nominatim, which asks callers not to hit it for live type-ahead). Same escape-hatch
-  flag already used for OSM tiles: a public free-tier service, fine for now, swap to a dedicated/
-  self-hosted instance later if usage scales well beyond campus. Two uses, both called directly from
-  the browser (no backend proxy, same posture as Leaflet's own tile fetches): forward search
-  (type-ahead, debounced 300ms, biased toward campus via Photon's `lat`/`lon` params without being
-  restricted to it) and reverse geocoding (pin position → human-readable label). `lib/photon.ts`
-  builds a short label from whichever of Photon's address parts are actually present (it has no
-  single "formatted address" field).
-- **Data model**: `Order.drop_point` is now nullable; `custom_lat`/`custom_lng`/`custom_address`
-  added alongside. Exactly one of `drop_point` OR the `custom_*` fields is ever set, never both —
-  same discriminated-choice pattern already established by `OrderItem`'s `menu_item` vs `bundle`
-  (enforced at the serializer layer, not a DB `CheckConstraint`, matching that precedent exactly).
-- **Geofencing — 15km from the campus centroid, enforced both sides.** `CAMPUS_CENTER_LAT`/
-  `CAMPUS_CENTER_LNG` (settings, default `53.1673`/`8.6547`) is the same point already hardcoded as
-  `CampusMap.tsx`'s `CAMPUS_CENTER` (verified: it's the real centroid of the 4 colleges' own anchor
-  points) — kept as its own setting rather than a shared config file so the two can't silently drift
-  without at least being a deliberate edit in both places. `MAX_CUSTOM_LOCATION_DISTANCE_KM` default
-  `15`. Server-side (`OrderCreateSerializer.validate`, via a new `apps/locations/geo.py:haversine_km`
-  — a plain-Python mirror of the frontend's existing `lib/geo.ts:haversineDistanceMeters`, no geopy/
-  GDAL dependency) is the **authoritative** check — never trusts the client's own distance math,
-  same posture as Stripe amount verification elsewhere in this codebase. Client-side
-  (`lib/geo.ts:MAX_CUSTOM_LOCATION_DISTANCE_KM`) is purely immediate UX feedback, both in the search
-  dropdown (rejects a too-far suggestion inline, no navigation) and the pin-drop confirmation sheet
-  (disables "Use this location").
-- **Real bug found and fixed during live verification, not theoretical**: placing an order with a
-  real Photon-geocoded coordinate failed outright — `{"custom_lat": ["Ensure that there are no more
-  than 6 decimal places."]}` — even though 53.1673-style 6-decimal precision was exactly what the
-  model stores. Photon routinely returns 7 decimal places (e.g. `53.0831456`), and DRF's
-  `DecimalField.validate_precision()` in the installed DRF version (3.17.2) unconditionally *rejects*
-  excess precision — its `rounding` constructor kwarg only affects a later `quantize()` step that
-  never runs once `validate_precision` has already failed, so passing `rounding=` doesn't fix this on
-  its own (confirmed by reading DRF's own source before landing the real fix). Fixed by widening the
-  *input* fields' precision (`max_digits=11, decimal_places=8`, generous enough that no real
-  geocoder response gets rejected) and explicitly `Decimal.quantize()`-rounding to the model's actual
-  6-place precision once in `OrderCreateSerializer.validate()`, before the geofence check and before
-  it's persisted — one rounding point, not one per downstream read site. Caught live via a real
-  order-placement call with a real Photon coordinate, not by inspection; hard-rejecting a real, valid
-  geocoded address would have broken the ordinary happy path, not just an edge case.
-- **Explicitly NOT in this stage** (per the request that scoped it): downstream *display* polish for
-  a custom-location order on the dashboard's order cards, the driver app's college-grouped/color-
-  coded/block-sorted list, and the tracking screen's map treatment — those stay Stage 2. This stage
-  only guarantees those surfaces don't *crash* on a null `drop_point`: `_serialize_order()`
-  (`apps/orders/realtime.py`, the WS "new order" push) and `update_driver_location()`
-  (`apps/orders/services.py`, the route-line broadcast — falls back to `custom_lat`/`custom_lng` when
-  an active order has no `drop_point`) both needed explicit null-guards, since they read
-  `order.drop_point.X` directly rather than through DRF's field-level serialization (which already
-  degrades a null nested serializer field to `null` automatically, with no code needed). The
-  restaurant dashboard's `OrderCard`, the driver app's `OrderCard` + `OrdersScreen.groupByCollege`
-  (buckets orderless-college orders into a sentinel "Custom locations" group, `collegeId: -1`, so
-  the existing college-keyed `Map` doesn't collide), and the student tracking screen all fall back to
-  plain address text — functional, not (yet) styled as its own distinct treatment.
-- **Picker UI** (`LocationPickerScreen.tsx`, `CampusMap.tsx`) — extends the existing drop-off step,
-  doesn't replace the college picker: a search field above the map (type-ahead dropdown, selecting a
-  suggestion commits immediately and continues to checkout — same "tap and go" feel as a single-point
-  college); tapping empty map space drops a pin (`CampusMap` gained `customPin`/`onMapClick`/
-  `onCustomPinDrag` props via `react-leaflet`'s `useMapEvents`), draggable afterward, both paths
-  converging on a `Sheet`-based "Use this location?" confirmation showing the (loading, then
-  resolved) reverse-geocoded address, a distance warning if over the geofence, and a confirm action.
-  `LocationContext`'s `SelectedLocation` became a discriminated union (`CollegeLocation |
-  CustomLocation`) — `selectCollege()`/`selectCustom()` replace the old single `select()`, and
-  `locationLabel()`/`locationColor()` helpers (custom locations get a plain Navy pin, never a college
-  color — CLAUDE.md's color-quarantine rule) are shared by `Layout`'s header chip and `CheckoutScreen`
-  so the two can't render inconsistently.
-- **Verified live, end-to-end, nothing mocked**: real Photon forward search for "Bremen Hauptbahnhof"
-  and "Krupp" both returned real suggestions and correctly routed to Checkout with the picked
-  address; a real map click dropped a pin that reverse-geocoded to a real address ("Student Activity
-  Center, College Ring, Stadtgebiet Bremen, Germany") and the confirmation sheet worked. Placed a
-  real order with a real Photon coordinate via a genuinely confirmed Stripe PaymentIntent (this is
-  where the decimal-precision bug above was caught and fixed live) and confirmed it rendered
-  correctly — `drop_point: null`, correct rounded `custom_lat`/`custom_lng`/`custom_address` — on the
-  restaurant dashboard's Queue tab and the student's tracking screen, both without crashing. Verified
-  the 15km rejection two ways: a crafted `curl` request straight at `POST /api/orders/` with a
-  Hamburg coordinate (~99km) got a clean 400 with `"That location is 98.6 km from campus — must be
-  within 15 km."`, and the picker's own search UI for "Hamburg Hauptbahnhof" showed the client-side
-  equivalent inline ("That's 99.4 km from campus…") without navigating away. All test data (the
-  order, a temporary test student/session) cleaned up after verification. Backend checks
-  (`manage.py check`, `makemigrations --check`) and all three frontend builds (`tsc -b` + `vite
-  build` for student-app, restaurant-dashboard, and driver-app) clean throughout.
 
 ## Payment
 
@@ -1024,320 +936,111 @@ status only — treated as a deliberate, flagged exception (green-for-call is a 
 convention) rather than a silent rule violation, consistent with how this project has always handled
 judgment calls against its own established rules.
 
-## Restaurant dashboard multi-language support (German/Turkish/Arabic/English)
+**Multi-language support (restaurant dashboard) — DONE, committed `db6e842`.** React-i18next
+across EN/DE/TR/AR, real RTL layout mirroring for Arabic (verified header, cards, buttons, toggle,
+forms all physically flip, not just text direction). **Translations are machine-drafted, flagged
+for native-speaker review before real restaurant staff see them** — not production-final as-is.
+**Real bug found and fixed live**: a cross-language plural-fallback gap — Arabic's missing `zero`
+plural category was leaking raw English text for zero-count strings. Fixed and re-verified.
 
-**DONE.** Scoped deliberately to the restaurant dashboard only — a distinct decision from the
-earlier "no multi-language" call for the student app (see the Feature ideas roundup section below),
-which was reasoned around Constructor being an English-only instruction university. Restaurant staff
-are a different population entirely, so that reasoning doesn't transfer.
+**Live-tracking ETA + route line — DONE, committed `51bae14`.** Haversine-based ETA on the
+student's tracking screen ("~N min away", 12 km/h assumed campus driver speed — walking/biking
+pace, no external routing API), plus a dashed Mobility-Blue route line between driver and drop-off
+on both the student's map and the restaurant dashboard's live-drivers map. Required one real backend
+extension: drop-off coordinates now flow through the existing `driver.location` WebSocket broadcast,
+needed to support the dashboard's multi-order-per-driver case (each order's own drop-off, not a
+single implicit one). Verified live with a real decreasing-distance sequence (confirmed ETA actually
+dropping: ~4 min → ~3 min → ~1 min, not just rendering a static number), route line/markers
+confirmed via direct DOM inspection on both maps (screenshots were visually ambiguous — a cropped/
+off-frame marker was investigated rather than assumed fine), and both correctly disappear together
+once the order is delivered.
 
-- **Library**: `react-i18next` + `i18next` (`frontend/restaurant-dashboard/src/i18n/`) — a real React
-  i18n library, not an embedded Google Translate widget. That was explicitly ruled out per the
-  request: Google Translate widgets rewrite text nodes directly in the DOM, which collides with
-  React's own reconciliation and produces real `removeChild` crashes when React tries to update a
-  node the widget has already mutated out from under it.
-- **Every UI string extracted** across all 13 restaurant-dashboard screens/components (`DealForm`,
-  `DealRow`, `DriverForm`, `DriverRow`, `DriverZone`, `MenuItemForm`, `MenuItemRow`, `OrderCard`,
-  `RushHourAlertPanel`, `StatusChip`, `DashboardLayout`, `LoginScreen`, `QueueScreen`,
-  `ManageScreen`) into `src/i18n/locales/{en,de,tr,ar}.json` — 120 keys, structurally identical
-  across all four files (verified with a key-parity script before wiring anything up).
-- **Two deliberate non-translations, flagged inline in the code, not oversights**: (1) the restaurant
-  name and the "CUB Eats" brand/login title stay as literal proper nouns in every language — nothing
-  to translate. (2) The refuse-reason preview ("Student will see: ...") and the rush-hour alert's
-  default-message hint keep the *quoted portion* in literal English regardless of dashboard
-  language — that's a preview of what the backend actually sends the student (`apps/orders/views.py`
-  hardcodes those messages in English), so translating the preview would make it lie about what's
-  actually being sent. Only the surrounding framing sentence is localized.
-- **Pluralization**: i18next's `_one`/`_other` suffix convention, resolved per-language via
-  `Intl.PluralRules` — used for "N orders assigned" (`DriverZone`) and "Sent to N students"
-  (`RushHourAlertPanel`). **Real bug found and fixed during live verification, not theoretical**:
-  Arabic's CLDR plural system has a `zero` category distinct from `one`/`other` (unlike English/
-  German/Turkish, which only have `one`/`other`); the initial draft only defined `_one`/`_other` for
-  Arabic, so a driver zone at its normal starting count of 0 orders had no matching Arabic key,
-  i18next fell through to `fallbackLng: "en"`, *also* found no `_zero` key there, and finally
-  resolved against English's `_other` — silently rendering the raw English string "0 orders
-  assigned" inside an otherwise-Arabic UI. Fixed by adding full CLDR plural coverage
-  (`_zero`/`_one`/`_two`/`_few`/`_many`/`_other`) for both pluralized keys in `ar.json` specifically
-  (the other three languages only ever resolve to `one`/`other`, so they didn't need the extra
-  categories). This was a genuine cross-language-fallback bug, not a translation-quality gap, so it
-  was fixed outright rather than left for native-speaker review.
-- **Language switcher**: `LanguageSwitcher.tsx`, a native `<select>` in `DashboardLayout`'s header
-  (reachable from both Queue and Manage, since the header is shared) — deliberately not a custom
-  dropdown, since a native select mirrors correctly under RTL for free and needs no extra a11y work
-  for a 4-option utility control. Languages are labeled by endonym ("English", "Deutsch", "Türkçe",
-  "العربية"), not translated into the current UI language — standard convention for language
-  pickers, so a reader can find their language without already reading the current one. Choice
-  persists in `localStorage`; no browser-language auto-detection on first visit (defaults to
-  English) — deliberately predictable rather than surprising staff with whatever their OS reports.
-- **Real RTL layout, not just translated strings** — the explicit ask, verified live, not assumed:
-  `i18n/index.ts` sets `document.documentElement.dir`/`lang` on init and on every `languageChanged`
-  event (via `i18n.dir(language)`), which is what actually flips CSS logical-property flow and
-  Tailwind's built-in `rtl:`/`ltr:` variants. Most of the dashboard's layout mirrors for free once
-  `dir="rtl"` is set — Flexbox's `row` main axis and CSS Grid's column placement both reverse
-  automatically per the CSS spec when the containing block's `direction` is RTL, which covers the
-  Queue tab's 3-region layout, the driver drag-and-drop zones, and every `flex justify-between` row
-  in the app (order cards, form button pairs, section headers) with zero extra code. What does
-  **not** auto-mirror, and needed explicit fixes: the open/closed toggle's `pl-1 pr-3` asymmetric
-  padding → converted to logical `ps-1 pe-3`; the toggle-switch thumb's `translate-x-5` transform
-  (used by both the open/closed toggle and the shared `Switch` primitive, so one fix covered driver-
-  active and menu-item-availability toggles too) → paired with `rtl:-translate-x-5` so the thumb
-  slides the correct physical direction in both modes; the file-upload button's `file:mr-3` → logical
-  `file:me-3`. No `absolute`/`fixed`-positioned elements exist in this app (checked directly), so
-  there was nothing else physical-offset-based to convert.
-- **Translations are machine-drafted, explicitly flagged, not final**: German, Turkish, and Arabic
-  content was drafted directly (not sourced from a translation API) as a first pass, matching the
-  session's own framing that these need native-speaker review before real restaurant staff see them
-  — **especially Arabic**, where register/tone matters more for a professional context than the
-  literal correctness a machine draft can get right. One nuance surfaced during verification worth a
-  native speaker's eye specifically: mixed Latin/Arabic strings (e.g. "Krupp — مبنى B", a German
-  college name + Arabic "block" word + Latin block letter) render via the Unicode bidi algorithm in
-  a way that's visually correct per spec but can look unintuitive to a first-time reader — a native
-  speaker may prefer restructuring the phrase order or adding explicit directional marks, which is a
-  content/typography call, not a code bug.
-- **Verified live, end-to-end, nothing mocked**: real order, driver, and deal data created via
-  Django shell, dashboard logged in via a real magic-link token. Switched through all 4 languages
-  live (no reload) via the header selector: confirmed every screen's strings correctly localize
-  (Queue's 3 regions + card + driver zones, Manage's Status/Rush-hour/Deals/Drivers/Menu-items
-  sections, the DealForm's dropdown/date-labels/checkbox), confirmed real interpolated data (order
-  numbers, prices, dates, percentages, driver/item names) renders correctly inside the translated
-  strings, confirmed the deliberately-untranslated backend-literal previews stay in English inside
-  otherwise-translated sentences, and confirmed zero console errors switching between any pair of
-  languages. Arabic RTL specifically verified as *real* layout mirroring, not just text direction:
-  header (logo right, nav+switcher+logout left), order cards (status chip and price both flip
-  sides), Accept/Refuse button order swaps, the open/closed toggle's thumb slides the correct
-  direction, and the New Deal form's dropdown/Save-Cancel button pair both mirror correctly. Found
-  and fixed the Arabic zero-plural bug (above) during this same pass. All test data cleaned up
-  after verification. `tsc -b` and `vite build` both clean throughout.
+**Bundle meals — DONE, committed `afc2d87`.** Un-defers the combo-pricing feature explicitly
+scoped out of the original Deals/Offers work. Confirmed design: a bundle is its own addable unit
+(e.g. "Chicken Doner + Fries Combo — €8"), not automatic detection of individually-added items —
+simpler and more transparent, avoids ambiguous cart-scanning logic.
 
-## Live-tracking ETA + straight-line route line
+- **Backend**: new `Bundle`/`BundleItem` models (restaurant FK, name, fixed price, constituent
+  items+quantities). `OrderItem` extended with `bundle`/`is_bundle`/`bundle_items_snapshot` — same
+  audit-snapshot pattern already used for `MenuItem`/`Deal` throughout the codebase, so an edited or
+  deleted bundle never retroactively changes a past order. Order placement accepts either
+  `menu_item_id` or `bundle_id` per line. Dashboard CRUD endpoints, same cross-restaurant scoping
+  pattern as everything else. Bundles exposed on the public menu endpoint.
+- **Restaurant dashboard**: new "Bundles" section in Manage (item picker + quantity steppers, image
+  upload reusing the existing mechanism), localized in all 4 languages as part of the same slice
+  (not left behind for later). Queue tab's `OrderCard` shows a bundle as a grouped, kitchen-ready
+  unit (constituents listed, not just a price) — kitchen needs to know exactly what to prepare.
+- **Student app**: dedicated Bundles section on the menu screen, visually distinct from individual
+  items. `CartContext` reworked as a discriminated union so bundle and menu-item lines coexist
+  safely and type-check correctly. Cart/Checkout/Tracking/History all render a bundle as itself
+  (name + constituents + fixed price), never flattened into its individual parts.
+- **Real bug found and fixed live**: a DRF `ListSerializer` quirk — `html.is_html_input` special-
+  cases any object with a `getlist()` method, which a mutated `QueryDict` still has even after being
+  reassigned a genuine parsed Python list — silently discarded the bundle's item list on every
+  multipart (image-upload) create, with no error, just an empty bundle. Fixed by rebuilding a
+  genuine plain dict before validation. Caught during real dashboard verification, not theoretical.
+- **Deliberate scope decision**: reorder gracefully skips bundle lines rather than attempting to
+  reconstruct them — flagged as an interim decision, not necessarily final; revisit if this becomes
+  a real user complaint.
+- **Verified live, fully end-to-end, nothing mocked**: created a real bundle from real menu items
+  through the dashboard UI, added it to a real cart alongside a plain menu item (mixed-cart case),
+  placed a real Stripe-confirmed order, and confirmed correct display — as a bundle, not flattened —
+  across all five surfaces: cart, checkout, the dashboard's kitchen-view Queue card, the student's
+  tracking screen, and order history. Confirmed reorder skips the bundle line gracefully rather than
+  crashing or misrepresenting it. Both frontends and backend build/check clean throughout.
 
-**DONE.** Adds to the Stage 4 driver GPS live tracking already built — an ETA and a route line on
-top of the existing driver/drop-off markers, both recalculating live as the driver's position
-updates over the same WebSocket connection.
+## Friend-testing bug fixes (first real external testing round)
 
-- **ETA — client-side, haversine, no routing API** (`frontend/student-app/src/lib/geo.ts`,
-  new file). `haversineDistanceMeters()` is straight-line ("as the crow flies") distance, matching
-  this project's consistent avoidance of paid mapping services (same reasoning as the original
-  Leaflet/OSM-over-Google-Maps decision). **Assumed speed: 12 km/h**, a deliberate blend between
-  walking (~5 km/h) and biking/scooter (~15-20 km/h) — the driver flow doesn't record which mode a
-  given driver actually uses, so this sits between the two extremes rather than defaulting to
-  either, so the estimate doesn't systematically over- or under-shoot depending on the driver's
-  real mode. Computed purely client-side (no backend round-trip) since it's already exactly the
-  kind of preview-only estimate this project's `computeDiscountCents()` precedent established —
-  safe here for the same reason: nothing about ETA display needs server authority. Displayed as
-  `"~N min away"` (`formatEta()`), floored at 1 so a driver right on top of the drop-off never
-  reads as `"~0 min away"` (which would misleadingly suggest already-arrived) — matches the
-  project's honest-copy principle (same spirit as the refund failure-state copy, the original
-  no-fake-ETA reasoning itself).
-- **Where it renders**: inside `OutForDeliveryBanner` (new optional `etaLabel` prop), right below
-  the existing "Head to X now" line — the one banner CLAUDE.md already calls out for real visual
-  weight, so the ETA lives with it rather than as a separate element. Recomputed on every render
-  from `driverPosition`/`dropOffPosition` (both already in `OrderStatusScreen`'s state) — no extra
-  effect or state needed, and it disappears automatically whenever the banner does, since both are
-  gated on the same `order.status === "out_for_delivery"` check.
-- **Scoped to the student's own tracking screen only, not the restaurant dashboard's live-drivers
-  map — a deliberate decision, flagged**: a single driver can be batch-dispatched with several
-  simultaneous orders, each with its own drop-off, so there's no single "the" ETA number to show
-  next to a driver pin on that map without arbitrarily picking one order among a batch. The
-  student's own screen has exactly one relevant drop-off, which is what makes a single ETA number
-  meaningful there.
-- **Route line — both maps**: a dashed Mobility Blue polyline between the driver's live position
-  and the drop-off point, using react-leaflet's `Polyline` (no new dependency, same package already
-  in both apps). Dashed, not solid — a deliberate visual cue on its own that this is a straight-line
-  estimate, not a real street-following route, consistent with the "no external routing API" scope
-  decision. Mobility Blue matches the driver marker's own color (CLAUDE.md's rule: reserved for
-  "anything genuinely in motion," which a live route literally is).
-  - **Student app** (`DriverMap.tsx`): one line between the existing driver/drop-off markers,
-    only rendered once `driverPosition` is non-null (same gate the driver marker itself already
-    used).
-  - **Restaurant dashboard** (`DriversMap.tsx`): needed a real backend change, not just a frontend
-    one — a driver's dashboard pin previously carried no drop-off coordinates at all. `DriverPin`
-    gained `dropPoints: {lat, lng}[]` (a list, not a single point — a batch-dispatched driver can
-    be heading to several drop-offs from one live position at once, so the map draws one dashed
-    line + one Navy drop-off marker per active order, fanning out from the driver's single pin).
-    `FitBounds` extended to include every drop point in its bounds calculation too, so the driver
-    and all their active destinations stay framed together.
-- **Backend — extending the existing broadcast, not a new endpoint**: `update_driver_location()`
-  (`apps/orders/services.py`) now `select_related("drop_point")` on the driver's active orders (one
-  query, not N+1) and resolves each one's coordinates; `notify_driver_location()`
-  (`apps/orders/realtime.py`) gained a `drop_points` parameter threaded straight into the existing
-  `driver.location` WS payload. Kept `realtime.py` itself query-free on principle — that module's
-  established convention is "given already-known state, broadcast it," never look anything up
-  itself — so the extra query lives in `services.py`, which already had the order list in hand. A
-  student's own tracking screen receives the same `drop_points` field in its payload too (harmless,
-  simply unused there — it already has its own single order's drop-off client-side).
-- **Verified live, end-to-end, nothing mocked**: real order/driver/student created via Django shell,
-  driven through `out_for_delivery` via the real dashboard-token API calls. Sent a sequence of real
-  position updates via the actual driver-authenticated `POST /api/driver/location/` endpoint at
-  decreasing distances from the real drop-off point and confirmed the ETA text genuinely decreased
-  through distinct values — `"~4 min away"` → `"~3 min away"` → `"~1 min away"` (the first number
-  matching this task's own example exactly, not cherry-picked) — live on the student's tracking
-  screen with zero reload. Confirmed via direct DOM inspection (not just visual screenshots, which a
-  small map crop can make ambiguous) that both the student's map and the restaurant dashboard's live
-  map each rendered exactly one dashed Mobility-Blue `<path>` and two markers, and that the
-  dashboard's route/marker tracked the driver's position correctly across multiple position updates
-  in the same live session. Marked the order delivered via the real driver-authenticated endpoint,
-  confirmed a further location POST correctly returned `{"stored": false}` (broadcast stopped, this
-  is Stage 4's existing off-duty gate, not new behavior), and confirmed the map/banner/ETA all
-  disappeared together on the student's screen. Backend checks (`manage.py check`,
-  `makemigrations --check`) and both frontend builds (`tsc -b` + `vite build`) clean throughout. One
-  real 403 observed mid-verification was chased down and confirmed to be an artifact of the test
-  setup itself (a stale pre-auth request fired before the test session token was injected into
-  localStorage), not a real bug — reproduced the same request directly against the backend with the
-  real token and confirmed a clean 200. All test data cleaned up after verification.
+**Bug 1 — refusal decline message never reached students, fixed, committed `8775734`.** Root
+cause confirmed via full-stack trace, not guessed: the composed refusal reason was written only to
+`OrderStatusEvent.reason` (the audit log) and was **never actually wired to anywhere a student could
+see it — not in any commit since the refuse feature was first built.** New `Order.decline_message`
+denormalized field (same pattern as the existing status timestamps), wired into both the REST fetch
+and the WS payload. Verified live: refused a real order with a real reason via the dashboard, watched
+the exact composed string appear on the tracking screen over a live WS push.
 
-## Driver app — "Open in Google Maps" button
+**Bug 2a — address-suggestion dropdown rendering behind the map, fixed, same commit.** Leaflet's
+internal panes (z-index up to 600-700) weren't contained in their own stacking context, so they
+outranked the dropdown's `z-20`. Fixed with `isolate` on the map's wrapper. Verified via
+`elementFromPoint()` at the DOM level, not just visually.
 
-**DONE.** Adds a directions deep link alongside the existing Call button on each driver-app order
-card, so a driver can hand off navigation to Google Maps instead of finding the address themselves.
+**Bug 2b — custom-location orders failing AFTER a successful Stripe charge, fixed, same commit.
+Real money-risk finding, not just a UX bug**: a raw Leaflet pin-drop coordinate (15+ significant
+digits) blew past the `max_digits=11` ceiling that was only ever sized for Photon's ~7-decimal
+search-result precision — DRF rejected the order *after* the card had already been charged.
+Fixed by switching to `FloatField` (no digit-count ceiling to outgrow a third time) rather than
+picking another arbitrary limit. Also fixed the error messaging itself per explicit instruction: a
+failure at this stage is now always framed as "payment went through, order placement didn't" —
+never as an ambiguous message that could read as a card decline.
+**Action item for the founder, not resolved by the code fix**: any real charge captured before this
+fix, for an order that then failed to create, has no corresponding `Order` row — meaning the
+platform's own auto-refund mechanism never ran (it only triggers on an order's own state
+transitions). Check the Stripe test dashboard for successful PaymentIntents from the friend-testing
+session with no matching `Order.stripe_payment_reference`, and refund those manually. No real money
+was at risk (test mode), but the same bug class in production would need this exact manual recovery
+step.
 
-- **Plain deep link, not the Maps JS API/SDK** — `https://www.google.com/maps/dir/?api=1&destination=
-  {lat},{lng}`, no API key or billing account, same "avoid a paid mapping service unless genuinely
-  needed" posture as this project's Leaflet/OSM choice elsewhere. On mobile this typically prompts to
-  open the native Google Maps app if installed, otherwise falls back to Maps in the browser.
-  `target="_blank" rel="noopener noreferrer"` so the handoff never unloads the driver app itself.
-- **Works for both drop-off kinds with zero branching beyond picking whichever coordinates the order
-  actually has** — a fixed college drop point or a custom student-pinned location (see "Custom
-  student location" section above) both already resolve to a lat/lng. Backend: `DriverDropPointSerializer`
-  (`apps/orders/serializers.py`) gained `lat`/`lng` fields (were previously only exposed via the
-  student-facing `DropPointSummarySerializer`) — static, already-public campus coordinates, harmless
-  to add. Frontend (`OrderCard.tsx`): `destinationLat`/`destinationLng` resolve as
-  `order.drop_point?.lat ?? order.custom_lat` (and the `lng` equivalent); the button renders only
-  when a resolved pair exists.
-- **Placement — Navy, not Mobility Blue**: sits next to the existing Call button, same `w-16 h-16`
-  icon-button sizing. Colored Navy rather than Mobility Blue deliberately — CLAUDE.md reserves
-  Mobility Blue for the primary CTA per screen and genuinely-in-motion elements (live tracking/map
-  accents), neither of which a static secondary action button is; Delivered remains this screen's
-  one Mobility-Blue-eligible primary action, and stays on its own full-width Healthy Green button
-  (a separate flagged exception, pre-existing).
-- **Real layout bug found and fixed during live verification, not theoretical**: initially added as
-  a third item in the same `flex gap-2` row as the Call icon and the full-width Delivered button.
-  At a 375px mobile viewport this overflowed the card — confirmed via `getBoundingClientRect()` that
-  Delivered was rendering at its own unshrunk content width (~145px) rather than fitting the
-  remaining ~207px of row space. Root cause: Tailwind's `w-full` (literal `width: 100%`) does not
-  behave like `flex-1`/`flex-grow` for shrinking inside a flex row, and a flex item's automatic
-  `min-width: auto` defaults to its content's natural unwrapped size, blocking shrink below that
-  even with implicit `flex-shrink: 1`. First fix attempt (wrapping the button in `flex-1 min-w-0`)
-  resolved the overflow but made "Delivered"'s own text illegibly truncated — a real usability
-  regression given this app's large-tap-target, one-handed-use design principle (CLAUDE.md's Driver
-  flow Stage 3). Final fix: restructured into two rows — Call + Maps icons on top, full-width
-  Delivered on its own row below — which sidesteps the flex-shrink fragility entirely rather than
-  patching around it, and gives Delivered more visual weight than sharing a row with two icons ever
-  did. Both icon `<a>` elements gained an explicit `h-16` once they were no longer sized via
-  `items-stretch` against the tall Delivered button in a shared row.
-- **Verified live, end-to-end, nothing mocked**: a real driver, student, and two real orders (one on
-  a fixed college drop point — Nordmetall, one on a custom geocoded location — Bremen Hauptbahnhof)
-  taken through `place_order()` → `confirmed` → assigned → `batch_dispatch()` via direct backend
-  calls, reaching the driver app's live `out_for_delivery` queue over the real WebSocket push.
-  Confirmed via DOM inspection that both order cards render a correctly-constructed Maps link:
-  `destination=53.083146,8.813542` for the custom-location order and `destination=53.168394,8.654155`
-  for the Nordmetall order — the latter matching CLAUDE.md's own documented Nordmetall coordinates
-  exactly. Visually confirmed the two-row layout fix renders "Delivered" fully legible on both cards
-  with no truncation or overflow. The actual click-through to google.com could not be observed
-  end-to-end in this sandboxed browser pane (a `target="_blank"` navigation to a real external
-  domain hangs the same way this project's Stripe PCI-iframe and notification-permission checks
-  already do — a tooling limitation, not an app defect) — proof standard matched to that same
-  established precedent: the `href` construction itself was verified correct via direct DOM
-  inspection rather than the click completing. `tsc -b` and `vite build` both clean for
-  `frontend/driver-app`; `manage.py check` clean for the backend serializer change. All test data
-  (2 orders, 1 driver, 1 student) cleaned up after verification.
+Both `manage.py check`/`makemigrations --check` and the student-app build (`tsc -b` + `vite build`)
+clean throughout. Test data cleaned up; three unrelated `vite.config.ts` tunnel-testing changes were
+correctly left out of this commit's scope.
 
-## Two real bugs from friend testing (student-app)
+## Student name
 
-**DONE, both fixed.** Surfaced by a friend actually using the tunneled student app rather than
-internal testing — see the tunnel-testing note elsewhere in this file.
+**DONE.** `Student.name` (nullable — existing students unaffected). Collected right after OTP
+verification if still empty (`OtpLogin`'s new "name" step, sequenced after the existing referral
+notice so a brand-new student can hit both); editable later from `ProfileScreen`. Both paths PATCH
+`/api/students/me/` (`StudentProfileUpdateSerializer`, renamed from the old notification-only
+serializer now that it handles both). Surfaced alongside the phone number already exposed on
+`OrderDashboardSerializer` (restaurant) and `DriverOrderSerializer` (driver), plus the WS `order.new`
+push — null shown as phone-only, no placeholder text.
 
-**Bug 1 — refusal message never reached the student.** `OrderStatusScreen`'s `refused` screen always
-showed only the generic "The restaurant couldn't take this order" line — never the restaurant's own
-reason, never the fixed "Please place a new order :)" append (see the dashboard's `RefuseOrderView`,
-which composes and stores this correctly). Root cause, confirmed by tracing every layer rather than
-guessing: the composed message was written to `OrderStatusEvent.reason` (the audit log) and nowhere
-else — `OrderDetailSerializer` (the student's own `GET /api/orders/<id>/`, used both for the initial
-fetch and as the WS reconnect re-fetch) had no field for it at all, and the `order.status_changed` WS
-payload (`realtime.notify_status_changed`) never carried it either. Confirmed via `git log` that this
-was never wired up in any commit — not a regression from any of the several features that have since
-touched this screen (cancel, refund copy, the 4th delivered waypoint, ETA/route line), a genuine gap
-since the feature first shipped.
-
-- Fix: new `Order.decline_message` field — a denormalized copy of the composed refusal message, same
-  "`OrderStatusEvent` is the source of truth, `Order` carries cheap-read copies" pattern already used
-  for the status timestamp fields. Set in `services._apply_transition` whenever a non-empty `reason`
-  is passed (only ever true for a refusal today, per `RefuseOrderView`, but the field/logic stays
-  generic rather than gated on `to_status == REFUSED` specifically). Added to
-  `OrderDetailSerializer.Meta.fields` (fixes the initial fetch and reconnect re-fetch; inherited by
-  `OrderDashboardSerializer`) and to `notify_status_changed`'s WS payload (fixes the live push).
-  `OrderStatusScreen`'s `refused` block now renders `order.decline_message`, falling back to the old
-  generic line only if a restaurant somehow left the reason blank.
-- Verified live, end-to-end, nothing mocked: real order placed with a genuinely confirmed Stripe test
-  PaymentIntent, watched on the actual `OrderStatusScreen` in-browser, then refused via a real
-  `POST /api/orders/<id>/refuse/` call with reason `"Out of chicken doner tonight, sorry!"` — the
-  screen updated live over the existing WebSocket with zero reload, rendering the exact composed
-  string `"Out of chicken doner tonight, sorry! Please place a new order :)"` alongside the correct
-  refund-outcome copy (`refund_status` was already reaching the screen correctly; audited, not just
-  assumed). Test order/student cleaned up after. `manage.py check` / `makemigrations --check` clean;
-  new migration `0010_order_decline_message`.
-
-**Bug 2 — custom-location orders: a real CSS bug and a real payment-adjacent bug, not one issue.**
-
-(a) *Suggestion dropdown behind the map.* The Photon search-suggestion dropdown already had `z-20`,
-but rendered behind the Leaflet map anyway. Root cause: Leaflet's internal panes (tiles/markers/
-popups) carry their own z-index up to 600-700; the map's wrapping `Card` was `position: relative`
-with no explicit z-index, which does *not* establish a new stacking context on its own (position
-alone doesn't — position + z-index does), so those high internal z-index values were being compared
-directly against the sibling dropdown in the shared ancestor context, and winning. Fixed by adding
-`isolate` to the map's `Card` — scopes all of Leaflet's internal stacking inside that container, so
-it can never outrank a sibling regardless of how high any internal Leaflet z-index goes. Verified live
-via `elementFromPoint()` at the dropdown's real screen coordinates: returns the suggestion `<button>`
-itself, confirmed even though the Leaflet map pane underneath sits at z-index 400 — not just a visual
-screenshot check.
-
-(b) *Placing an order after a real pin-drop failed post-payment, surfaced as if the card was
-declined.* Reproduced live (not assumed) via a real Stripe test PaymentIntent confirmed with
-`pm_card_visa`, then a real `POST /api/orders/` — a payload shaped exactly like Photon's search
-results (already-fixed ~7-decimal-place case) succeeded; a payload shaped like a raw Leaflet pin-drop
-coordinate (`Marker.getLatLng()` — a genuine IEEE float with 15+ significant digits once
-stringified, e.g. `53.083145612345678`) failed with `"Ensure that there are no more than 11 digits in
-total."` This is a *second*, more severe case of the precision bug documented in the "Custom student
-location" section above: that fix widened `custom_lat`/`custom_lng` to `max_digits=11,
-decimal_places=8` to cover Photon's ~7 decimal places, but a raw Leaflet coordinate blows straight
-past that ceiling too — and unlike the search-suggestion path, this happened *after* the student's
-Stripe payment had already succeeded. Fixed properly this time rather than picking another arbitrary
-ceiling: `custom_lat`/`custom_lng` switched from `DecimalField` to `FloatField` (no digit-count
-validation of any kind, so no future coordinate source can retrigger this class of bug);
-`validate()` converts to `Decimal` via `str()` first (not `Decimal(float)` directly, which would
-convert the float's noisy exact binary representation instead of its human-readable value) before
-quantizing down to the model's real 6-place storage precision, same as before. Verified live: the
-same failing payload, replayed against the fixed backend with a real confirmed Stripe payment,
-returns `201 Created` with `custom_lat` correctly rounded to `"53.083146"`.
-**Also fixed regardless of root cause, per explicit instruction — the error message itself was
-wrong**: even setting the precision bug aside, a `PlaceOrderView` validation failure reaching
-`PaymentStep.tsx` (which runs strictly after `stripe.confirmPayment()` has already succeeded) was
-shown as either a raw JSON blob (`api.ts`'s `ApiError` only ever read a top-level `body.detail`,
-which DRF's default validation-error shape — `{field: ["message"]}` or `{non_field_errors:
-["message"]}` — never has) or, for a non-`ApiError` failure, a merely-neutral "Payment succeeded but
-placing the order failed" line that a rushed reader could still misread as payment-related. Fixed
-both: `api.ts` now pulls the first real field-error message out of DRF's default shape instead of
-dumping raw JSON (a systemic improvement, not just for this call site), and `PaymentStep.tsx`'s catch
-block now unconditionally frames any post-payment placement failure as *"Your payment went through,
-but we couldn't place the order (...). You won't be charged again — try again or contact support,"*
-so it can never read as a card decline no matter what the underlying detail string says.
-
-Both `frontend/student-app` build (`tsc -b` + `vite build`) and backend checks (`manage.py check`,
-`makemigrations --check`) clean throughout.
+Verified live: real signup flow (Twilio's own send/verify calls stubbed — same documented blocker as
+elsewhere in this file — everything else, including the actual PATCH and DB write, hit the real
+backend) through the real name step, confirmed persisted in Postgres; a real order for that student
+showed the name on both the real dashboard and driver app; ProfileScreen edit re-verified separately.
+All three frontend builds and backend checks clean.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
-
-**The "rush hour alert" feature described in this section (immediate, no-discount push nudge) is
-RETIRED — genuinely removed, not kept alongside anything.** It was a misunderstanding of the
-original request from the start: what the founder actually meant was a scheduled discount window
-with an announcement, i.e. "Happy Hour" — see the dedicated "Happy Hour" section further down for
-the current, correct feature and its full detail. `RushHourAlertView`, `RushHourAlertSerializer`,
-`RushHourAlertThrottle`, the `rush_hour_alert` throttle scope/`RUSH_HOUR_ALERTS_PER_DAY` env var, and
-`RushHourAlertPanel` are all deleted from the codebase, not just hidden — `POST
-/api/dashboard/rush-hour-alert/` now 404s. The rest of this section (the dashboard restructure,
-Deals/Offers Stage 1/2) is kept below as the historical record of what actually shipped and when —
-Deals/Offers itself (the `Deal` model, its dashboard UI, checkout auto-apply, the student-facing
-banner) is untouched by the retirement and is exactly what Happy Hour now is.
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope
 creep — DONE, committed `d41f403`.** The dashboard gained a "Manage" tab (alongside the existing
@@ -1350,10 +1053,11 @@ remains deferred, this is scoped to a restaurant managing only their own data. F
 Stage 2's UI would have a home to live inside — see Stage 2 below, also now done, built into this
 same Manage tab as intended.
 
-**Bundling/combo pricing (e.g. "burger + fries + drink for €8") — DONE, un-deferred from this
-paragraph's original flag.** See the dedicated "Bundle meals" section below for full detail —
-confirmed exactly as predicted here: a separate `Bundle` model, architecturally distinct from
-`Deal` (a Deal discounts whatever's in the cart; a Bundle is its own fixed-price sellable unit).
+**Bundling/combo pricing (e.g. "burger + fries + drink for €8") — confirmed addable later without
+reworking the flat-discount Deal model**, they're architecturally separate (a Deal discounts
+whatever's in the cart; a bundle would be its own model — a defined item set at a fixed combined
+price, detected against the cart at checkout). Deliberately kept as a separate future stage rather
+than folded into Stage 2, to keep that slice bounded.
 
 **Consent question resolved: a Settings screen with granular per-category notification
 preferences — DONE, committed `1269242`.** (Not a binary ship-as-is-or-gate decision.) Two
@@ -1491,166 +1195,6 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     real order during its active window, confirmed the exact same discount rendered identically on
     Cart → Checkout → tracking's frozen fields → the dashboard's live-pushed Queue card through
     Accept. Confirmed an order placed outside a deal's window gets `discount_amount = 0`.
-
-## Happy Hour (retires "Rush hour alert")
-
-**DONE.** "Rush hour alert" (immediate, no-discount push nudge) is retired entirely — a genuine
-misunderstanding of the founder's original request, not a feature kept alongside a new one. What the
-founder actually meant from the start was **Happy Hour**: a scheduled time window with a discount,
-announced via push. That's exactly what the existing `Deal` model already was (`starts_at`/`ends_at`
-+ `discount_type`/`discount_value` + an announce-on-create push mechanism, all built for the earlier
-Deals/Offers stage — see that section above). This was a UI/naming consolidation, not a new system —
-no new model, no new backend concept.
-
-- **Retired, confirmed genuinely gone, not just hidden**: `RushHourAlertView`,
-  `RushHourAlertSerializer`, `apps/restaurants/throttling.py`'s `RushHourAlertThrottle` (the whole
-  file, since that throttle was its only content), the `rush_hour_alert` `DEFAULT_THROTTLE_RATES`
-  scope entry and `RUSH_HOUR_ALERTS_PER_DAY` env var/`.env.example` entry, and the frontend's
-  `RushHourAlertPanel.tsx` + its `ManageScreen` usage + `api.ts`'s `sendRushHourAlert`. Checked for
-  other dependents before deleting: `Restaurant.is_authenticated` (added originally *for*
-  `RushHourAlertThrottle`'s `UserRateThrottle`) is kept — it's genuine general DRF/Django
-  compatibility infra, not rush-hour-specific, and nothing else currently needs it removed just
-  because its original reason is gone. `POST /api/dashboard/rush-hour-alert/` now genuinely 404s,
-  verified directly against the running server, not just removed from the UI.
-- **The announcement push now carries the founder's actual framing**, which is the entire point of
-  this change: `"Between {window}: {discount}!"` (e.g. `"Between 18:27–22:27: 20.00% off!"`) instead
-  of generic "new deal!" copy. Two small new helpers in `apps/restaurants/views.py`:
-  `_format_happy_hour_window()` (local-time `HH:MM–HH:MM` for the normal same-day case, falling back
-  to a dated format if a deal happens to span midnight — `Deal` itself doesn't require same-day) and
-  `_discount_label()` (the existing `"{value}% off"`/`"€{value} off"` formatting, matching the
-  frontend's own `DealRow` formatting precedent). Notification title: `"{restaurant}: Happy Hour!"`.
-- **UI reframing, deliberately just copy — no component/state renames**: the Manage tab's section
-  header, empty state, form titles, and the announce checkbox all now say "Happy Hour" instead of
-  "Deals & Offers"/"deal" — but `DealForm`, `DealRow`, `api.createDeal()`, the `Deal` type, etc. all
-  keep their existing names. Renaming the underlying code to match would have been pure churn with
-  no behavioral benefit; the model docstring itself now explains "this is also Happy Hour" for
-  anyone reading the code fresh. Placeholder copy also changed from `"Title, e.g. Happy Hour"` to
-  `"Title, e.g. 20% off lunch"` — redundant once the whole section is already titled "Happy Hour".
-- **"Happy Hour" itself stays untranslated across all four dashboard languages** (English, German,
-  Turkish, Arabic — including staying in Latin script inside the Arabic strings), the same treatment
-  already given to the "CUB Eats" brand name — a deliberate, flagged choice, not an oversight, so
-  restaurant staff and the founder can refer to the feature by one consistent name regardless of
-  dashboard language. Verified all four `i18n/locales/*.json` files still have identical key sets
-  after removing the `rushHourAlert` block from each (Arabic's extra CLDR plural-category keys under
-  `driverZone.ordersAssigned_*`, from the earlier i18n work, are pre-existing and unrelated).
-- **Everything about Deals/Offers itself is completely unchanged**: the one-active-deal-at-a-time
-  constraint, `place_order()`'s auto-apply at checkout, the student-facing menu banner, the frozen
-  `deal_title`/`discount_amount` snapshot on `Order` — none of it needed to change, because it
-  already did exactly what Happy Hour needs. This section's only real changes are the retirement
-  itself and the announcement copy.
-- **Verified live, end-to-end, nothing mocked**: confirmed `POST /api/dashboard/rush-hour-alert/`
-  genuinely 404s against the running server (not just removed from the UI). Created a real Happy
-  Hour ("Afternoon Happy Hour", 20% off, an active same-day window) through the actual updated
-  dashboard UI — first attempt's announce checkbox silently didn't register via a scripted
-  `form_input` set (a sandbox/automation quirk, not a real bug — confirmed by reading the checkbox's
-  own `.checked` DOM property before resubmitting with a real click), second attempt correctly
-  returned `announced_to` in the response. Verified the *exact* announcement text the real code
-  produces by calling the actual `_format_happy_hour_window()`/`_discount_label()` helpers against
-  the real created `Deal` row (not reimplemented/guessed): `"Between 18:27–22:27: 20.00% off!"`,
-  matching the founder's framing exactly. Confirmed the student-facing menu banner still renders the
-  same real deal ("Afternoon Happy Hour — 20.00% off") unchanged. Confirmed checkout auto-apply is
-  unchanged by calling the real `place_order()` service function directly: a genuine €6.50 item
-  correctly discounted to €1.30 off (20%) during the deal's real active window. All test data (2
-  deals across two attempts, 1 order, 1 student) cleaned up after verification. Backend checks
-  (`manage.py check`, `makemigrations --check`) and the restaurant-dashboard build (`tsc -b` +
-  `vite build`) clean throughout.
-
-## Bundle meals
-
-**DONE.** Un-defers the bundling/combo-pricing feature explicitly scoped out of the earlier
-Deals/Offers work (see that section's flag above) — a fixed-price combo of a restaurant's own menu
-items (e.g. "Burger + Fries + Drink — €8"), architecturally separate from `Deal`: a Deal discounts
-whatever's already in the cart, a Bundle is its own sellable unit at a fixed combined price.
-
-- **Data model** (`apps/restaurants/models.py`): `Bundle` (restaurant FK, name, `price`,
-  `is_available`, real `ImageField` + legacy `image_url` — same pattern as `MenuItem`) and
-  `BundleItem` (bundle FK, menu_item FK, quantity — the constituent set). `BundleItem.menu_item` is
-  deliberately `on_delete=CASCADE`, not `SET_NULL`/`PROTECT`: a Bundle is a *live product
-  definition*, not order history, so deleting a menu item that's part of a bundle just drops that
-  constituent (staff can re-edit the bundle) — the same "always allowed, non-destructive to anything
-  but itself" posture as deleting a menu item everywhere else in this app. Contrast with `OrderItem`
-  below, which genuinely is historical data.
-- **`OrderItem` extended, not replaced** — a line is either a plain menu item OR a bundle, never
-  both (a bundle is one sellable unit; quantity multiplies the whole bundle, never its
-  constituents). Added `bundle` (SET_NULL FK, reference-only, same pattern as `menu_item`),
-  `is_bundle` (the actual discriminator — stays correct even after SET_NULL clears `bundle_id` on
-  deletion, unlike checking `bundle_id is not None`), and `bundle_items_snapshot` (JSON list of
-  `{name, quantity}` — the constituent freeze). Same audit-trail principle already used for
-  `MenuItem`'s and `Deal`'s snapshots: a bundle later edited or deleted never retroactively changes
-  a past order.
-- **Backend — order placement**: `OrderItemInputSerializer` accepts `menu_item_id` OR `bundle_id`
-  per line (mutually exclusive, validated); `OrderCreateSerializer.validate_items` resolves both
-  against the restaurant's available items/bundles in one pass. `place_order()`'s `_build_order_item`
-  helper branches on `isinstance(sellable, Bundle)` to snapshot correctly; a bundle's own price
-  counts toward the same food subtotal a Happy Hour deal discounts, no special-casing needed there.
-- **Backend — dashboard CRUD**: `DashboardBundlesView`/`DashboardBundleDetailView`
-  (`/api/dashboard/bundles/`), same 404-not-403 cross-restaurant scoping and multipart-image-upload
-  posture as menu items. `DashboardBundleWriteSerializer`'s `items` field validates every
-  `menu_item_id` belongs to the same restaurant (same posture as `OrderCreateSerializer`), and on
-  update fully *replaces* the bundle's constituent set rather than diffing — matches how the
-  dashboard form always submits the picker's complete current state.
-- **Real bug found and fixed during live verification, not theoretical**: creating a bundle via the
-  dashboard failed every time with `{"items": ["This field is required."]}`, even though the
-  frontend genuinely sent a non-empty `items` array (JSON-stringified into one multipart form field,
-  the same workaround this endpoint needs for a nested list to survive multipart encoding alongside
-  an optional image upload). The bug: DRF's nested `items` field is a `ListSerializer`, and
-  `ListSerializer.get_value()` special-cases *any* dict-like object exposing a `getlist()` method
-  (`html.is_html_input()`) by parsing bracket-notation keys (`items[0][menu_item_id]`) instead of
-  reading a plain value — and `request.data` for a multipart request is a Django `QueryDict`, which
-  keeps `getlist()` even after being copied and mutated. Reassigning the parsed Python list back
-  into that same QueryDict (`data["items"] = parsed_list`) was therefore silently ignored; DRF never
-  even looked at it. Fixed in `_parse_bundle_items()` by rebuilding a genuine plain `dict` (no
-  `getlist`) before handing it to the serializer, sidestepping the special-casing entirely. Caught
-  live (not by inspection) — first save attempt in-browser reproduced the exact error, fixed, and
-  the retry succeeded with the real bundle correctly created and its constituents echoed back.
-- **Public menu endpoint**: `RestaurantMenuSerializer` gains a `bundles` field (available bundles
-  only, same `is_available` filter as `menu_items`) so the student app can browse them without a
-  second request.
-- **Restaurant dashboard UI**: new "Bundles" section in the Manage tab, right after Menu Items (it's
-  built from that same list) — `BundleForm` (name, price, an inline item picker with a +/− quantity
-  stepper per existing menu item, optional image) + `BundleRow` (availability `Switch`, constituent
-  list, edit/remove), same CRUD-section pattern as Menu Items/Happy Hour. `OrderCard` on the Queue
-  tab renders a bundle line as a distinct grouped unit — `[Bundle] name` plus an indented
-  constituent list — so kitchen staff see exactly what to prepare, not just a price. Localized
-  across all 4 dashboard languages (English "Bundle"/"Bundles", German/Turkish "Kombi"/"Kombis" —
-  the idiomatic loanword both languages already use for a fast-food combo meal, not a literal
-  translation of "bundle" — Arabic "وجبة"/"الوجبات المجمّعة", matching Arabic fast-food usage for a
-  combo meal). Key-parity verified across all four locale files after the addition.
-- **Student app**: `RestaurantMenuScreen` gets a dedicated "Bundles" section (Label-scale "Bundle"
-  tag, name, constituent list, fixed price, one-tap Add with its own quantity stepper — same fast
-  interaction as a regular menu item, not a slower picker flow). `CartContext`'s `CartLine` became a
-  discriminated union (`MenuItemCartLine | BundleCartLine`) instead of assuming every line is a menu
-  item; `cartLineId()`/`menuItemLineId()`/`bundleLineId()` give every line a stable, kind-prefixed
-  identity (menu item ids and bundle ids are independent sequences — a bare numeric id could
-  collide between the two) used everywhere a line is looked up or updated. Cart/Checkout/Tracking/
-  History all render a bundle line as itself — `[Bundle] name` plus its constituents — never
-  flattened into separate per-constituent lines with individual prices, per the explicit ask.
-  Bundles deliberately don't support per-item notes (out of this feature's scope, matching the
-  backend snapshot) — the cart's note-editing UI simply doesn't render for a bundle line.
-- **Reorder — a deliberate, flagged scope cutoff, not an oversight**: `useReorder.ts`'s matching is
-  keyed on `menu_item_id`, which is `null` for a bundle `OrderItem` row — so a past bundle line is
-  automatically treated the same as a since-deleted menu item ("No longer available: X" in the
-  reorder preview, skipped rather than added). Extending reorder to also re-resolve and re-add past
-  bundles was judged out of scope for this pass (the request asked for correct *display* across
-  history, not full reorder-readd support for a second sellable kind) — flagged here for a future
-  pass if wanted, not silently decided.
-- **Verified live, fully end-to-end, nothing mocked**: created a real bundle ("Chicken Doner + Fries
-  Combo", 2× Chicken Doner + 1× Fries, €8.00) from Campus Kebab House's real existing menu items
-  through the actual dashboard UI (this is where the multipart/`ListSerializer` bug above was
-  caught and fixed live, not found by inspection), confirmed it on the real public menu endpoint,
-  added it to a real student cart alongside a plain menu item (Falafel Wrap) and confirmed both
-  render correctly with independent quantity steppers and a correct combined subtotal (€13.50) on
-  `RestaurantMenuScreen` and `CartScreen`. Confirmed the checkout order summary shows
-  `1× [Bundle] Chicken Doner + Fries Combo` with its constituents listed, separate from the plain
-  item line. Placed a real order via a genuinely confirmed Stripe test PaymentIntent (not mocked),
-  and confirmed the bundle rendered correctly — as itself, with the correct frozen constituents and
-  price — across all four remaining surfaces: the restaurant dashboard's Queue tab (kitchen view,
-  `[Bundle]` tag + indented constituent list), the student's tracking screen (`OrderStatusScreen`),
-  and the order history screen (`OrderHistoryScreen`), including confirming Reorder's graceful
-  "No longer available" skip for the bundle line described above. All test data (the order, a
-  temporary test student/session, and the verification bundle itself) cleaned up after verification.
-  Backend checks (`manage.py check`, `makemigrations --check`) and both frontend builds (`tsc -b` +
-  `vite build`) clean throughout.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 

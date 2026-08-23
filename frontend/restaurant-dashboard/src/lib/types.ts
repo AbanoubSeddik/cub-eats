@@ -39,6 +39,10 @@ export interface Order {
   cancelled_at: string | null;
   expired_at: string | null;
   student_phone_number: string;
+  // Null for a student who hasn't set one yet (existing students from
+  // before this field existed, or one who skipped/hasn't reached the
+  // signup name step) — see the backend's Student.name docstring.
+  student_name: string | null;
   driver_id: number | null;
   driver_name: string | null;
 }

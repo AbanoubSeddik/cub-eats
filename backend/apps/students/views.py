@@ -10,9 +10,9 @@ from .models import PushSubscription, Student, StudentSession
 from .otp_client import OtpError
 from .permissions import IsAuthenticatedStudent
 from .serializers import (
-    NotificationPreferencesSerializer,
     PushSubscriptionInputSerializer,
     RequestOtpSerializer,
+    StudentProfileUpdateSerializer,
     VerifyOtpSerializer,
 )
 from .services import apply_referral_code
@@ -83,6 +83,10 @@ class VerifyOtpView(APIView):
                 "token": str(session.token),
                 "student_id": student.id,
                 "phone_number": student.phone_number,
+                # Null for a brand-new student, or an existing one who
+                # never set one — the student-app shows a name step right
+                # after this response if it's still empty (see OtpLogin).
+                "name": student.name,
                 "referral_applied": created and bool(referral_code) and referral_error is None,
                 "referral_error": referral_error,
             },
@@ -91,12 +95,16 @@ class VerifyOtpView(APIView):
 
 
 class StudentProfileView(APIView):
-    """GET /api/students/me/ — the student's own referral code, credit
-    balance, and notification preferences (see Settings screen). PATCH
-    updates just the notification preferences — the other fields here
-    (phone number, referral code, credits) aren't student-editable, so a
-    dedicated preferences-only PATCH is simpler and safer than a general
-    partial-update endpoint that would need to reject edits to those."""
+    """GET /api/students/me/ — the student's own name, referral code,
+    credit balance, and notification preferences (see Settings screen).
+    PATCH updates only name and/or notification preferences — the other
+    fields here (phone number, referral code, credits) still aren't
+    student-editable, so this stays a scoped partial-update rather than a
+    general one that would need to reject edits to those. Used two ways:
+    the signup name step (see VerifyOtpView + the student-app's OtpLogin)
+    and a later edit from ProfileScreen both PATCH just `name`; Settings
+    PATCHes just the notification fields — same request, whichever fields
+    are actually present in the body."""
 
     authentication_classes = [StudentTokenAuthentication]
     permission_classes = [IsAuthenticatedStudent]
@@ -105,7 +113,7 @@ class StudentProfileView(APIView):
         return Response(self._serialize(request.user))
 
     def patch(self, request):
-        serializer = NotificationPreferencesSerializer(data=request.data, partial=True)
+        serializer = StudentProfileUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         fields = list(serializer.validated_data.keys())
         for field, value in serializer.validated_data.items():
@@ -118,6 +126,7 @@ class StudentProfileView(APIView):
     def _serialize(student):
         return {
             "phone_number": student.phone_number,
+            "name": student.name,
             "referral_code": student.referral_code,
             "free_service_fee_credits": student.free_service_fee_credits,
             "order_status_notifications": student.order_status_notifications,

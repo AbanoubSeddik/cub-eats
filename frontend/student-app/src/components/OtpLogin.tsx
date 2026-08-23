@@ -5,7 +5,7 @@ import { Button, Card, Input } from "./ui";
 
 export function OtpLogin() {
   const { login } = useAuth();
-  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [step, setStep] = useState<"phone" | "code" | "referralNotice" | "name">("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -18,11 +18,19 @@ export function OtpLogin() {
   const [showReferralField, setShowReferralField] = useState(false);
   const [referral, setReferral] = useState("");
 
-  // If the entered code didn't apply (unknown/self-referral), the account
-  // still gets created — this holds the login result back for one tap so
-  // the student actually sees why, instead of it silently not working.
+  // Holds the verified login result back until any extra step(s) below
+  // (the referral notice, the name step) are done — either or both can
+  // apply to the same brand-new student, so this carries through whichever
+  // sequence is actually needed rather than each step managing its own
+  // copy of the token/phone number.
   const [pendingLogin, setPendingLogin] = useState<{ token: string; phoneNumber: string } | null>(null);
   const [referralNotice, setReferralNotice] = useState<string | null>(null);
+  // Whether the verified student still needs the name step — captured
+  // once at verify time (from the response's own `name`) since the
+  // referral-notice step, if also shown, sits in between and needs to know
+  // whether to route to "name" or straight to login on its own Continue.
+  const [needsName, setNeedsName] = useState(false);
+  const [name, setName] = useState("");
 
   const phoneValid = /^\+\d{8,15}$/.test(phone.trim());
 
@@ -52,11 +60,16 @@ export function OtpLogin() {
     setLoading(true);
     try {
       const result = await api.verifyOtp(phone.trim(), code.trim(), referral.trim() || undefined);
+      const pending = { token: result.token, phoneNumber: result.phone_number };
+      setPendingLogin(pending);
+      setNeedsName(!result.name);
       if (result.referral_error) {
-        setPendingLogin({ token: result.token, phoneNumber: result.phone_number });
         setReferralNotice(result.referral_error);
+        setStep("referralNotice");
+      } else if (!result.name) {
+        setStep("name");
       } else {
-        login(result.token, result.phone_number);
+        login(pending.token, pending.phoneNumber);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Couldn't verify that code. Try again.");
@@ -65,14 +78,63 @@ export function OtpLogin() {
     }
   };
 
-  if (pendingLogin) {
+  // Both the referral notice and the name step can apply to the same
+  // brand-new student — this is the referral notice's own "Continue",
+  // which routes to whichever comes next rather than always logging in
+  // directly.
+  const proceedAfterReferralNotice = () => {
+    if (!pendingLogin) return;
+    if (needsName) {
+      setStep("name");
+    } else {
+      login(pendingLogin.token, pendingLogin.phoneNumber);
+    }
+  };
+
+  const submitName = async () => {
+    if (!pendingLogin) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError("Enter your name.");
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      await api.updateStudentProfile(pendingLogin.token, { name: trimmed });
+      login(pendingLogin.token, pendingLogin.phoneNumber);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Couldn't save your name. Try again.");
+      setLoading(false);
+    }
+  };
+
+  if (step === "referralNotice") {
     return (
       <Card>
         <h2 className="text-label text-navy/50 mb-2">One thing</h2>
         <p className="text-sm text-navy/70 mb-3">{referralNotice} Your account was still created normally.</p>
-        <Button variant="primary" fullWidth onClick={() => login(pendingLogin.token, pendingLogin.phoneNumber)}>
+        <Button variant="primary" fullWidth onClick={proceedAfterReferralNotice}>
           Continue
         </Button>
+      </Card>
+    );
+  }
+
+  if (step === "name") {
+    return (
+      <Card>
+        <h2 className="text-label text-navy/50 mb-2">What should we call you?</h2>
+        <p className="text-sm text-navy/60 mb-3">
+          Shown to the restaurant and driver alongside your phone number, so they know who to expect.
+        </p>
+        <Input type="text" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
+        {error && <p className="text-sm text-diversity-red mt-2">{error}</p>}
+        <div className="mt-3">
+          <Button variant="primary" fullWidth onClick={submitName} disabled={loading}>
+            {loading ? "Saving…" : "Continue"}
+          </Button>
+        </div>
       </Card>
     );
   }

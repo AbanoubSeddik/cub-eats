@@ -20,6 +20,18 @@ class Student(models.Model):
     phone_number = models.CharField(max_length=20, unique=True, help_text="E.164 format, e.g. +4915123456789")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Nullable so existing students (created before this field existed)
+    # aren't broken by a migration default. Collected during OTP signup/
+    # first-login (see VerifyOtpView + the student-app's OtpLogin — a name
+    # step shown only when this is still empty) and editable later via
+    # ProfileScreen (both through StudentProfileView's PATCH). Shown to
+    # restaurants (apps.orders.serializers.OrderDashboardSerializer) and
+    # drivers (DriverOrderSerializer) alongside the phone number already
+    # exposed there — same "driver calls the student" real-world need this
+    # whole auth system traces back to, just easier to read aloud/recognize
+    # than a phone number.
+    name = models.CharField(max_length=100, null=True, blank=True)
+
     referral_code = models.CharField(max_length=8, unique=True, default=generate_referral_code, editable=False)
     # Countable, not a cash balance — "free service fee on next paid order"
     # per CLAUDE.md's referral spec, not a monetary wallet. Consumed one at

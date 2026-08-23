@@ -22,6 +22,10 @@ def _serialize_order(order):
         "status": order.status,
         "payment_method": order.payment_method,
         "student_phone_number": order.student.phone_number,
+        # Null for a student who hasn't set one yet — see Student.name's
+        # docstring. Included here too so a live-pushed new order card
+        # shows the name immediately, same as the REST-fetched queue.
+        "student_name": order.student.name,
         # None for a custom (geocoded, off the fixed college list) drop-off
         # — see CLAUDE.md's "Custom student location" section. custom_address
         # is included alongside either way so the dashboard has *something*

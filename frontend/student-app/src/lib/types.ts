@@ -169,19 +169,25 @@ export interface OtpVerifyResponse {
   token: string;
   student_id: number;
   phone_number: string;
+  // Null for a brand-new student, or an existing one who never set one —
+  // OtpLogin shows a name step right after this response if it's still
+  // empty.
+  name: string | null;
   referral_applied: boolean;
   referral_error: string | null;
 }
 
 export interface StudentProfile {
   phone_number: string;
+  name: string | null;
   referral_code: string;
   free_service_fee_credits: number;
   order_status_notifications: boolean;
   promotional_notifications: boolean;
 }
 
-export interface NotificationPreferencesUpdate {
+export interface StudentProfileUpdate {
+  name?: string;
   order_status_notifications?: boolean;
   promotional_notifications?: boolean;
 }
