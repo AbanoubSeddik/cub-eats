@@ -73,8 +73,13 @@ export function OrderStatusScreen() {
           // Also carries refund_status: refusing an order triggers an
           // auto-refund attempt right after the status itself changes (see
           // backend services.py), so a second push often follows within a
-          // second or two once that attempt resolves.
-          setOrder((prev) => (prev ? { ...prev, status: msg.status, refund_status: msg.refund_status } : prev));
+          // second or two once that attempt resolves. decline_message was a
+          // real bug: it was composed and stored correctly on the backend
+          // all along, but never included in this payload (or the initial
+          // GET fetch) until now — see Order.decline_message's docstring.
+          setOrder((prev) =>
+            prev ? { ...prev, status: msg.status, refund_status: msg.refund_status, decline_message: msg.decline_message } : prev,
+          );
         } else if (msg.event === "driver.location") {
           // Backend only ever sends this while the order is genuinely
           // out_for_delivery with a driver actively sharing (see
@@ -153,7 +158,13 @@ export function OrderStatusScreen() {
     return (
       <div className="px-page py-10 text-center">
         <p className="text-title text-diversity-red mb-2">Order #{order.order_number} was declined</p>
-        <p className="text-sm text-navy/60 mb-1">The restaurant couldn't take this order.</p>
+        {/* The restaurant's actual reason (+ the fixed "Please place a new
+            order :)" append — see RefuseOrderView), falling back to the old
+            generic line only if the restaurant left the reason blank. Real
+            bug fixed here: this was composed and stored correctly on the
+            backend all along, but genuinely never reached this screen
+            before — see Order.decline_message's docstring. */}
+        <p className="text-sm text-navy/60 mb-1">{order.decline_message || "The restaurant couldn't take this order."}</p>
         <p className="text-sm text-navy/60 mb-6">{refundCopy(order)}</p>
         <Link to="/restaurants">
           <Button variant="primary">Place a new order</Button>

@@ -65,6 +65,10 @@ def notify_status_changed(order):
         "order_number": order.order_number,
         "status": order.status,
         "refund_status": order.refund_status,
+        # Empty string for every non-refusal transition — harmless to
+        # always include (see Order.decline_message's docstring for the
+        # bug this closes: this was never reaching the student before).
+        "decline_message": order.decline_message,
     }
     async_to_sync(channel_layer.group_send)(
         restaurant_group_name(order.restaurant_id),

@@ -1242,6 +1242,89 @@ card, so a driver can hand off navigation to Google Maps instead of finding the 
   `frontend/driver-app`; `manage.py check` clean for the backend serializer change. All test data
   (2 orders, 1 driver, 1 student) cleaned up after verification.
 
+## Two real bugs from friend testing (student-app)
+
+**DONE, both fixed.** Surfaced by a friend actually using the tunneled student app rather than
+internal testing — see the tunnel-testing note elsewhere in this file.
+
+**Bug 1 — refusal message never reached the student.** `OrderStatusScreen`'s `refused` screen always
+showed only the generic "The restaurant couldn't take this order" line — never the restaurant's own
+reason, never the fixed "Please place a new order :)" append (see the dashboard's `RefuseOrderView`,
+which composes and stores this correctly). Root cause, confirmed by tracing every layer rather than
+guessing: the composed message was written to `OrderStatusEvent.reason` (the audit log) and nowhere
+else — `OrderDetailSerializer` (the student's own `GET /api/orders/<id>/`, used both for the initial
+fetch and as the WS reconnect re-fetch) had no field for it at all, and the `order.status_changed` WS
+payload (`realtime.notify_status_changed`) never carried it either. Confirmed via `git log` that this
+was never wired up in any commit — not a regression from any of the several features that have since
+touched this screen (cancel, refund copy, the 4th delivered waypoint, ETA/route line), a genuine gap
+since the feature first shipped.
+
+- Fix: new `Order.decline_message` field — a denormalized copy of the composed refusal message, same
+  "`OrderStatusEvent` is the source of truth, `Order` carries cheap-read copies" pattern already used
+  for the status timestamp fields. Set in `services._apply_transition` whenever a non-empty `reason`
+  is passed (only ever true for a refusal today, per `RefuseOrderView`, but the field/logic stays
+  generic rather than gated on `to_status == REFUSED` specifically). Added to
+  `OrderDetailSerializer.Meta.fields` (fixes the initial fetch and reconnect re-fetch; inherited by
+  `OrderDashboardSerializer`) and to `notify_status_changed`'s WS payload (fixes the live push).
+  `OrderStatusScreen`'s `refused` block now renders `order.decline_message`, falling back to the old
+  generic line only if a restaurant somehow left the reason blank.
+- Verified live, end-to-end, nothing mocked: real order placed with a genuinely confirmed Stripe test
+  PaymentIntent, watched on the actual `OrderStatusScreen` in-browser, then refused via a real
+  `POST /api/orders/<id>/refuse/` call with reason `"Out of chicken doner tonight, sorry!"` — the
+  screen updated live over the existing WebSocket with zero reload, rendering the exact composed
+  string `"Out of chicken doner tonight, sorry! Please place a new order :)"` alongside the correct
+  refund-outcome copy (`refund_status` was already reaching the screen correctly; audited, not just
+  assumed). Test order/student cleaned up after. `manage.py check` / `makemigrations --check` clean;
+  new migration `0010_order_decline_message`.
+
+**Bug 2 — custom-location orders: a real CSS bug and a real payment-adjacent bug, not one issue.**
+
+(a) *Suggestion dropdown behind the map.* The Photon search-suggestion dropdown already had `z-20`,
+but rendered behind the Leaflet map anyway. Root cause: Leaflet's internal panes (tiles/markers/
+popups) carry their own z-index up to 600-700; the map's wrapping `Card` was `position: relative`
+with no explicit z-index, which does *not* establish a new stacking context on its own (position
+alone doesn't — position + z-index does), so those high internal z-index values were being compared
+directly against the sibling dropdown in the shared ancestor context, and winning. Fixed by adding
+`isolate` to the map's `Card` — scopes all of Leaflet's internal stacking inside that container, so
+it can never outrank a sibling regardless of how high any internal Leaflet z-index goes. Verified live
+via `elementFromPoint()` at the dropdown's real screen coordinates: returns the suggestion `<button>`
+itself, confirmed even though the Leaflet map pane underneath sits at z-index 400 — not just a visual
+screenshot check.
+
+(b) *Placing an order after a real pin-drop failed post-payment, surfaced as if the card was
+declined.* Reproduced live (not assumed) via a real Stripe test PaymentIntent confirmed with
+`pm_card_visa`, then a real `POST /api/orders/` — a payload shaped exactly like Photon's search
+results (already-fixed ~7-decimal-place case) succeeded; a payload shaped like a raw Leaflet pin-drop
+coordinate (`Marker.getLatLng()` — a genuine IEEE float with 15+ significant digits once
+stringified, e.g. `53.083145612345678`) failed with `"Ensure that there are no more than 11 digits in
+total."` This is a *second*, more severe case of the precision bug documented in the "Custom student
+location" section above: that fix widened `custom_lat`/`custom_lng` to `max_digits=11,
+decimal_places=8` to cover Photon's ~7 decimal places, but a raw Leaflet coordinate blows straight
+past that ceiling too — and unlike the search-suggestion path, this happened *after* the student's
+Stripe payment had already succeeded. Fixed properly this time rather than picking another arbitrary
+ceiling: `custom_lat`/`custom_lng` switched from `DecimalField` to `FloatField` (no digit-count
+validation of any kind, so no future coordinate source can retrigger this class of bug);
+`validate()` converts to `Decimal` via `str()` first (not `Decimal(float)` directly, which would
+convert the float's noisy exact binary representation instead of its human-readable value) before
+quantizing down to the model's real 6-place storage precision, same as before. Verified live: the
+same failing payload, replayed against the fixed backend with a real confirmed Stripe payment,
+returns `201 Created` with `custom_lat` correctly rounded to `"53.083146"`.
+**Also fixed regardless of root cause, per explicit instruction — the error message itself was
+wrong**: even setting the precision bug aside, a `PlaceOrderView` validation failure reaching
+`PaymentStep.tsx` (which runs strictly after `stripe.confirmPayment()` has already succeeded) was
+shown as either a raw JSON blob (`api.ts`'s `ApiError` only ever read a top-level `body.detail`,
+which DRF's default validation-error shape — `{field: ["message"]}` or `{non_field_errors:
+["message"]}` — never has) or, for a non-`ApiError` failure, a merely-neutral "Payment succeeded but
+placing the order failed" line that a rushed reader could still misread as payment-related. Fixed
+both: `api.ts` now pulls the first real field-error message out of DRF's default shape instead of
+dumping raw JSON (a systemic improvement, not just for this call site), and `PaymentStep.tsx`'s catch
+block now unconditionally frames any post-payment placement failure as *"Your payment went through,
+but we couldn't place the order (...). You won't be charged again — try again or contact support,"*
+so it can never read as a card decline no matter what the underlying detail string says.
+
+Both `frontend/student-app` build (`tsc -b` + `vite build`) and backend checks (`manage.py check`,
+`makemigrations --check`) clean throughout.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **The "rush hour alert" feature described in this section (immediate, no-discount push nudge) is

@@ -131,6 +131,20 @@ class Order(models.Model):
     cancelled_at = models.DateTimeField(null=True, blank=True)
     expired_at = models.DateTimeField(null=True, blank=True)
 
+    # Denormalized copy of the composed refusal message (restaurant's own
+    # reason + the fixed "Please place a new order :)" append — see
+    # RefuseOrderView) — same "OrderStatusEvent is the source of truth,
+    # Order carries cheap-read copies" pattern as the timestamp fields
+    # above. Real bug found live: this was only ever written to
+    # OrderStatusEvent.reason (the audit log), never anywhere the student
+    # could actually read it — OrderDetailSerializer (the student's own GET
+    # /api/orders/<id>/ and its WS status-push counterpart) had no field
+    # for it at all, so a refused order's "declined" screen always showed
+    # only the generic "The restaurant couldn't take this order" line,
+    # never the restaurant's actual reason or the "place a new order"
+    # nudge, despite both being composed and stored correctly all along.
+    decline_message = models.TextField(blank=True, default="")
+
     class Meta:
         ordering = ["-placed_at"]
 

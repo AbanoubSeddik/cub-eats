@@ -37,19 +37,26 @@ class OrderCreateSerializer(serializers.Serializer):
     # custom location is used (a bare pin-drop with no reverse-geocoded
     # label yet is still a valid, if less friendly, order).
     drop_point_id = serializers.IntegerField(required=False, allow_null=True, default=None)
-    # max_digits/decimal_places deliberately more generous here than the
-    # model's own 6-decimal-place storage (~11cm precision, already far
-    # more than this feature needs) — real bug caught live: Photon
-    # routinely returns 7 decimal places (e.g. 53.0831456), and DRF's
+    # FloatField, not DecimalField — real bug caught live, twice. First:
+    # Photon routinely returns 7 decimal places (e.g. 53.0831456), and DRF's
     # DecimalField.validate_precision() unconditionally *rejects* (its
     # `rounding` param only affects a later quantize step that never runs
     # once validate_precision has already failed) rather than rounding
-    # excess precision. Hard-rejecting a real, valid geocoded coordinate
-    # would break the ordinary happy path, not just an edge case, so this
-    # field accepts the extra precision and validate() below explicitly
-    # rounds down to 6 places before it's used or stored.
-    custom_lat = serializers.DecimalField(max_digits=11, decimal_places=8, required=False, allow_null=True, default=None)
-    custom_lng = serializers.DecimalField(max_digits=11, decimal_places=8, required=False, allow_null=True, default=None)
+    # excess precision. That was "fixed" by widening to max_digits=11,
+    # decimal_places=8 — which covered Photon's ~7 decimal places but not
+    # a raw Leaflet pin-drop coordinate (Marker.getLatLng(), a genuine IEEE
+    # float with 15+ significant digits once stringified, e.g.
+    # 53.083145612345678) — that still blew past max_digits=11 and got
+    # hard-rejected with "Ensure that there are no more than 11 digits in
+    # total.", discovered live *after* the student's Stripe payment had
+    # already succeeded (see CheckoutScreen/PaymentStep). Any fixed
+    # max_digits ceiling is fragile against whatever coordinate source
+    # shows up next, so FloatField — no digit-count validation of any
+    # kind — sidesteps the whole class of bug; validate() below converts
+    # to Decimal and rounds down to the model's real 6-place storage
+    # precision itself, same as before.
+    custom_lat = serializers.FloatField(required=False, allow_null=True, default=None)
+    custom_lng = serializers.FloatField(required=False, allow_null=True, default=None)
     custom_address = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
     # Optional: absent/blank when the service fee is fully covered by a
@@ -81,10 +88,16 @@ class OrderCreateSerializer(serializers.Serializer):
         if has_custom:
             # Round to the model's actual stored precision (6 places) here,
             # once, rather than at every downstream read site — see the
-            # field comments above for why input parsing allows more.
+            # field comments above for why input parsing (now FloatField)
+            # imposes no precision limit of its own. str() first, not
+            # Decimal(float) directly — the latter converts the float's
+            # exact (and irrelevantly noisy) binary representation, e.g.
+            # Decimal(53.0831456) == Decimal('53.08314559999999...'), which
+            # would round differently than the human-readable value the
+            # coordinate actually represents.
             quantum = decimal.Decimal("0.000001")
-            attrs["custom_lat"] = attrs["custom_lat"].quantize(quantum, rounding=decimal.ROUND_HALF_UP)
-            attrs["custom_lng"] = attrs["custom_lng"].quantize(quantum, rounding=decimal.ROUND_HALF_UP)
+            attrs["custom_lat"] = decimal.Decimal(str(attrs["custom_lat"])).quantize(quantum, rounding=decimal.ROUND_HALF_UP)
+            attrs["custom_lng"] = decimal.Decimal(str(attrs["custom_lng"])).quantize(quantum, rounding=decimal.ROUND_HALF_UP)
 
             # Authoritative geofence check — never trust the client's own
             # distance math (lib/geo.ts), same "server re-verifies, client
@@ -167,6 +180,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "payment_method",
             "service_fee_amount",
             "refund_status",
+            "decline_message",
             "deal_title",
             "discount_amount",
             "items",

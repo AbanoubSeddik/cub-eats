@@ -241,6 +241,15 @@ def _apply_transition(*, order_id, to_status, actor, reason):
         order.refund_status = RefundStatus.PENDING if order.stripe_payment_reference else RefundStatus.NOT_APPLICABLE
         update_fields.append("refund_status")
 
+    if reason:
+        # Denormalized copy for the student to actually read (see
+        # Order.decline_message's docstring for the bug this fixes) —
+        # reason is only ever non-empty for a refusal today (see
+        # RefuseOrderView), but this stays generic rather than gated on
+        # to_status == REFUSED specifically, same as the field itself.
+        order.decline_message = reason
+        update_fields.append("decline_message")
+
     order.save(update_fields=update_fields)
 
     OrderStatusEvent.objects.create(

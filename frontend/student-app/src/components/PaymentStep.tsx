@@ -34,7 +34,15 @@ export function PaymentStep({ onSucceeded }: { onSucceeded: (paymentIntentId: st
       await onSucceeded(paymentIntent.id);
       // no need to clear `submitting` — caller navigates away on success
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Payment succeeded but placing the order failed. Contact support.");
+      // Stripe already confirmed the charge above by this point — a
+      // failure here is placeOrder() rejecting the order itself (e.g. a
+      // validation error), never the card/payment. A real bug caught live:
+      // a custom-pinned location could fail order placement post-payment,
+      // and showing the raw API error in isolation read as if the card had
+      // been declined — always frame this as "payment succeeded, order
+      // placement didn't" so it's never mistaken for a decline.
+      const detail = err instanceof ApiError ? err.detail : "please contact support";
+      setError(`Your payment went through, but we couldn't place the order (${detail}). You won't be charged again — try again or contact support.`);
       setSubmitting(false);
     }
   };

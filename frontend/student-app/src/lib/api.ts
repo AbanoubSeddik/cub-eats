@@ -40,7 +40,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let detail = response.statusText;
     try {
       const body = await response.json();
-      detail = body.detail ?? JSON.stringify(body);
+      if (typeof body.detail === "string") {
+        detail = body.detail;
+      } else {
+        // DRF's default validation-error shape has no top-level "detail" —
+        // it's {field: ["message", ...]} or {non_field_errors: ["message"]}
+        // directly. Surfacing the raw JSON blob here read as a confusing,
+        // decline-sounding error on the post-payment order-placement step
+        // (see CheckoutScreen/PaymentStep's custom-location bug) even
+        // though nothing about the payment itself had failed — pull the
+        // first real message out instead.
+        const firstValue = Object.values(body)[0];
+        detail = Array.isArray(firstValue) && typeof firstValue[0] === "string" ? firstValue[0] : JSON.stringify(body);
+      }
     } catch {
       // response had no JSON body
     }

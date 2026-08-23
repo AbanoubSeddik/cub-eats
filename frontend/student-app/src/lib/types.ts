@@ -106,6 +106,10 @@ export interface Order {
   payment_method: PaymentMethod;
   service_fee_amount: string;
   refund_status: RefundStatus;
+  // The restaurant's refusal reason + the fixed "Please place a new
+  // order :)" append (see RefuseOrderView) — empty string for every
+  // non-refused order.
+  decline_message: string;
   deal_title: string;
   discount_amount: string;
   items: OrderItem[];

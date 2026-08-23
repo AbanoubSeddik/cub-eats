@@ -183,7 +183,17 @@ export function LocationPickerScreen() {
           map (elevation, radius) moves onto the design system. Tapping
           empty map space (or dragging the resulting pin) drops a custom
           location — see CampusMap's customPin/onMapClick/onCustomPinDrag. */}
-      <Card padded={false} className="relative mx-page mt-2 aspect-[4/3] overflow-hidden">
+      {/* isolate: Leaflet's internal panes (tiles/markers/popups) carry
+          their own z-index up to 600-700, well above the search dropdown's
+          z-20 below. Without isolate, this Card's `relative` alone doesn't
+          establish a new stacking context (position + z-index does; bare
+          position doesn't), so those high z-index panes were comparing
+          directly against the dropdown in the shared ancestor context and
+          winning — a real bug, reproduced live, not just a theoretical
+          concern. isolate scopes all of Leaflet's internal stacking inside
+          this Card, so it can never outrank a sibling regardless of how
+          high any internal Leaflet z-index ever gets. */}
+      <Card padded={false} className="relative isolate mx-page mt-2 aspect-[4/3] overflow-hidden">
         {colleges && (
           <CampusMap
             colleges={colleges}
