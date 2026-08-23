@@ -18,6 +18,7 @@
     "tabs": {
       "queue": "Warteschlange",
       "manage": "Verwalten",
+      "analytics": "Statistik",
       "history": "Verlauf"
     },
     "logOut": "Abmelden"
@@ -85,6 +86,15 @@
     "empty": "Keine passenden Bestellungen.",
     "driver": "Fahrer: {{name}}",
     "declineMessage": "Der Kunde sah: \"{{message}}\""
+  },
+  "analytics": {
+    "topItems": "Meistbestellte Artikel",
+    "windowNote": "Letzte {{days}} Tage",
+    "loading": "Wird geladen…",
+    "loadError": "Statistik konnte nicht geladen werden.",
+    "empty": "In diesem Zeitraum noch keine Bestellungen.",
+    "quantitySold_one": "{{count}}× verkauft",
+    "quantitySold_other": "{{count}}× verkauft"
   },
   "paymentMethod": {
     "cash": "bar",

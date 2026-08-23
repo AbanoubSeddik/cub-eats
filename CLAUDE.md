@@ -1089,6 +1089,35 @@ fragment, driver name, status, and a combined AND) returned exactly the right su
 API calls and the real rendered UI, confirmed row expansion shows the correct decline message for a
 refused order. Backend checks and the dashboard's build clean. Test data cleaned up.
 
+## Restaurant analytics tab
+
+**DONE.** New dashboard tab, next to Manage — restaurant self-service analytics, same "restaurant
+looking at itself" scope boundary as the rest of Manage (founder-facing cross-restaurant analytics
+stays deferred). Deliberately one insight for now, not a sprawling dashboard: most-ordered items over
+the last `ANALYTICS_TOP_ITEMS_WINDOW_DAYS` days (default 30, configurable), ranked by total quantity,
+oriented at stock planning ("we sell a lot of X, keep more in stock").
+
+`GET /api/dashboard/analytics/top-items/` counts by the item's frozen `name` (not `menu_item_id` —
+that FK is `SET_NULL` on deletion and explicitly documented as "for analytics, not authoritative", so
+grouping by id would silently merge every deleted item's history into one bucket). A bundle line is
+expanded into its real constituent items (`bundle_items_snapshot`) each multiplied by the line's own
+quantity, rather than counted under the bundle's own name — a restaurant restocks chicken, not
+"Buddy Menus," so this is what actually makes the stock-planning framing true. Excludes orders that
+never got fulfilled (`refused`/`cancelled`/`expired` — never consumed real stock); everything else in
+the window counts, including a still-`placed` order. Capped at the top 20 items.
+
+Dashboard: a single ranked list, count + proportional bar per item (Navy, not Mobility Blue — a
+static data bar is neither this screen's primary CTA nor genuinely "in motion," so the reserved color
+doesn't apply despite being the screen's main visual element).
+
+Verified live with hand-computed expected totals: 3 new delivered orders (5× Falafel Wrap each), 1
+refused order (100× Chicken Doner, confirmed excluded), 1 delivered bundle order (3× Buddy Menu,
+confirmed expanded into +6 Chicken Doner/+6 Fries), 1 order backdated 40 days (50× Fries, confirmed
+excluded by the window) — the endpoint's returned counts matched hand-calculated totals exactly
+(Falafel Wrap 16, Chicken Doner 10, Fries 9), correctly ranked, and the real dashboard UI rendered the
+same numbers with correctly-proportioned bars. Also verified the empty state on a restaurant with no
+orders in the window. Backend checks and the dashboard's build clean. Test data cleaned up.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope

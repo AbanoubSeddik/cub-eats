@@ -4,6 +4,7 @@ import { DashboardLayout } from "./components/DashboardLayout";
 import { LoginScreen } from "./screens/LoginScreen";
 import { QueueScreen } from "./screens/QueueScreen";
 import { ManageScreen } from "./screens/ManageScreen";
+import { AnalyticsScreen } from "./screens/AnalyticsScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
 import { useAuth } from "./context/AuthContext";
 
@@ -23,6 +24,7 @@ function App() {
         <Route element={<DashboardLayout />}>
           <Route path="/queue" element={<QueueScreen />} />
           <Route path="/manage" element={<ManageScreen />} />
+          <Route path="/analytics" element={<AnalyticsScreen />} />
           <Route path="/history" element={<HistoryScreen />} />
         </Route>
       </Route>

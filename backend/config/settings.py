@@ -178,6 +178,12 @@ SERVICE_FEE_CURRENCY = env("SERVICE_FEE_CURRENCY", default="eur")
 ORDER_EXPIRY_MINUTES = env.int("ORDER_EXPIRY_MINUTES", default=8)
 ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS = env.int("ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS", default=30)
 
+# Restaurant self-service Analytics tab (see CLAUDE.md) — the lookback
+# window for the "most-ordered items" stock-planning view. Configurable so
+# a restaurant with sparse order history can be shown a wider window
+# without a code change.
+ANALYTICS_TOP_ITEMS_WINDOW_DAYS = env.int("ANALYTICS_TOP_ITEMS_WINDOW_DAYS", default=30)
+
 # --- Custom student location (see CLAUDE.md's "Custom student location"
 # section) — un-defers the original "no free-text other address" MVP
 # decision. CAMPUS_CENTER_LAT/LNG default to the same point already

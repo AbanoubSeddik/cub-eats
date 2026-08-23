@@ -54,6 +54,16 @@ export interface Order {
   driver_name: string | null;
 }
 
+export interface TopItem {
+  name: string;
+  quantity: number;
+}
+
+export interface TopItemsResponse {
+  window_days: number;
+  items: TopItem[];
+}
+
 export interface WhoAmI {
   id: number;
   name: string;

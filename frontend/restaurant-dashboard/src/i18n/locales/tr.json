@@ -18,6 +18,7 @@
     "tabs": {
       "queue": "Sıra",
       "manage": "Yönet",
+      "analytics": "Analiz",
       "history": "Geçmiş"
     },
     "logOut": "Çıkış yap"
@@ -85,6 +86,15 @@
     "empty": "Eşleşen sipariş yok.",
     "driver": "Sürücü: {{name}}",
     "declineMessage": "Öğrencinin gördüğü: \"{{message}}\""
+  },
+  "analytics": {
+    "topItems": "En çok sipariş edilen ürünler",
+    "windowNote": "Son {{days}} gün",
+    "loading": "Yükleniyor…",
+    "loadError": "Analiz yüklenemedi.",
+    "empty": "Bu dönemde henüz sipariş yok.",
+    "quantitySold_one": "{{count}} satıldı",
+    "quantitySold_other": "{{count}} satıldı"
   },
   "paymentMethod": {
     "cash": "nakit",

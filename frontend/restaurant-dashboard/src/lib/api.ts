@@ -1,4 +1,4 @@
-import type { Bundle, Deal, DiscountType, Driver, MenuItem, Order, OrderStatus, WhoAmI } from "./types";
+import type { Bundle, Deal, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -60,6 +60,7 @@ export const api = {
     const query = params.toString();
     return request<Order[]>(token, `/api/dashboard/orders/${query ? `?${query}` : ""}`);
   },
+  getTopItems: (token: string) => request<TopItemsResponse>(token, "/api/dashboard/analytics/top-items/"),
   acceptOrder: (token: string, orderId: number) =>
     request<Order>(token, `/api/orders/${orderId}/accept/`, { method: "POST" }),
   refuseOrder: (token: string, orderId: number, reason: string) =>

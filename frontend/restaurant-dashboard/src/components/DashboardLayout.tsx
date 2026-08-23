@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
-// Shared shell for all three dashboard screens — restaurant name, the
-// Queue/Manage/History tab switcher, and Log out. The per-screen WS "Live" status
+// Shared shell for all four dashboard screens — restaurant name, the
+// Queue/Manage/Analytics/History tab switcher, and Log out. The per-screen WS "Live" status
 // dot moved out of this header and into QueueScreen's own content (it's
 // Queue-specific state; a shared layout has no business owning it), and
 // the open/closed toggle that used to live here relocated into
@@ -25,6 +25,7 @@ export function DashboardLayout() {
             <nav className="flex items-center gap-1 bg-light-grey rounded-full p-1">
               <TabLink to="/queue" label={t("layout.tabs.queue")} />
               <TabLink to="/manage" label={t("layout.tabs.manage")} />
+              <TabLink to="/analytics" label={t("layout.tabs.analytics")} />
               <TabLink to="/history" label={t("layout.tabs.history")} />
             </nav>
             <LanguageSwitcher />

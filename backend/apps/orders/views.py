@@ -1,7 +1,9 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -20,7 +22,7 @@ from apps.students.authentication import StudentTokenAuthentication
 from apps.students.permissions import IsAuthenticatedStudent
 
 from . import services
-from .models import Order, OrderActor, OrderStatus
+from .models import Order, OrderActor, OrderItem, OrderStatus
 from .serializers import (
     DriverLocationSerializer,
     DriverOrderSerializer,
@@ -249,6 +251,75 @@ class DashboardOrderHistoryView(APIView):
 
         orders = orders.order_by("-placed_at")
         return Response(OrderDashboardSerializer(orders, many=True).data)
+
+
+# Orders that never actually got fulfilled — never consumed real stock, so
+# excluded from the top-items count below. Distinct from
+# DASHBOARD_HISTORY_STATUSES above (that's "what happened", this is "what
+# to exclude from a stock-planning signal") and from
+# services.REFUNDABLE_TERMINAL_STATUSES (refund eligibility, a different
+# axis entirely) — three separate status groupings for three separate
+# purposes, not the same set reused three ways.
+ANALYTICS_EXCLUDED_STATUSES = [OrderStatus.REFUSED, OrderStatus.CANCELLED, OrderStatus.EXPIRED]
+
+
+class DashboardTopItemsView(APIView):
+    """GET /api/dashboard/analytics/top-items/ — the restaurant's own
+    most-ordered items over the last `ANALYTICS_TOP_ITEMS_WINDOW_DAYS` days,
+    ranked by total quantity — a stock-planning signal ("we sell a lot of
+    X, keep more in stock"), not a sales/revenue dashboard. Scoped to this
+    one restaurant's own data only, same "restaurant looking at itself"
+    boundary as the rest of the Manage tab — founder-facing cross-
+    restaurant analytics stays deferred (see CLAUDE.md's Current build
+    scope). Deliberately the only metric here for now — more views can be
+    added later once this one's proven useful, not a sprawling dashboard
+    from day one.
+
+    Counts by the item's own frozen `name` (OrderItem.name), not
+    menu_item_id — menu_item is SET_NULL on deletion (see OrderItem's
+    docstring: "for analytics — not authoritative"), so grouping by id
+    would silently merge every deleted item's history into one meaningless
+    bucket, while name survives deletion intact. A bundle line is expanded
+    into its real constituent items (bundle_items_snapshot), each
+    multiplied by the line's own quantity, rather than counted under the
+    bundle's own name — a restaurant restocks chicken, not "Buddy Menus",
+    so this is what actually makes the stock-planning framing true.
+
+    Excludes orders that never got fulfilled (refused/cancelled/expired —
+    see ANALYTICS_EXCLUDED_STATUSES above) since those never consumed real
+    stock; everything else counts, including a still-`placed` order — it's
+    genuine pending demand, not yet known to be a no-op."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        since = timezone.now() - timedelta(days=settings.ANALYTICS_TOP_ITEMS_WINDOW_DAYS)
+        lines = (
+            OrderItem.objects.filter(order__restaurant=request.user, order__placed_at__gte=since)
+            .exclude(order__status__in=ANALYTICS_EXCLUDED_STATUSES)
+            .values("name", "quantity", "is_bundle", "bundle_items_snapshot")
+        )
+
+        counts: dict[str, int] = {}
+        for line in lines:
+            if line["is_bundle"]:
+                for constituent in line["bundle_items_snapshot"]:
+                    counts[constituent["name"]] = counts.get(constituent["name"], 0) + constituent["quantity"] * line["quantity"]
+            else:
+                counts[line["name"]] = counts.get(line["name"], 0) + line["quantity"]
+
+        # Capped rather than returning the restaurant's entire menu —
+        # "most-ordered", not a full catalog dump; 20 is generous enough to
+        # never actually bind for a real restaurant's menu size at pilot
+        # scale.
+        top_items = sorted(counts.items(), key=lambda pair: pair[1], reverse=True)[:20]
+        return Response(
+            {
+                "window_days": settings.ANALYTICS_TOP_ITEMS_WINDOW_DAYS,
+                "items": [{"name": name, "quantity": quantity} for name, quantity in top_items],
+            }
+        )
 
 
 class DashboardWhoAmIView(APIView):

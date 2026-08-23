@@ -18,6 +18,7 @@
     "tabs": {
       "queue": "الطلبات",
       "manage": "الإدارة",
+      "analytics": "التحليلات",
       "history": "السجل"
     },
     "logOut": "تسجيل الخروج"
@@ -89,6 +90,19 @@
     "empty": "لا توجد طلبات مطابقة.",
     "driver": "السائق: {{name}}",
     "declineMessage": "رأى الطالب: \"{{message}}\""
+  },
+  "analytics": {
+    "topItems": "الأكثر طلبًا",
+    "windowNote": "آخر {{days}} يومًا",
+    "loading": "جارٍ التحميل…",
+    "loadError": "تعذّر تحميل التحليلات.",
+    "empty": "لا توجد طلبات بعد في هذه الفترة.",
+    "quantitySold_zero": "{{count}} قطعة مباعة",
+    "quantitySold_one": "قطعة واحدة مباعة",
+    "quantitySold_two": "قطعتان مباعتان",
+    "quantitySold_few": "{{count}} قطع مباعة",
+    "quantitySold_many": "{{count}} قطعة مباعة",
+    "quantitySold_other": "{{count}} قطعة مباعة"
   },
   "paymentMethod": {
     "cash": "نقدًا",
