@@ -17,7 +17,8 @@
   "layout": {
     "tabs": {
       "queue": "Queue",
-      "manage": "Manage"
+      "manage": "Manage",
+      "history": "History"
     },
     "logOut": "Log out"
   },
@@ -75,6 +76,15 @@
     "accepting": "Accepting…",
     "updating": "Updating…",
     "noFurtherAction": "No further action needed."
+  },
+  "history": {
+    "searchPlaceholder": "Search by order #, name, phone, or driver",
+    "statusAll": "All statuses",
+    "loading": "Loading…",
+    "loadError": "Couldn't load order history.",
+    "empty": "No orders match.",
+    "driver": "Driver: {{name}}",
+    "declineMessage": "Student saw: \"{{message}}\""
   },
   "paymentMethod": {
     "cash": "cash",

@@ -13,6 +13,7 @@ urlpatterns = [
     path("orders/<int:order_id>/assign/", views.AssignOrderToDriverView.as_view(), name="order-assign-driver"),
     path("orders/<int:order_id>/unassign/", views.UnassignOrderFromDriverView.as_view(), name="order-unassign-driver"),
     path("dashboard/queue/", views.DashboardQueueView.as_view(), name="dashboard-queue"),
+    path("dashboard/orders/", views.DashboardOrderHistoryView.as_view(), name="dashboard-order-history"),
     path("dashboard/me/", views.DashboardWhoAmIView.as_view(), name="dashboard-whoami"),
     path("dashboard/status/", views.DashboardSetActiveView.as_view(), name="dashboard-set-active"),
     path("dashboard/drivers/<int:driver_id>/dispatch/", views.BatchDispatchView.as_view(), name="driver-batch-dispatch"),

@@ -17,7 +17,8 @@
   "layout": {
     "tabs": {
       "queue": "Warteschlange",
-      "manage": "Verwalten"
+      "manage": "Verwalten",
+      "history": "Verlauf"
     },
     "logOut": "Abmelden"
   },
@@ -75,6 +76,15 @@
     "accepting": "Wird angenommen…",
     "updating": "Wird aktualisiert…",
     "noFurtherAction": "Keine weitere Aktion erforderlich."
+  },
+  "history": {
+    "searchPlaceholder": "Suche nach Bestellnr., Name, Telefon oder Fahrer",
+    "statusAll": "Alle Status",
+    "loading": "Wird geladen…",
+    "loadError": "Bestellverlauf konnte nicht geladen werden.",
+    "empty": "Keine passenden Bestellungen.",
+    "driver": "Fahrer: {{name}}",
+    "declineMessage": "Der Kunde sah: \"{{message}}\""
   },
   "paymentMethod": {
     "cash": "bar",

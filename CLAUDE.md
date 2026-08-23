@@ -1066,6 +1066,29 @@ switched "Active until…" → "Ended"); a crafted order request for the now-out
 rejected server-side; extended the window via the real edit form and confirmed the bundle reappeared
 on the public menu. Backend checks and the dashboard's build clean throughout. Test data cleaned up.
 
+## Restaurant order history tab
+
+**DONE.** New third dashboard tab (Queue/Manage/**History**) — the restaurant's own full order
+history, every terminal state (`delivered`/`refused`/`cancelled`/`expired`), separate from Queue
+(live, WS-driven, `placed`/`confirmed` only). `GET /api/dashboard/orders/` (reuses
+`OrderDashboardSerializer`, no new shape needed), unpaginated (matches the student app's own
+`/orders/mine/`, fine at pilot scale). Two combinable query params: `q` (free-text, OR-matched
+server-side across order number/student name/phone/driver name — one search box covers all four
+lookups the task called out, since staff searching "some order for Alex" don't know which field will
+match) and `status` (exact, restricted to the four terminal values).
+
+Dashboard: search box + status dropdown (debounced 300ms, same pattern as the student app's Photon
+address search), each row collapsed to number/student/items-summary/status/driver/date, tap to expand
+to full detail (drop-off, payment, full item list, discount, and — only when refused — the exact
+decline message the student saw). No new modal/sheet component — expansion is inline, matching how
+`DealForm`/`BundleForm` already render inline rather than in an overlay.
+
+Verified live: 5 real orders driven through `place_order()`/`transition_order_status()` across all 4
+terminal states and 2 different drivers, confirmed each filter (order number, student name, phone
+fragment, driver name, status, and a combined AND) returned exactly the right subset both via direct
+API calls and the real rendered UI, confirmed row expansion shows the correct decline message for a
+refused order. Backend checks and the dashboard's build clean. Test data cleaned up.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope

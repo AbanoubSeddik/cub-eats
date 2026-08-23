@@ -1,4 +1,4 @@
-import type { Bundle, Deal, DiscountType, Driver, MenuItem, Order, WhoAmI } from "./types";
+import type { Bundle, Deal, DiscountType, Driver, MenuItem, Order, OrderStatus, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -49,6 +49,17 @@ async function request<T>(token: string, path: string, init?: RequestInit): Prom
 export const api = {
   whoAmI: (token: string) => request<WhoAmI>(token, "/api/dashboard/me/"),
   listQueue: (token: string) => request<Order[]>(token, "/api/dashboard/queue/"),
+  // `q` free-text OR-matches order number/student name/phone/driver name
+  // server-side (see apps/orders/views.DashboardOrderHistoryView) — one
+  // search box covers all of those from the caller's side. Both filters
+  // optional and combinable (AND together).
+  listOrderHistory: (token: string, filters: { q?: string; status?: OrderStatus }) => {
+    const params = new URLSearchParams();
+    if (filters.q) params.set("q", filters.q);
+    if (filters.status) params.set("status", filters.status);
+    const query = params.toString();
+    return request<Order[]>(token, `/api/dashboard/orders/${query ? `?${query}` : ""}`);
+  },
   acceptOrder: (token: string, orderId: number) =>
     request<Order>(token, `/api/orders/${orderId}/accept/`, { method: "POST" }),
   refuseOrder: (token: string, orderId: number, reason: string) =>

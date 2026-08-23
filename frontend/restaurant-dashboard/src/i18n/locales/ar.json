@@ -17,7 +17,8 @@
   "layout": {
     "tabs": {
       "queue": "الطلبات",
-      "manage": "الإدارة"
+      "manage": "الإدارة",
+      "history": "السجل"
     },
     "logOut": "تسجيل الخروج"
   },
@@ -79,6 +80,15 @@
     "accepting": "جارٍ القبول…",
     "updating": "جارٍ التحديث…",
     "noFurtherAction": "لا حاجة لأي إجراء إضافي."
+  },
+  "history": {
+    "searchPlaceholder": "البحث برقم الطلب أو الاسم أو الهاتف أو السائق",
+    "statusAll": "كل الحالات",
+    "loading": "جارٍ التحميل…",
+    "loadError": "تعذّر تحميل سجل الطلبات.",
+    "empty": "لا توجد طلبات مطابقة.",
+    "driver": "السائق: {{name}}",
+    "declineMessage": "رأى الطالب: \"{{message}}\""
   },
   "paymentMethod": {
     "cash": "نقدًا",

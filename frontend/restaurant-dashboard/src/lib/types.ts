@@ -1,5 +1,6 @@
 export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "delivered" | "refused" | "cancelled" | "expired";
 export type PaymentMethod = "cash" | "card";
+export type RefundStatus = "not_applicable" | "pending" | "succeeded" | "failed";
 
 export interface OrderItem {
   name: string;
@@ -28,6 +29,12 @@ export interface Order {
   status: OrderStatus;
   payment_method: PaymentMethod;
   service_fee_amount: string;
+  refund_status: RefundStatus;
+  // The composed "{restaurant's reason} Please place a new order :)"
+  // message actually shown to the student on refusal — only meaningful
+  // when status is "refused" (empty string otherwise). Useful in history's
+  // detail view so a restaurant can see exactly what a student saw.
+  decline_message: string;
   deal_title: string;
   discount_amount: string;
   items: OrderItem[];

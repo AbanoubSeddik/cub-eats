@@ -17,7 +17,8 @@
   "layout": {
     "tabs": {
       "queue": "Sıra",
-      "manage": "Yönet"
+      "manage": "Yönet",
+      "history": "Geçmiş"
     },
     "logOut": "Çıkış yap"
   },
@@ -75,6 +76,15 @@
     "accepting": "Kabul ediliyor…",
     "updating": "Güncelleniyor…",
     "noFurtherAction": "Başka işlem gerekmiyor."
+  },
+  "history": {
+    "searchPlaceholder": "Sipariş no, ad, telefon veya sürücüye göre ara",
+    "statusAll": "Tüm durumlar",
+    "loading": "Yükleniyor…",
+    "loadError": "Sipariş geçmişi yüklenemedi.",
+    "empty": "Eşleşen sipariş yok.",
+    "driver": "Sürücü: {{name}}",
+    "declineMessage": "Öğrencinin gördüğü: \"{{message}}\""
   },
   "paymentMethod": {
     "cash": "nakit",

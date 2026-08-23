@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.conf import settings
+from django.db.models import Q
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -196,6 +197,57 @@ class DashboardQueueView(APIView):
             restaurant=request.user,
             status__in=[OrderStatus.PLACED, OrderStatus.CONFIRMED],
         ).select_related("drop_point__college", "student").prefetch_related("items").order_by("placed_at")
+        return Response(OrderDashboardSerializer(orders, many=True).data)
+
+
+# Every status Queue never shows again once reached — the restaurant's
+# order-history tab (unlike DashboardQueueView above) is specifically the
+# "what already happened" view. Distinct from services.py's
+# REFUNDABLE_TERMINAL_STATUSES (delivered never gets refunded, so that set
+# deliberately excludes it) — this one is about display scope, not refunds.
+DASHBOARD_HISTORY_STATUSES = [OrderStatus.DELIVERED, OrderStatus.REFUSED, OrderStatus.CANCELLED, OrderStatus.EXPIRED]
+
+
+class DashboardOrderHistoryView(APIView):
+    """GET /api/dashboard/orders/ — the restaurant's own full order history:
+    every order that's reached a terminal state, most recent first. Kept as
+    a separate endpoint from DashboardQueueView rather than a status filter
+    on it, since queue is live/WS-driven and this is a plain paginated-free
+    lookup — different enough access patterns to not share a view.
+
+    Filtering, all optional and combinable (AND together):
+    - `q`: free-text, OR-matched across order number, student name, student
+      phone number, and driver name — one search box covers what the task
+      calls out as 4 separate lookups, since a restaurant searching by
+      "some order for Alex" doesn't know in advance which field will match.
+    - `status`: exact match, restricted to the terminal statuses above (an
+      unrecognized value is ignored rather than erroring — a stale/removed
+      filter option shouldn't 400 the whole list)."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        orders = (
+            Order.objects.filter(restaurant=request.user, status__in=DASHBOARD_HISTORY_STATUSES)
+            .select_related("drop_point__college", "student", "driver")
+            .prefetch_related("items")
+        )
+
+        q = request.query_params.get("q", "").strip()
+        if q:
+            orders = orders.filter(
+                Q(order_number__icontains=q)
+                | Q(student__name__icontains=q)
+                | Q(student__phone_number__icontains=q)
+                | Q(driver__name__icontains=q)
+            )
+
+        status_filter = request.query_params.get("status", "").strip()
+        if status_filter in DASHBOARD_HISTORY_STATUSES:
+            orders = orders.filter(status=status_filter)
+
+        orders = orders.order_by("-placed_at")
         return Response(OrderDashboardSerializer(orders, many=True).data)
 
 
