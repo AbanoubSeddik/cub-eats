@@ -43,3 +43,9 @@ twilio>=9.14,<10
 # Deals/Offers section). Free, no Apple Developer account needed, distinct
 # from the paused native-push Capacitor track.
 pywebpush>=2.5,<3
+
+# Menu import from photo/PDF (apps/restaurants/menu_import): the official
+# Claude SDK, and pypdf to count/verify uploaded PDF pages before anything
+# is sent to the API (pure Python, no native deps).
+anthropic>=2.25,<3
+pypdf>=7.4,<8

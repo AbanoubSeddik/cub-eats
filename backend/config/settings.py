@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "apps.orders",
     "apps.payments",
     "apps.groups",
+    "apps.restaurants.menu_import",
 ]
 
 MIDDLEWARE = [
@@ -315,3 +316,35 @@ LOGGING = {
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+# --- Menu import from photo/PDF with Claude (apps/restaurants/menu_import,
+# CLAUDE.md "Menu import from photo/PDF") ---------------------------------
+# Blank or placeholder key => the feature is off: the config endpoint says
+# enabled=false, uploads get 503 "not_configured", the dashboard hides it.
+ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", default="")
+MENU_IMPORT_MODEL = env("MENU_IMPORT_MODEL", default="claude-opus-5-5")
+# Claude Opus 5.5 always thinks adaptively; effort is the depth control
+# (API default is medium). medium = the docs' recommended starting point,
+# and price accuracy matters more than a few cents here; `low` is the
+# cost/latency lever once checked on real menus.
+MENU_IMPORT_EFFORT = env("MENU_IMPORT_EFFORT", default="medium")
+MENU_IMPORT_DAILY_LIMIT = env.int("MENU_IMPORT_DAILY_LIMIT", default=10)  # per restaurant, rolling 24 h
+MENU_IMPORT_TIMEOUT_SECONDS = env.int("MENU_IMPORT_TIMEOUT_SECONDS", default=300)
+MENU_IMPORT_MAX_RETRIES = env.int("MENU_IMPORT_MAX_RETRIES", default=1)
+MENU_IMPORT_MAX_OUTPUT_TOKENS = env.int("MENU_IMPORT_MAX_OUTPUT_TOKENS", default=32000)
+MENU_IMPORT_MAX_ITEMS = env.int("MENU_IMPORT_MAX_ITEMS", default=300)
+MENU_IMPORT_MAX_IMAGES = 5
+MENU_IMPORT_MAX_IMAGE_MB = 5
+MENU_IMPORT_MAX_PDF_MB = 10
+MENU_IMPORT_MAX_PDF_PAGES = 20
+MENU_IMPORT_MAX_CONCURRENT = env.int("MENU_IMPORT_MAX_CONCURRENT", default=3)  # per process
+# A job still "processing" after this long lost its worker (restart) -> failed.
+MENU_IMPORT_STALE_MINUTES = env.int("MENU_IMPORT_STALE_MINUTES", default=15)
+MENU_IMPORT_RUN_INLINE = False  # tests only: run the job in the request
+MENU_IMPORT_API_BASE_URL = env("MENU_IMPORT_API_BASE_URL", default="")
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    # Tests mock the client; this guarantees nothing unmocked can reach the
+    # real API (or spend money) whatever .env holds.
+    ANTHROPIC_API_KEY = ""
+    MENU_IMPORT_API_BASE_URL = "http://127.0.0.1:9"
+    MENU_IMPORT_MAX_RETRIES = 0
