@@ -72,7 +72,7 @@ reversed.
 ## 3. Architecture
 
 ### Stack
-- **Backend:** Django 5 + Django REST Framework + **Django Channels** (WebSockets, Redis channel
+- **Backend:** Django 5.2 LTS + Django REST Framework + **Django Channels** (WebSockets, Redis channel
   layer, served by Daphne) + **Postgres** (psycopg 3). Chosen over FastAPI because Channels gives
   WebSockets without a second framework and the ORM/migrations suit the audit-heavy relational model.
 - **Frontends:** three separate Vite + React + TypeScript + Tailwind v4 apps.
@@ -207,7 +207,11 @@ docker compose up -d            # Postgres + Redis
 # 2. Backend
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock   # fully pinned + hashed (preferred)
+# requirements.txt is the human-edited source (bounded ranges). After editing it, regenerate
+# the lock in a throwaway venv and commit both:
+#   pip install pip-tools && pip-compile --generate-hashes --allow-unsafe --strip-extras \
+#     --no-emit-index-url -o requirements.lock requirements.txt
 python manage.py migrate
 python manage.py seed_locations          # the 4 colleges + real drop-point coordinates/colours
 python manage.py seed_dev_restaurants    # extra dev restaurants (combine with your own via admin)
@@ -228,6 +232,16 @@ or `http://localhost:5175/login/<token>`. (A restaurant manages its own drivers 
 **Quality checks used throughout:** `python manage.py check`,
 `python manage.py makemigrations --check --dry-run`, and `npm run build` (`tsc -b && vite build`)
 in each frontend.
+
+**Pre-release security gate:** `scripts/security-audit.sh` (needs `pip install pip-audit`, or set
+`PIP_AUDIT=...`) runs `pip-audit` on `backend/requirements.lock`, `npm audit --omit=dev
+--audit-level=high` in all three frontends (both gating — non-zero exit on any finding), and
+`manage.py check --deploy` (report-only; a dev `.env` always warns). Run it before every release
+and after any dependency change. Accepted exceptions live in the script's `PIP_AUDIT_IGNORES`, each
+with a justification (currently only Pillow GHSA-rr9w-vmjp-9cg9, no fix released, ImageMath unused).
+Known residual: 4 moderate npm findings in student-app (`glob`/`minimatch` via
+`vite-plugin-pwa → workbox-build`, build-time only; npm's only "fix" is a downgrade of
+vite-plugin-pwa to 1.1.0).
 
 **Important:** `runserver` also starts the order-expiry background thread. If Daphne is ever run
 directly instead, expiry will not run — use the `expire_stale_orders` management command from a

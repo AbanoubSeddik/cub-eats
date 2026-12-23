@@ -234,6 +234,12 @@ project). Go technical — no need to over-explain fundamentals.
 (via `psycopg` v3). Chosen over FastAPI because Channels gives WebSocket support without a separate
 framework, the ORM/migrations fit the relational, audit-heavy data model well, and it matches
 existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
+Now on **Django 5.2 LTS**. `requirements.txt` is the human-edited source (bounded ranges);
+`requirements.lock` is the pip-compile `--generate-hashes` lock to install from
+(`pip install --require-hashes -r requirements.lock`) — regenerate it whenever `requirements.txt`
+changes (command in HANDOFF §6). **Pre-release gate:** `scripts/security-audit.sh` (pip-audit on
+the lock + `npm audit --omit=dev --audit-level=high` per frontend, gating; `check --deploy`,
+report-only). Capacitor stays on the 8.x line (9.x is a native-project migration, not done).
 
 **Done and verified end-to-end (real Postgres + Redis via Docker, not mocked):**
 
