@@ -55,7 +55,8 @@ reversed.
 |---|---|
 | **Food payment** | **Reversed: students can pay the full order in the app.** Choices: *Pay now in the app* / *Cash on delivery* / *Card on delivery*. Pay now uses **Stripe Connect Express** destination charges (`on_behalf_of` + `transfer_data` to the restaurant, application fee = service fee) — the food money goes straight to the restaurant, which keeps Stripe's automatic payouts; the platform never holds it. Payments are **authorized at checkout and captured when the restaurant accepts**, released otherwise. Service fee (€0.75) is the same for every method (no card surcharge, §270a BGB). See `CLAUDE.md` → "Online payment (Stripe Connect)". |
 | **Auth (students)** | Phone number + SMS OTP via **Twilio Verify**. No passwords/accounts. Built behind `apps/students/otp_client.py` so the provider is swappable. |
-| **Auth (restaurants/drivers)** | Per-entity **magic-link token** (`Restaurant.dashboard_token`, `Driver.token`), sent as `Authorization: Bearer`. No account system. Treat tokens as secrets. |
+| **Auth (restaurants/drivers)** | Per-entity **magic-link token**, sent as `Authorization: Bearer`; only its SHA-256 is stored (`dashboard_token_hash`, `token_hash`), so a link is shown once (on creation/regeneration). Links are `/login#t=<token>` (fragment — never reaches a server); legacy `/login/<token>` still works and is rewritten immediately. Restaurants regenerate their own dashboard link and any driver's link from Manage; deactivating/regenerating closes open sockets. No account system. |
+| **Auth (WebSockets)** | No credential in any WS URL: clients POST `/api/ws-tickets/…` with their bearer token for a single-use ≤60 s signed ticket, then connect with `?ticket=`. Origins checked (`WS_ALLOWED_ORIGINS`). Order detail + order socket only for the order's student or group members. See `CLAUDE.md` "Security hardening: tokens & realtime". |
 | **Hardware** | An ESP32 order-acceptance device (OLED, buttons, thermal printer) was designed, then **paused**. Not in this repo's scope. |
 | **Driver app** | Originally deferred → **later fully built** (4 stages). |
 | **Admin panel** | Founder-facing cross-restaurant admin/analytics **still deferred**. Only the *restaurant-manages-its-own-data* slice was built (Manage, History, Analytics tabs). Restaurant onboarding (creating a `Restaurant` row, issuing its token) still happens in Django admin. |
@@ -124,7 +125,9 @@ placed ─► refused | cancelled (student) | expired (timeout)
 ### Realtime
 WebSocket consumers: restaurant dashboard (`order.new`, status/assignment changes, driver
 locations), per-order student channel (status + live driver position), driver channel (new
-dispatches). Auth by token; malformed tokens are rejected cleanly.
+dispatches), group cart. Auth by single-use ticket (`?ticket=`, from `POST /api/ws-tickets/…`),
+fetched fresh on every (re)connect; `OriginValidator` in front; consumers re-check their principal
+periodically and on revocation (close 4401 = link no longer valid, 4004 = no longer allowed).
 
 ### Notable cross-cutting rules
 - **Server re-verifies everything the client "pre-checks"** — Stripe amount/status/currency,
@@ -173,7 +176,7 @@ Magic-link login. Four tabs:
 - **Queue** — live order cards (accept / refuse-with-reason / dispatch); 3-region layout: new
   orders, accepted-awaiting-driver, one drop zone per driver (native HTML5 drag-and-drop to assign,
   per-driver batch "Out for Delivery"); live drivers map.
-- **Manage** — open/closed toggle, Happy Hour (deals), driver roster (with tokens), menu-item CRUD
+- **Manage** — open/closed toggle, Happy Hour (deals), driver roster (regenerate & share a driver's link; links shown once), dashboard link regeneration, menu-item CRUD
   with image upload, bundle CRUD with optional one-time availability window.
 - **Analytics** — most-ordered items over the last 30 days (stock-planning oriented; bundles are
   expanded into their constituent items; unfulfilled orders excluded).
@@ -221,9 +224,20 @@ cd frontend/driver-app           && npm install && npm run dev   # :5175
 ```
 Each frontend has a `.env.example` (`VITE_API_BASE_URL`, `VITE_WS_BASE_URL`).
 
-**Getting tokens for the dashboard/driver apps:** open Django admin (`/admin/`), copy a
-restaurant's `dashboard_token` or a driver's `token`, then visit `http://localhost:5174/login/<token>`
-or `http://localhost:5175/login/<token>`. (A restaurant manages its own drivers from Manage.)
+**Getting magic links for the dashboard/driver apps (local testing):** tokens are stored hashed,
+so an existing link can't be read back — issue a fresh one (this invalidates the previous link):
+```bash
+python manage.py issue_login_link --restaurant <id or slug>   # → http://localhost:5174/login#t=<token>
+python manage.py issue_login_link --driver <id>               # → http://localhost:5175/login#t=<token>
+```
+Or in Django admin: creating a restaurant/driver, or the "Regenerate … link" action, shows the new
+link once as a message. Once logged into the dashboard, Manage → **Dashboard link** regenerates the
+restaurant's own link and the driver roster's **Regenerate & share link** issues driver links
+(adding a driver shows its link once). Open the link as-is; the app strips the `#t=…` from the
+address bar. Old-style `http://localhost:5174/login/<token>` links still work.
+`DASHBOARD_APP_BASE_URL` / `DRIVER_APP_BASE_URL` set the host in generated links. If you serve the
+frontends from other origins (other ports, tunnels), add them to `CORS_ALLOWED_ORIGINS` — WebSocket
+origins default to the same list (`WS_ALLOWED_ORIGINS`), otherwise sockets are refused (403).
 
 **Quality checks used throughout:** `python manage.py check`,
 `python manage.py makemigrations --check --dry-run`, and `npm run build` (`tsc -b && vite build`)

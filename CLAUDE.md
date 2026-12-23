@@ -132,9 +132,9 @@ close-out button — undecided which).
 
 ## Data models (current scope)
 
-- **Restaurant** — name, active menus, `dashboard_token` (UUID, regenerable from Django admin —
-  authenticates the restaurant dashboard's WebSocket connection; treat as a secret, never log full
-  WebSocket URLs containing it)
+- **Restaurant** — name, active menus, `dashboard_token_hash` (SHA-256 of the dashboard
+  magic-link token — the raw token is shown once only; regenerable by the restaurant itself and in
+  Django admin. See "Security hardening: tokens & realtime")
 - **MenuItem** — name, price, restaurant FK
 - **Order** — student FK, **restaurant FK**, items (snapshotted name/price at order time, not live
   references — protects historical orders from later menu/price changes), drop-off point, payment
@@ -207,8 +207,10 @@ generation/expiry/rate-limiting) rather than raw SMS. Built behind `apps/student
 the provider stays swappable without touching calling code.
 
 Restaurants: simple per-restaurant dashboard access via **token link** (decided and built) —
-`Restaurant.dashboard_token`, used as the WebSocket URL token and as an `Authorization: Bearer`
-header for HTTP endpoints. No account system.
+sent as an `Authorization: Bearer` header for HTTP; WebSockets use single-use tickets minted from
+it; only its SHA-256 is stored. Links are `<dashboard>/login#t=<token>`. No account system. See
+"Security hardening: tokens & realtime" (supersedes the token-in-WS-URL scheme described in older
+entries below).
 
 ## Menu data
 
@@ -1579,8 +1581,10 @@ food to a live shared cart.
   (snapshot) record whose food each line is.
 - **Endpoints** (student token): `POST /api/groups/`, `GET|PATCH /api/groups/<code>/` (non-members
   get only the preview), `…/join/`, `…/leave/`, `…/items/`, `…/items/<id>/`, `…/lock/`,
-  `…/unlock/`, `…/cancel/`, `…/checkout/`. WS `ws/groups/<code>/<token>/` — members only (close 4004
-  otherwise, re-checked on every push, so a removed member is dropped). Group codes are redacted in
+  `…/unlock/`, `…/cancel/`, `…/checkout/`. WS `ws/groups/?ticket=<ticket>` (ticket from
+  `POST /api/ws-tickets/groups/<code>/`, members only; was `ws/groups/<code>/<token>/` — see
+  "Security hardening: tokens & realtime") — re-checked on every push, so a removed member is
+  dropped (4004). Group codes are redacted in
   logs like tokens.
 - **Security/limits:** codes are `secrets.token_urlsafe(9)` (72 bits). A code only lets an
   authenticated student *join*; no endpoint or WS payload ever contains a phone number (members are
@@ -1688,6 +1692,115 @@ food to a live shared cart.
 - **Open decisions:** default payment choice is still cash (Pay now listed first); platform absorbs
   Stripe's fee on credit-covered Pay-now orders; capture failure loses the fee; per-member split
   payment for groups not built; ESP32/printer stays in the backlog.
+
+## Security hardening: tokens & realtime
+
+**DONE.** Fixes from a security audit (C1, C2, M5, M6, H4 restaurant/driver part, L2, L5). Old
+entries in this file that describe tokens in WebSocket URLs, `/login/<token>` links or a
+copyable driver token in the roster are historical.
+
+- **Order detail (C1).** `GET /api/orders/<id>/` needs a student token. It returns the order only
+  to its student or to a current member of the group order it came from
+  (`apps/orders/access.py` — one rule shared by the view, the ticket endpoint and the consumer).
+  Anyone else gets 404, missing/invalid token 401. The student app sends its token.
+- **WebSocket tickets (C2, M5).** No credential is ever in a WS URL. Clients `POST` with their
+  normal bearer token to get `{ticket, expires_in}`, then connect with `?ticket=`:
+  `ws-tickets/restaurant/` → `/ws/restaurant/`, `ws-tickets/driver/` → `/ws/driver/`,
+  `ws-tickets/orders/<id>/` → `/ws/orders/<id>/` (owner or group member, else 404),
+  `ws-tickets/groups/<code>/` → `/ws/groups/` (members only; the code left the path too).
+  `apps/realtime/tickets.py`: Django `TimestampSigner` (own salt), lifetime
+  `WS_TICKET_MAX_AGE_SECONDS` (default 30, hard cap 60), single use via a random nonce in the
+  cache that redemption atomically deletes (`cache.delete` → one Redis DEL), bound to socket
+  kind + principal + resource + credential (keyed fingerprint of the token hash, or the student
+  session id). A ticket minted before a token regeneration is refused. Throttle `ws_ticket`
+  60/min per principal (keyed on type + pk). **Query param, not first-message auth**: the
+  handshake is refused before `accept()` (no unauthenticated socket is held open, no
+  pending-auth state per consumer), OriginValidator and the ticket compose as plain layers, and
+  a leaked ticket is worthless (used/expired; Daphne logs the path without the query string,
+  and `RedactTokensFilter` scrubs `ticket=` anyway). Old token-in-path routes are removed.
+  Frontends fetch a fresh ticket on **every** connect and reconnect (`lib/ws.ts` in each app).
+- **Close codes.** Handshake refusals look like 1006 to browsers; clients just retry with a new
+  ticket (a 401/404 from the ticket endpoint then stops them). After accept: **4401** =
+  credential revoked → the dashboard/driver app log out with "This link is no longer valid",
+  the student app logs out. **4004** = no longer allowed for this resource, e.g. a removed
+  group member → stop.
+- **Revocation (H4).** `apps/realtime/consumers.TicketAuthConsumer` (base of all four
+  consumers) re-checks its principal every `WS_AUTH_RECHECK_SECONDS` (default 30) and on an
+  `auth.revoked` channel event. That event is sent after commit by
+  `apps/realtime/revocation.py` on `Restaurant.regenerate_dashboard_token()`,
+  `Driver.regenerate_token()`, any save of an inactive driver, and driver deletion. The
+  consumer doesn't trust the event: it re-checks (credential fingerprint compared with
+  `hmac.compare_digest`), so sockets opened with the *new* token stay up. Group sockets also
+  re-check on every push.
+- **Hashed tokens (H4).** `Restaurant.dashboard_token_hash` / `Driver.token_hash` = SHA-256 of
+  the UUID token, normalised (`apps/restaurants/tokens.py`: any UUID spelling → canonical form,
+  so legacy links pasted in upper case still work). Lookup is a unique-index match on the hash
+  (no per-row comparison, so no timing side channel). Plain SHA-256 is enough because tokens are
+  122-bit random values, not passwords. Migration `restaurants/0015` hashes existing tokens in
+  place, so **existing links keep working**. Its reverse issues fresh tokens. The raw token
+  exists only transiently on the instance (`restaurant.dashboard_token` / `driver.token`, `None`
+  when loaded from the DB) right after creation/regeneration.
+- **Self-service rotation.** `POST /api/dashboard/regenerate-link/` → `{token, login_url}`. The
+  old token dies at once and other devices get 4401. The calling tab swaps to the new token
+  (dashboard `AuthContext.rotateToken` waits for the in-flight rotation before treating a 4401
+  as a logout). Manage tab → **Dashboard link** card, with a confirm step, shows the new link
+  once. Drivers: the roster (`GET /api/dashboard/drivers/`) no longer has tokens. Create and
+  `POST /api/dashboard/drivers/<id>/regenerate-link/` return `{…, token, login_url}` once, shown
+  in `OneTimeLinkCard` (copy / WhatsApp / done). Each row has **Regenerate & share link** with a
+  confirm step. Django admin shows the link once as a message on restaurant/driver creation and
+  in the regenerate actions; it no longer has token columns. `python manage.py issue_login_link
+  --restaurant <id|slug> | --driver <id>` prints a fresh link (dev/ops).
+- **Magic links (M5).** `<app>/login#t=<token>`. The fragment never reaches a server. Login
+  screens read it, `history.replaceState` it away, then log in. Legacy `/login/<token>` links
+  (already sent to restaurants) still work: the route rewrites the URL to `/login` immediately
+  and logs in from memory. Link base URLs come from `DASHBOARD_APP_BASE_URL` /
+  `DRIVER_APP_BASE_URL`.
+- **Origin check (M6).** `config/asgi.py` wraps the WS router in channels' `OriginValidator`
+  with `WS_ALLOWED_ORIGINS`: by default CORS origins plus `capacitor://localhost` (iOS),
+  `https://localhost` (Android, Capacitor ≥ 6 default scheme; the app is on Capacitor 8) and
+  `http://localhost` (legacy `androidScheme: "http"`). A missing Origin is refused too.
+- **401 not 403 (L2).** All three auth classes implement `authenticate_header` → invalid or
+  missing token = 401 + `WWW-Authenticate: Bearer`. Frontends log out on 401 only; 403 now means
+  "not allowed".
+- **Log filter.** `config/logging_filters.RedactTokensFilter` also redacts tuple `record.args`
+  (previously only `msg`/dict args) and `ticket=`/`token=` query values.
+- **Leaflet HTML (L5).** `DriversMap.tsx` (dashboard) and `CampusMap.tsx` (student) build
+  `divIcon`s from DOM nodes (`textContent`, `style.setProperty`). Colours must match
+  `/^#[0-9a-fA-F]{3,8}$/`, otherwise Navy is used.
+- **Settings** (one delimited block at the end of `config/settings.py`): `WS_TICKET_MAX_AGE_SECONDS`,
+  `WS_AUTH_RECHECK_SECONDS`, `ws_ticket` throttle rate, `WS_ALLOWED_ORIGINS`, `DRIVER_APP_BASE_URL`.
+- **Tests:** `apps/realtime/tests/test_security.py` (39), plus the rewritten group WS tests.
+  - Order detail: 401 without a token, 404 for another student, 200 for the owner and a group
+    member.
+  - Every WS type: valid ticket accepted; reused, missing, garbage, expired, wrong kind,
+    wrong resource or other-principal ticket rejected (other principals get no ticket);
+    old routes gone; a ticket minted before a regeneration is refused.
+  - Origins: evil or missing Origin rejected; all four allowed origins accepted (through the
+    real `config.asgi.application`).
+  - Revocation: driver deactivate, regenerate and delete, and restaurant regenerate, each gives
+    old token 401 plus a live socket closed with 4401, and the new token works; the periodic
+    re-check closes without any event; student logout closes the order socket; a removed member
+    gets 4004.
+  - Hashed storage and UUID-spelling normalisation; the legacy-token migration via
+    `MigrationExecutor`; the roster has no tokens; scoping.
+  - Log filter: tuple args, dict args and tickets.
+- **Verified live** (127.0.0.1, own DB/Redis, headless Chrome):
+  - Logins: the dashboard via `#t=` and the driver via legacy `/login/<token>` both end on a
+    clean URL with no token in history.
+  - Sockets: all app sockets were `?ticket=` only; no token appeared in the server log.
+  - Live updates: a placed order appeared live on the dashboard queue; accept and dispatch
+    reached student tracking and the driver app live; driver GPS frames reached the student and
+    the dashboard. An evil Origin was rejected.
+  - Revocation: regenerating the driver's link logged the open driver app out with the message.
+    Regenerating the dashboard link from the UI logged out the other device while the rotating
+    tab stayed live and still received new orders.
+- **Open decisions:**
+  - Student sessions aren't broadcast-revoked; the periodic re-check (≤ 30 s) closes them. It
+    honours `StudentSession.expires_at` if that field exists.
+  - The admin shows a new link through Django's message storage (one request).
+  - A legacy `/login/<token>` still reaches the static host's access log on first open. Only
+    rotating old links removes that exposure; restaurants can now do it themselves.
+  - Dashboards open two restaurant sockets per tab (Queue + escalation), as before.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
