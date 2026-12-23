@@ -358,5 +358,23 @@
     "generating": "Wird erstellt…",
     "error": "Neuer Link konnte nicht erstellt werden. Bitte erneut versuchen.",
     "newLinkLabel": "Ihr neuer Dashboard-Link"
+  },
+  "prep": {
+    "acceptGroup": "Mit Zubereitungszeit annehmen",
+    "acceptReadyIn": "Annehmen · fertig in",
+    "acceptWith": "Annehmen, fertig in {{n}} Minuten",
+    "minutes": "{{n}} Min.",
+    "readyIn": "Fertig {{time}} · in {{n}} Min.",
+    "readyNow": "Fertig {{time}} · jetzt",
+    "readyOverdue": "Fertig {{time}} · {{n}} Min. überfällig",
+    "arriving": "Studierende sehen: Ankunft ca. {{time}}",
+    "plusTen": "+10 Min.",
+    "markReady": "Jetzt fertig",
+    "tooManyChanges": "Die Fertigzeit dieser Bestellung wurde zu oft geändert.",
+    "settingsTitle": "Standard-Zubereitungszeit",
+    "settingsDescription": "Wird beim Annehmen einer Bestellung vorausgewählt. Jedes Gerät merkt sich die zuletzt gewählte Zeit.",
+    "saved": "Gespeichert.",
+    "loadError": "Zubereitungszeit konnte nicht geladen werden.",
+    "saveError": "Speichern fehlgeschlagen. Bitte erneut versuchen."
   }
 }

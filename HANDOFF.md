@@ -415,7 +415,15 @@ logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announc
 - Bundle windows are a **one-time manual window**, not recurring.
 - Driver GPS is **foreground-only** (a locked/backgrounded browser stops sharing); the Capacitor wrap
   of the driver app is the possible later upgrade. ETA is straight-line Haversine at an assumed
-  12 km/h, not routed.
+  12 km/h, not routed — this applies to the live driver ETA **and** to the pre-dispatch arrival
+  estimate (`ready_at` + travel from the restaurant's pickup point, `apps/orders/eta.py`).
+- **Prep time & estimated arrival** (see `CLAUDE.md`): accepting = tapping a prep time
+  (10/15/20/30/45/60 min), stored as `Order.ready_at`; students see "Ready around 19:40 · arriving
+  ~19:55" (slot orders: "Scheduled for …"). **Set `Restaurant.pickup_lat/lng` in Django admin for
+  every restaurant** — without it travel is a flat `ETA_DEFAULT_TRAVEL_MINUTES` (10). The estimate
+  ignores kitchen batching and driver round trips (several orders on one trip all get the same
+  "ready + travel"), so treat it as a best case; the founder dashboard's "Ready-time accuracy"
+  section shows how late food actually leaves versus the promised ready time.
 - Restaurant onboarding and the founder metrics dashboard are **Django-admin-only** (by design — reuses admin staff auth). Stripe fees on that page are an **estimate** (1.5 % + €0.25 per captured charge); the real figure is on the Stripe dashboard.
 - The legacy `image_url` text fields on `Restaurant`/`MenuItem`/`Bundle` still exist alongside the
   real `ImageField`s (kept for backward compatibility; the upload wins when both are set).
@@ -476,4 +484,5 @@ logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announc
 | Student cart/location/checkout state | `frontend/student-app/src/context/` |
 | Tracking screen | `frontend/student-app/src/screens/OrderStatusScreen.tsx` |
 | Dashboard queue + driver zones | `frontend/restaurant-dashboard/src/screens/QueueScreen.tsx` |
+| Prep time / ready time / arrival estimate | `backend/apps/orders/eta.py`, `services.adjust_ready_time` |
 | Driver app | `frontend/driver-app/src/` |

@@ -7,6 +7,7 @@ import { useEscalation } from "../context/EscalationContext";
 import { Button, Card, StatusChip } from "./ui";
 import { PaymentIndicator } from "./PaymentIndicator";
 import { formatSlot } from "../lib/slotTime";
+import { PrepTimeAccept, ReadyTimeStrip } from "./PrepTime";
 
 export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpdated: (order: Order) => void; onRemoved: (orderId: number) => void }) {
   const { auth } = useAuth();
@@ -198,18 +199,25 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
           </div>
         </div>
       ) : order.status === "placed" ? (
-        <div className="flex gap-2">
+        // Prep time & estimated arrival: tapping a time *is* Accept.
+        <div className="flex flex-col gap-2">
+          <PrepTimeAccept
+            token={token}
+            disabled={loading}
+            loading={loading}
+            onAccept={(minutes) => runAction(() => api.acceptOrder(token, order.id, minutes))}
+          />
           <Button variant="danger" fullWidth onClick={() => setRefusing(true)} disabled={loading}>
             {t("orderCard.refuse")}
           </Button>
-          <Button variant="primary" fullWidth onClick={() => runAction(() => api.acceptOrder(token, order.id))} disabled={loading}>
-            {loading ? t("orderCard.accepting") : t("orderCard.accept")}
-          </Button>
         </div>
       ) : order.status === "confirmed" ? (
-        <Button variant="primary" fullWidth onClick={() => runAction(() => api.outForDelivery(token, order.id))} disabled={loading}>
-          {loading ? t("orderCard.updating") : t("common.outForDelivery")}
-        </Button>
+        <div className="flex flex-col gap-2">
+          <ReadyTimeStrip order={order} token={token} onUpdated={onUpdated} />
+          <Button variant="primary" fullWidth onClick={() => runAction(() => api.outForDelivery(token, order.id))} disabled={loading}>
+            {loading ? t("orderCard.updating") : t("common.outForDelivery")}
+          </Button>
+        </div>
       ) : (
         <p className="text-sm text-center text-navy/40 py-1">{t("orderCard.noFurtherAction")}</p>
       )}

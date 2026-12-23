@@ -2082,6 +2082,103 @@ boundaries below are the whole safety net.
     Element.
   - The cart was intact in localStorage throughout.
 
+## Prep time & estimated arrival
+
+**DONE.** Students' #1 WhatsApp question is "when will it arrive?". Accepting an order now means
+choosing a prep time; everyone downstream sees the resulting ready time and an arrival estimate.
+
+- **Accept UX (dashboard Queue).** A `placed` card shows "Accept · ready in" + six big one-tap
+  buttons **10 / 15 / 20 / 30 / 45 / 60 min** (`components/PrepTime.tsx` → `PrepTimeAccept`);
+  tapping a time *is* Accept (single action, no confirm). Pre-selected (Mobility Blue, the card's
+  CTA) = this device's last choice (`localStorage` `cubeats-dashboard.lastPrepMinutes`), else the
+  restaurant's default, else 20. Plain `<button>`s (Tab/Enter/Space), `aria-label` "Accept, ready
+  in N minutes", grid mirrors in RTL. Refuse stays below. Default edited in **Manage → Default
+  prep time** (`PrepTimeCard`, one tap saves, Navy selection — a setting, not a CTA).
+- **Backend accept.** `POST /api/orders/<id>/accept/` takes optional `prep_minutes` (int 5–120,
+  `OrderAcceptSerializer`; `true`/`"abc"`/`12.5`/out of range → 400 *before* any transition, so no
+  capture). Absent/null → `Restaurant.default_prep_minutes` (new, default 20, 5–120). Threaded as
+  `transition_order_status(..., prep_minutes=)` into `_apply_transition`, which sets
+  `Order.ready_at` inside the same row-locked transaction as `confirmed_at` and writes an
+  `OrderReadyTimeEvent(kind=accepted)`. Capture-on-accept is untouched (still after commit,
+  still once — a re-accept is the idempotent no-op path and keeps the first `ready_at`).
+- **Slot rule** (`eta.compute_ready_at`): `ready_at = max(now + prep, scheduled_for −
+  delivery_buffer)` with `delivery_buffer = travel + SLOT_READY_SLACK_MINUTES (5)`, i.e. the
+  kitchen aims to finish just in time for the slot, never earlier than it can. Arrival estimate
+  for a slot order = `max(ready + travel, scheduled_for)` — never before the slot.
+- **Arrival estimate** (`apps/orders/eta.py`, derived on read, never stored): travel = Haversine
+  pickup → drop-off (drop point or custom pin) at `ETA_ASSUMED_SPEED_KMH` (12, the same as the
+  student app's live driver ETA), rounded, ≥ 1 min. Origin = new optional
+  `Restaurant.pickup_lat/lng` (Django admin; never on a public serializer); unset → flat
+  `ETA_DEFAULT_TRAVEL_MINUTES` (10) instead of a fake origin. `confirmed`: `max(ready_at, now) +
+  travel` (an overdue kitchen slides the estimate instead of showing the past).
+  `out_for_delivery`: the driver's live position takes over (`now` + straight line from it) if
+  fresher than `ETA_DRIVER_POSITION_MAX_AGE_SECONDS` (120), else dispatch time + travel (never in
+  the past). `delivered` → `delivered_at`; placed/refused/cancelled/expired → null.
+- **Adjust** — `POST /api/orders/<id>/ready-time/` `{"action": "delay", "minutes": 1–60 (default
+  10)}` or `{"action": "ready_now"}` (`services.adjust_ready_time`, the only post-accept writer).
+  Restaurant-scoped (other restaurant → 404), only while `confirmed` (else 400; before accept
+  there's no ready time, after dispatch the driver ETA owns it). Delay counts from
+  `max(ready_at, now)`; may not exceed now + 120 min (400). "Ready now" when already due = no-op.
+  Each change → `OrderReadyTimeEvent` (kind, previous/new, actor, `student_notified`; admin inline
+  on Order). **Limits:** ≤ `READY_TIME_MAX_ADJUSTMENTS_PER_ORDER` (6) per order → 429 (counted
+  under the order row lock); throttle `ready_time_adjust` 30/min per restaurant; the student push
+  ("New ready time — Order #X is now ready around 19:50 · arriving ~20:01") at most once per
+  `READY_TIME_PUSH_MIN_INTERVAL_SECONDS` (300) per order and only with `order_status_notifications`
+  on; the WS update always goes out. Fan-out after commit: `realtime.notify_eta_changed` →
+  `order.eta_changed` to the restaurant group and the order's (ticket-authorized) channel, and
+  `order.upcoming_changed` to the assigned driver. `order.status_changed` now also carries
+  `ready_at`/`estimated_delivery_at`.
+- **Exposure.** `ready_at` + `estimated_delivery_at` are only on `OrderDetailSerializer` (views
+  scoped by `orders.access` to the student/group members — 401 anonymous, 404 others),
+  `OrderDashboardSerializer` (restaurant's own) and `DriverOrderSerializer` (driver's own). New
+  `GET /api/driver/upcoming/` — the driver's assigned, still-`confirmed` orders with `ready_at`,
+  deliberately minimal (no phone/address/items before dispatch). Public restaurant endpoints expose
+  neither the pickup point nor the default prep time.
+- **Surfaces.** Student tracking (`ArrivalEstimate`): confirmed ASAP → "Ready around 19:40 ·
+  arriving ~19:55"; slot order → "Scheduled for Today 20:00" + "Kitchen ready around 19:44"; out
+  for delivery → "Arriving ~…" only until the live driver ETA ("~4 min away") exists. Updates live
+  from both WS events. Dashboard confirmed card (`ReadyTimeStrip`): "Ready 19:40 · in 12 min",
+  "Student sees: arriving ~19:51", **+10 min** / **Ready now**; overdue → Shiny-Yellow strip
+  "N min overdue" (still pending on the kitchen; red stays reserved). Countdown uses the
+  escalation context's server-clock offset. Driver app: **Coming up** list (order, drop-off, item
+  count, slot, "Ready 19:40 · in 12 min"), refetched on `order.upcoming_changed`/`order.updated`/
+  reconnect; GPS sharing is still only tied to dispatched orders. Strings EN/DE/TR/AR (`prep.*`,
+  machine-drafted, needs native review); times are Europe/Berlin everywhere.
+- **Metrics** (founder dashboard, "Ready-time accuracy", `metrics.ready_time_metrics`): over
+  dispatched orders placed in the period — median minutes `out_for_delivery_at − ready_at` versus
+  the **promised** ready time (first event, so "+10 min" can't hide misses) and versus the final
+  one, on-time share (≤ 5 min after promised), adjusted count.
+- **Migrations:** `orders/0017_order_ready_at_readytimeevent`, `restaurants/0016_restaurant_prep_time_pickup_location`
+  (another branch also adds a `restaurants/0016` — needs a merge migration when both land).
+- **Settings** (one appended block in `config/settings.py`, all optional, see `.env.example`).
+- **Tests:** `apps/orders/tests/test_prep_time.py` (35; hand-computed travel table in its
+  docstring): accept with/without/null prep, default from restaurant, bounds (4/121/0/−5/"abc"/
+  true/12.5/[]/{} → 400, 5/120/"45" ok), other restaurant 404, re-accept keeps ready_at, WS payload,
+  slot rule (+ long prep wins, slack override), travel/custom pin/no-pickup default, overdue,
+  out-for-delivery live vs stale driver, nothing before accept/after refusal, adjust (+10, ready
+  now, overdue delay, no-op, 404/401, not-confirmed 400, input 400, max-prep 400, per-order 429,
+  per-restaurant throttle 429, push coalescing + prefs, WS to student + driver), exposure (owner
+  vs other student/anon/dashboard token, queue scoping, public endpoints, driver upcoming scoping),
+  prep settings, capture exactly once with prep + no capture on invalid prep, accuracy metric.
+- **Verified live** (127.0.0.1:8132 + Vite 5342/5343/5344, own DB `cubeats_feat_prep`, headless
+  Chrome over CDP; orders seeded via `place_order`, every action through the real UI/API): tapped
+  "30 min" → dashboard "Ready 01:15 · in 30 min / Student sees: arriving ~01:26", student tracking
+  updated live to "Ready around 01:15 · arriving ~01:26" (pickup 0.02° north → 11 min); "+10 min"
+  → student live "Ready around 01:25 · arriving ~01:36"; next card pre-selected 30 (device
+  memory); Enter on a focused button accepted a slot order → student "Scheduled for Today 03:00 /
+  Kitchen ready around 02:44"; backdated ready time → yellow "3 min overdue"; driver app "Coming
+  up · Ready 00:43" then live "Ready 00:56 · in 10 min" after an API "+10"; Arabic RTL card; Manage
+  default saved; dispatch → estimate = dispatch + 11 min; adjust after dispatch → 400; PATCH 121
+  → 400. **Not verified:** a real push on a device (same sandbox limit as elsewhere), real-phone
+  layout.
+- **Open decisions:** batching — several orders on one driver trip each get "ready + travel" (no
+  round-trip modelling), so estimates are best-case; the estimate for an overdue kitchen slides
+  with `now` but is only recomputed on the next fetch/WS event, not every minute client-side;
+  `ready_now` is allowed even when that makes a slot order "early" (the arrival still clamps to
+  the slot); pickup coordinates are admin-only (no dashboard UI); the accept-time ready time is not
+  pushed to the student (the tracking screen already updates live; adding a push would double up
+  with the existing "Out for delivery" one).
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only

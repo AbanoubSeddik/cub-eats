@@ -104,11 +104,19 @@ export function QueueScreen() {
                       status: msg.status,
                       ...(msg.payment_status ? { payment_status: msg.payment_status } : {}),
                       ...(msg.amount_to_collect ? { amount_to_collect: msg.amount_to_collect } : {}),
+                      // Accept sets ready_at (prep time); another tab's
+                      // accept must show the same countdown.
+                      ...("ready_at" in msg ? { ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : {}),
                     }
                   : o,
               ),
             );
           }
+        } else if (msg.event === "order.eta_changed") {
+          // "+10 min" / "Ready now" from any tab.
+          setOrders((prev) =>
+            prev.map((o) => (o.id === msg.id ? { ...o, ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : o)),
+          );
         } else if (msg.event === "order.assignment_changed") {
           // Cross-tab drag/drop sync (Stage 2) — an order dragged into or
           // out of a zone on one tab visually moves the same way on every

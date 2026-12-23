@@ -358,5 +358,23 @@
     "generating": "Generating…",
     "error": "Couldn't generate a new link. Try again.",
     "newLinkLabel": "Your new dashboard link"
+  },
+  "prep": {
+    "acceptGroup": "Accept with a prep time",
+    "acceptReadyIn": "Accept · ready in",
+    "acceptWith": "Accept, ready in {{n}} minutes",
+    "minutes": "{{n}} min",
+    "readyIn": "Ready {{time}} · in {{n}} min",
+    "readyNow": "Ready {{time}} · now",
+    "readyOverdue": "Ready {{time}} · {{n}} min overdue",
+    "arriving": "Student sees: arriving ~{{time}}",
+    "plusTen": "+10 min",
+    "markReady": "Ready now",
+    "tooManyChanges": "This order's ready time has been changed too often.",
+    "settingsTitle": "Default prep time",
+    "settingsDescription": "Pre-selected when you accept an order. Each device remembers the last time you tapped.",
+    "saved": "Saved.",
+    "loadError": "Couldn't load the prep time.",
+    "saveError": "Couldn't save. Try again."
   }
 }

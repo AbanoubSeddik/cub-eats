@@ -101,8 +101,21 @@ export const api = {
   // are rejected server-side (400), so the date picker caps at today.
   getDailyReport: (token: string, date?: string) =>
     request<DailyReport>(token, `/api/dashboard/report/daily/${date ? `?date=${encodeURIComponent(date)}` : ""}`),
-  acceptOrder: (token: string, orderId: number) =>
-    request<Order>(token, `/api/orders/${orderId}/accept/`, { method: "POST" }),
+  // prepMinutes: 5–120 (validated server-side); omitted = the restaurant's default.
+  acceptOrder: (token: string, orderId: number, prepMinutes?: number) =>
+    request<Order>(token, `/api/orders/${orderId}/accept/`, {
+      method: "POST",
+      body: JSON.stringify(prepMinutes === undefined ? {} : { prep_minutes: prepMinutes }),
+    }),
+  // "+10 min" / "Ready now" on an accepted order (rate-limited server-side).
+  adjustReadyTime: (token: string, orderId: number, change: { action: "delay"; minutes: number } | { action: "ready_now" }) =>
+    request<Order>(token, `/api/orders/${orderId}/ready-time/`, { method: "POST", body: JSON.stringify(change) }),
+  getPrepSettings: (token: string) => request<{ default_prep_minutes: number }>(token, "/api/dashboard/prep-settings/"),
+  updatePrepSettings: (token: string, defaultPrepMinutes: number) =>
+    request<{ default_prep_minutes: number }>(token, "/api/dashboard/prep-settings/", {
+      method: "PATCH",
+      body: JSON.stringify({ default_prep_minutes: defaultPrepMinutes }),
+    }),
   refuseOrder: (token: string, orderId: number, reason: string) =>
     request<Order>(token, `/api/orders/${orderId}/refuse/`, {
       method: "POST",

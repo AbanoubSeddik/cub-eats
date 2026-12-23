@@ -4,6 +4,7 @@ import { ticketedDriverSocketUrl, WS_CLOSE_FORBIDDEN, WS_CLOSE_REVOKED } from ".
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { OrderCard } from "../components/OrderCard";
+import { UpcomingPickups } from "../components/UpcomingPickups";
 import { Button, Card } from "../components/ui";
 
 // Decoupled from watchPosition's own callback frequency, which varies by
@@ -61,6 +62,8 @@ function groupByCollege(orders: Order[]): CollegeGroup[] {
 export function OrdersScreen() {
   const { auth, logout } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
+  // Bumped to refetch "Coming up" (UpcomingPickups) on relevant WS events.
+  const [upcomingVersion, setUpcomingVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
@@ -122,6 +125,7 @@ export function OrdersScreen() {
       socket.onopen = () => {
         attempt = 0;
         setConnected(true);
+        setUpcomingVersion((v) => v + 1); // catch up after a reconnect
       };
       socket.onclose = (event) => {
         if (ws === socket) ws = null;
@@ -139,7 +143,14 @@ export function OrdersScreen() {
       };
       socket.onmessage = (event) => {
         const msg = JSON.parse(event.data);
+        if (msg.event === "order.upcoming_changed") {
+          // Assigned/unassigned or the kitchen moved its ready time.
+          setUpcomingVersion((v) => v + 1);
+          return;
+        }
         if (msg.event === "order.updated") {
+          // A dispatch also takes the order out of "Coming up".
+          setUpcomingVersion((v) => v + 1);
           const incoming: Order = msg.order;
           if (incoming.status === "out_for_delivery") {
             // A fresh batch-dispatch — add it if new, or replace it if this
@@ -311,8 +322,10 @@ export function OrdersScreen() {
 
         {locationError && <p className="text-sm text-navy/40 mb-3">{locationError}</p>}
 
+        <UpcomingPickups token={auth.token} version={upcomingVersion} />
+
         {groups.length === 0 && !error && (
-          <p className="text-center text-navy/40 py-16 text-lg">No orders assigned right now.</p>
+          <p className="text-center text-navy/40 py-16 text-lg">No orders out for delivery right now.</p>
         )}
 
         <div className="space-y-6">
