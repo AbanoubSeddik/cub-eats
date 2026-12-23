@@ -35,8 +35,14 @@ class RestaurantAdmin(admin.ModelAdmin):
     # silently disabled (blank) is visible at a glance; it's editable on the
     # change form like any other field (the model's E.164 validator runs
     # there too). See CLAUDE.md's "Missed-order escalation" section.
-    list_display = ("name", "is_active", "alert_phone", image_preview, "dashboard_token")
+    list_display = ("name", "slug", "is_active", "alert_phone", image_preview, "dashboard_token")
     readonly_fields = ("dashboard_token", image_preview)
+    # Pre-fills the share-link slug from the name while *creating* a
+    # restaurant (Django only prepopulates on add, never on change — which
+    # matches the model's "never silently re-slug a renamed restaurant"
+    # rule). Leaving it blank also works: Restaurant.save() generates one.
+    prepopulated_fields = {"slug": ("name",)}
+    search_fields = ("name", "slug")
     inlines = [MenuItemInline]
     actions = [regenerate_dashboard_token]
 

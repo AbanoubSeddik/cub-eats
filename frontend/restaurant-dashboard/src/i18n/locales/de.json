@@ -264,5 +264,15 @@
     "basedOn": "Basierend auf {{n}} Bestellungen",
     "durationMinSec": "{{min}} Min. {{sec}} Sek.",
     "durationSec": "{{sec}} Sek."
+  },
+  "shareLink": {
+    "title": "Bestelllink teilen",
+    "hint": "In der WhatsApp-Gruppe posten – Studierende tippen darauf und landen direkt auf Ihrer Speisekarte in CUB Eats.",
+    "linkLabel": "Ihr Link",
+    "copy": "Link kopieren",
+    "copied": "Kopiert!",
+    "shareWhatsApp": "Auf WhatsApp teilen",
+    "loadError": "Link konnte nicht geladen werden.",
+    "message": "Bestell bei {{name}} jetzt über CUB Eats: Speisekarte ansehen, Abgabeort wählen und deine Bestellung live verfolgen.\n{{url}}"
   }
 }

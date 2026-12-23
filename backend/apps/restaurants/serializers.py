@@ -58,6 +58,17 @@ class RestaurantListSerializer(serializers.ModelSerializer):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)
 
 
+class RestaurantBySlugSerializer(RestaurantListSerializer):
+    """GET /api/restaurants/by-slug/<slug>/ — the share link's lookup.
+    Same public fields as the list (no token, nothing beyond what
+    /api/restaurants/ already exposes) plus the slug itself; the student
+    app then loads the full menu via the existing id-based endpoint, so
+    there's still exactly one menu serializer."""
+
+    class Meta(RestaurantListSerializer.Meta):
+        fields = RestaurantListSerializer.Meta.fields + ["slug"]
+
+
 class ActiveDealSerializer(serializers.ModelSerializer):
     """The subset of Deal fields safe/useful to show a student — no need
     for `restaurant` (already scoped by context) or created_at. Used both

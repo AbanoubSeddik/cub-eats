@@ -144,6 +144,13 @@ export function ProfileScreen() {
             </p>
           </Card>
 
+          <Link to="/stats" className="block mb-sm">
+            <Card className="flex items-center justify-between hover:bg-navy/5 transition-colors duration-150">
+              <span className="text-base text-navy font-medium">Your stats</span>
+              <span className="text-sm text-navy/40">Orders, favourites, habits</span>
+            </Card>
+          </Link>
+
           <Link to="/settings" className="block">
             <Card className="flex items-center justify-between hover:bg-navy/5 transition-colors duration-150">
               <span className="text-base text-navy font-medium">Settings</span>

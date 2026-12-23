@@ -264,5 +264,15 @@
     "basedOn": "{{n}} siparişe göre",
     "durationMinSec": "{{min}} dk {{sec}} sn",
     "durationSec": "{{sec}} sn"
+  },
+  "shareLink": {
+    "title": "Sipariş bağlantınızı paylaşın",
+    "hint": "WhatsApp grubunuzda paylaşın — öğrenciler dokununca doğrudan CUB Eats'teki menünüze gider.",
+    "linkLabel": "Bağlantınız",
+    "copy": "Bağlantıyı kopyala",
+    "copied": "Kopyalandı!",
+    "shareWhatsApp": "WhatsApp'ta paylaş",
+    "loadError": "Bağlantı yüklenemedi.",
+    "message": "{{name}} siparişini artık CUB Eats'ten ver: menüye göz at, teslimat noktanı seç ve siparişini canlı takip et.\n{{url}}"
   }
 }

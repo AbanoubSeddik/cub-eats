@@ -264,5 +264,15 @@
     "basedOn": "Based on {{n}} orders",
     "durationMinSec": "{{min}} min {{sec}} s",
     "durationSec": "{{sec}} s"
+  },
+  "shareLink": {
+    "title": "Share your ordering link",
+    "hint": "Post it in your WhatsApp group — students tap it and land straight on your menu in CUB Eats.",
+    "linkLabel": "Your link",
+    "copy": "Copy link",
+    "copied": "Copied!",
+    "shareWhatsApp": "Share on WhatsApp",
+    "loadError": "Couldn't load your link.",
+    "message": "Order from {{name}} on CUB Eats: see the menu, pick your drop-off and track your order live.\n{{url}}"
   }
 }

@@ -11,12 +11,14 @@ from .views import (
     DashboardMenuItemDetailView,
     DashboardMenuItemsView,
     RestaurantActiveDealView,
+    RestaurantBySlugView,
     RestaurantListView,
     RestaurantMenuView,
 )
 
 urlpatterns = [
     path("restaurants/", RestaurantListView.as_view(), name="restaurant-list"),
+    path("restaurants/by-slug/<slug:slug>/", RestaurantBySlugView.as_view(), name="restaurant-by-slug"),
     path("restaurants/<int:pk>/menu/", RestaurantMenuView.as_view(), name="restaurant-menu"),
     path("restaurants/<int:pk>/active-deal/", RestaurantActiveDealView.as_view(), name="restaurant-active-deal"),
     path("dashboard/menu-items/", DashboardMenuItemsView.as_view(), name="dashboard-menu-items"),

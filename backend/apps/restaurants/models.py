@@ -4,6 +4,8 @@ from decimal import Decimal
 from django.core.validators import RegexValidator
 from django.db import models
 
+from .slugs import SLUG_MAX_LENGTH, unique_slug
+
 # E.164: a leading "+", a non-zero country-code digit, then up to 14 more
 # digits (15 max total), no spaces/dashes. Twilio's Messages API rejects
 # anything else, so validating at write time (dashboard PATCH + Django
@@ -17,6 +19,20 @@ E164_PHONE_VALIDATOR = RegexValidator(
 
 class Restaurant(models.Model):
     name = models.CharField(max_length=150, unique=True)
+    # Public, human-readable handle for the "Order on CUB Eats" share link
+    # (<STUDENT_APP_BASE_URL>/r/<slug>) that restaurants post in their
+    # WhatsApp groups — see CLAUDE.md's "Restaurant share link" section.
+    # Auto-generated from `name` on first save when left blank (see save()),
+    # editable in Django admin. Deliberately NOT regenerated when the name
+    # changes: links already pasted into WhatsApp must keep working, so a
+    # rename is an explicit admin decision, never a side effect. Unlike
+    # dashboard_token this is not a secret — it only resolves to the same
+    # public menu anyone can already browse.
+    slug = models.SlugField(
+        max_length=SLUG_MAX_LENGTH, unique=True, blank=True,
+        help_text="Public link: /r/<slug>. Leave blank to auto-generate from the name. "
+        "Changing it breaks links already shared in WhatsApp groups.",
+    )
     is_active = models.BooleanField(default=True, help_text="Whether the restaurant is currently accepting orders")
     # Real upload support (see CLAUDE.md: no AI-generated/stock photography —
     # real photos or nothing). When neither this nor the legacy image_url
@@ -66,9 +82,28 @@ class Restaurant(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug(self.name, _TakenSlugs(exclude_pk=self.pk))
+        super().save(*args, **kwargs)
+
     def regenerate_dashboard_token(self):
         self.dashboard_token = uuid.uuid4()
         self.save(update_fields=["dashboard_token"])
+
+
+class _TakenSlugs:
+    """`in`-check against the live table for unique_slug() — one cheap
+    indexed EXISTS per candidate, only ever run on a blank-slug save.
+    (A concurrent create racing for the same slug still hits the DB unique
+    constraint and fails loudly rather than silently duplicating — fine for
+    admin-only restaurant onboarding.)"""
+
+    def __init__(self, exclude_pk=None):
+        self.exclude_pk = exclude_pk
+
+    def __contains__(self, candidate):
+        return Restaurant.objects.filter(slug=candidate).exclude(pk=self.exclude_pk).exists()
 
 
 class MenuItem(models.Model):

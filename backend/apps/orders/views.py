@@ -370,13 +370,30 @@ class DashboardWhoAmIView(APIView):
     name, so the dashboard can show "Campus Kebab House" instead of a bare
     token, and so a pasted/linked token can be validated before navigating
     into the queue screen. Also returns is_active so the queue screen's
-    open/closed toggle can render its initial state without a second call."""
+    open/closed toggle can render its initial state without a second call.
+
+    Also carries the restaurant's public share link (`slug` + ready-built
+    `share_url`, see CLAUDE.md's "Restaurant share link") for the Manage
+    tab's "Share your ordering link" card — built here from
+    settings.STUDENT_APP_BASE_URL so the dashboard never hardcodes the
+    student app's origin. `?ref=wa` is a source tag for future
+    attribution of orders that arrived via the WhatsApp link (not yet
+    persisted on Order — documented as future work)."""
 
     authentication_classes = [DashboardTokenAuthentication]
     permission_classes = [IsDashboardRestaurant]
 
     def get(self, request):
-        return Response({"id": request.user.id, "name": request.user.name, "is_active": request.user.is_active})
+        restaurant = request.user
+        return Response(
+            {
+                "id": restaurant.id,
+                "name": restaurant.name,
+                "is_active": restaurant.is_active,
+                "slug": restaurant.slug,
+                "share_url": f"{settings.STUDENT_APP_BASE_URL}/r/{restaurant.slug}?ref=wa",
+            }
+        )
 
 
 class DashboardSetActiveView(APIView):

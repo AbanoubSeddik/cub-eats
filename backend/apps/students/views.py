@@ -173,3 +173,50 @@ class PushSubscriptionView(APIView):
             },
         )
         return Response(status=status.HTTP_201_CREATED)
+
+
+class StudentStatsView(APIView):
+    """GET /api/students/me/stats/?year=2026 | ?period=all — the requesting
+    student's own delivered-order stats (Stats screen, reachable from
+    Profile). Defaults to the current local year when neither param is
+    given. Scoped strictly to request.user — there's no student id in the
+    URL to tamper with. The computation itself lives in
+    apps/orders/stats.py (compute_student_stats), deliberately shaped so a
+    future year-end "CUB Eats Wrapped" can call it with year=<that year>
+    and reuse the exact same numbers — see CLAUDE.md's "Student stats"."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
+
+    # Sanity bounds only — the service didn't exist before 2026, and an
+    # absurd year is a client bug worth a clear 400, not an empty 200.
+    MIN_YEAR = 2020
+    MAX_YEAR = 2100
+
+    def get(self, request):
+        # Imported here, not at module top: apps.orders.models imports
+        # apps.students.models, so a module-level import from this app's
+        # views would be the one place the two apps' import order matters.
+        from django.utils import timezone
+
+        from apps.orders.stats import compute_student_stats
+
+        period = request.query_params.get("period")
+        raw_year = request.query_params.get("year")
+        if period == "all":
+            if raw_year:
+                return Response({"detail": "Pass either year or period=all, not both."}, status=status.HTTP_400_BAD_REQUEST)
+            year = None
+        elif period not in (None, "", "year"):
+            return Response({"detail": "period must be 'all' or 'year'."}, status=status.HTTP_400_BAD_REQUEST)
+        elif raw_year:
+            try:
+                year = int(raw_year)
+            except ValueError:
+                return Response({"detail": "year must be a number, e.g. 2026."}, status=status.HTTP_400_BAD_REQUEST)
+            if not self.MIN_YEAR <= year <= self.MAX_YEAR:
+                return Response({"detail": "year is out of range."}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            year = timezone.localdate().year
+
+        return Response(compute_student_stats(request.user, year=year))

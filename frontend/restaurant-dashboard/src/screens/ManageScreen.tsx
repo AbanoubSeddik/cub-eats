@@ -11,6 +11,7 @@ import { DealForm } from "../components/DealForm";
 import { DealRow } from "../components/DealRow";
 import { DriverForm } from "../components/DriverForm";
 import { DriverRow } from "../components/DriverRow";
+import { ShareLinkCard } from "../components/ShareLinkCard";
 import { Card } from "../components/ui";
 import { AlertPhoneCard } from "../components/AlertPhoneCard";
 
@@ -198,6 +199,8 @@ export function ManageScreen() {
       {/* Missed-order SMS escalation — right under open/closed, since both
           are "how this restaurant receives orders" settings. */}
       <AlertPhoneCard />
+
+      <ShareLinkCard token={auth.token} />
 
       <Card>
         <div className="flex items-center justify-between mb-3">

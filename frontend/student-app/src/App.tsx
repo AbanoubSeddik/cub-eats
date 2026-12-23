@@ -12,6 +12,8 @@ import { OrderStatusScreen } from "./screens/OrderStatusScreen";
 import { OrderHistoryScreen } from "./screens/OrderHistoryScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { RestaurantLinkScreen } from "./screens/RestaurantLinkScreen";
+import { StatsScreen } from "./screens/StatsScreen";
 import { DesignSystemDemo } from "./dev/DesignSystemDemo";
 
 function App() {
@@ -46,6 +48,12 @@ function App() {
           <Route path="/history" element={<OrderHistoryScreen />} />
           <Route path="/profile" element={<ProfileScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
+          <Route path="/stats" element={<StatsScreen />} />
+
+          {/* A restaurant's public "Order on CUB Eats" share link (posted in
+              its WhatsApp group). Inside RequireAuth on purpose: logged-out
+              visitors go through OTP and come back to this same URL. */}
+          <Route path="/r/:slug" element={<RestaurantLinkScreen />} />
           <Route path="/orders/:id/confirmed" element={<OrderConfirmedScreen />} />
           <Route path="/orders/:id" element={<OrderStatusScreen />} />
         </Route>

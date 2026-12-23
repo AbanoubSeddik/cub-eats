@@ -1268,6 +1268,99 @@ driver 1, €18.00; placed→accepted average 3 min 50 s, max 10 min; accepted�
 €26.70 order never appeared. Also checked: the Arabic RTL rendering, and both the A4 and the
 80mm print output as printed PDFs.
 
+## Restaurant share link ("Order on CUB Eats" for WhatsApp groups)
+
+**DONE.** Restaurants already take orders in WhatsApp groups; this gives them a link to post there
+that moves students onto the app without asking them to find anything.
+
+- **`Restaurant.slug`** — public, human-readable, unique (`SlugField`, max 60). Auto-generated
+  from the name on first save when blank (`apps/restaurants/slugs.py`: ASCII `slugify`, `-2`/`-3`
+  suffixes on collision, `restaurant` fallback for names that slugify to nothing, e.g. all-Arabic).
+  **Never regenerated on rename** — links already pasted into WhatsApp must keep working; changing
+  it is an explicit admin edit (admin: editable, prepopulated from the name on *add* only, shown in
+  the list, searchable). Migrations: `restaurants/0010_restaurant_slug` (nullable) →
+  `0011_backfill_restaurant_slugs` (RunPython, pk order so the oldest keeps the bare slug) →
+  `0012_restaurant_slug_unique` — same 3-step split as `students/0003–0005` (referral codes).
+- **Lookup:** `GET /api/restaurants/by-slug/<slug>/` — `AllowAny`, read-only, same exposure as the
+  existing public list/menu endpoints (public fields + `slug`, no token). Case-insensitive in effect
+  (lowercased before lookup). Closed restaurants resolve (with `is_active: false`); unknown → 404.
+- **Config:** `STUDENT_APP_BASE_URL` (settings + `.env.example`, default `http://localhost:5173`).
+  `GET /api/dashboard/me/` now also returns `slug` and a ready-built
+  `share_url = <STUDENT_APP_BASE_URL>/r/<slug>?ref=wa` — the dashboard never hardcodes the origin.
+  **Must be set to the real student-app domain before restaurants share links**, otherwise they hand
+  out localhost URLs.
+- **Student app `/r/:slug`** (`RestaurantLinkScreen`, under `RequireAuth`): logged-out visitors are
+  bounced to `/login` with the full URL as `from` (existing mechanism) and land back on it after
+  OTP + name step. Open restaurant → immediate `<Navigate replace>` to `/restaurants/:id` (no
+  interstitial). Closed → "X is closed right now" card with **Browse open restaurants** (primary)
+  + **See X's menu** (secondary). Unknown slug → "We couldn't find that restaurant" + Browse.
+  Network error → retry + browse. Routing change is two additive `<Route>`s in `App.tsx`.
+- **Dashboard Manage tab:** `ShareLinkCard` (self-contained, one line in `ManageScreen`): the link
+  (`dir="ltr"` so it isn't bidi-scrambled in Arabic), **Share on WhatsApp**
+  (`https://wa.me/?text=<encoded message + link>` — no number, so WhatsApp opens its chat picker and
+  staff choose the group) and **Copy link** (clipboard, visible-fallback pattern). Prefilled
+  message is in the dashboard's current language (`shareLink.message`, EN/DE/TR/AR —
+  machine-drafted like the rest; DE addresses staff with *Sie* in the UI but students with *du* in
+  the message). **Colour call:** the WhatsApp button is Mobility Blue (this card's CTA), not
+  WhatsApp green — green is reserved for order states.
+- **Source tag — partial, rest is future work.** Links carry `?ref=wa`; `RestaurantLinkScreen`
+  records `{ref, slug, restaurant_id, at}` in `sessionStorage["cubeats.orderSource"]`. Nothing reads
+  it yet: counting orders from the link needs an `Order.source` field + sending it from checkout
+  (`POST /api/orders/`). Deliberately not done here to stay out of checkout (concurrently being
+  changed for group orders/delivery slots); the later change is checkout + one field.
+- **Tests:** `apps/restaurants/tests_share_link.py` — generation, punctuation/umlaut folding,
+  collision suffixes, non-Latin fallback, explicit slug kept, rename keeps slug, by-slug API
+  (fields, case, closed, 404, read-only), `share_url` from settings, and the real 0009→0011 backfill
+  via `MigrationExecutor`.
+- **Verified live** (real Postgres/runserver/Vite, headless Chrome via CDP; only the two Twilio
+  Verify calls stubbed in-process, per HANDOFF): logged-out `/r/wok-this-way?ref=wa` → `/login` →
+  phone → code → name step → landed on `/restaurants/1` with the source recorded; closed
+  restaurant card + "Browse open restaurants" → `/restaurants`; unknown slug card; `/r/Wok-This-Way`
+  resolved. Dashboard card rendered in all 4 languages (RTL layout in Arabic, URL stays LTR), and
+  each `wa.me` href decoded to the right localized message + link. **Not verified:** the actual
+  WhatsApp handoff on a phone (headless, no WhatsApp) and clipboard write (headless permission).
+
+## Student stats
+
+**DONE.** A **Stats** screen (`/stats`, linked from Profile) over
+`GET /api/students/me/stats/?year=2026 | ?period=all` (default: current local year; bad
+year/period → 400; student token required → 403 without).
+
+- **Numbers** (`apps/orders/stats.py`, `compute_student_stats(student, year=None)`): delivered
+  orders only (never refused/cancelled/expired or still in flight); strictly `request.user` (no id
+  in the URL). Response: `period`, `delivered_orders`, `spent` (`food_net` / `service_fees` /
+  `total`, decimal strings, EUR), `favourite_restaurant` (most delivered orders; tie → most
+  recently ordered from), `top_dishes` (top 3 by quantity, grouped by frozen name; a bundle counts
+  as itself — unlike restaurant Analytics, which expands bundles for stock), `most_common_hour`,
+  `most_common_weekday` (ISO 1=Mon…7=Sun; ties → smaller value, deterministic), `drop_offs` (per
+  college with its colour, all custom addresses in one bucket), `first_order_at` (first in the
+  period), `longest_weekly_streak` (consecutive Mon–Sun weeks, crosses New Year correctly). All
+  time-of-day/year logic uses `placed_at` in Europe/Berlin (00:30 on 1 Jan counts for the new year).
+- **Single source of truth for money:** `apps/orders/totals.py` — shared with the end-of-day report, which uses its ORM form (`with_totals`); stats uses the Python helpers (`food_subtotal`, `food_net`,
+  `service_fee`) — snapshotted `OrderItem.price × quantity` minus frozen `Order.discount_amount`,
+  plus `Order.service_fee_amount` (0 when a referral credit covered it). Use it for any future
+  money aggregate instead of re-deriving. (`place_order()` computes the same formula from
+  sellables before items exist; left untouched to avoid conflicts.)
+- **"CUB Eats Wrapped" reuse:** the year-end Wrapped should call this same endpoint with
+  `?year=<year>` (or `compute_student_stats(student, year=…)` server-side) and render from it —
+  every field is already period-scoped. Add new fields there rather than a parallel computation.
+- **UI:** "This year / All time" segmented control (Navy-solid selection, like checkout's cash/card
+  chips — a choice, not a CTA), each period fetched once and cached. Cards: orders delivered +
+  first order date; spent with an honest breakdown ("Food — paid to restaurants, after deals" vs
+  "CUB Eats service fees"); favourite restaurant (→ menu); top dishes; usual time/day; "Where it
+  went" with college-colour dots (drop-off context, so allowed); streak (only shown if > 1 week).
+  Empty state: "No delivered orders in <year> yet" + **Find something to eat** (+ **See all time**
+  on the year view). No animation beyond existing patterns.
+- **Tests:** `apps/students/tests_stats.py` — hand-computed fixture (3 delivered 2026 orders with a
+  deal discount, a credit-covered fee and a bundle; one of every non-delivered status with ×100
+  quantities; a 2025 order; another student's ×500 order): year/all-time/2025 totals, tie-breaks,
+  Berlin year boundary, streak across New Year, empty state, other student never included,
+  unauthenticated / bad token / restaurant token rejected, bad params → 400.
+- **Verified live:** seeded orders for a real student; `/profile` → **Your stats** → numbers
+  rendered matched hand-computed values (2026: 3 orders, €41.85 food + €1.50 fees = €43.35; all
+  time: 4, €44.35 + €2.25 = €46.60, favourite flips to Bella Burger by the recency tie-break); empty
+  state checked with a zero-order student.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope

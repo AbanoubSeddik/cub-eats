@@ -68,6 +68,10 @@ export interface WhoAmI {
   id: number;
   name: string;
   is_active: boolean;
+  // Public "Order on CUB Eats" link for the restaurant's WhatsApp group —
+  // built server-side from STUDENT_APP_BASE_URL (never hardcoded here).
+  slug: string;
+  share_url: string;
 }
 
 export interface MenuItem {

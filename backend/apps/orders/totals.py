@@ -28,8 +28,16 @@ part of either: it's paid online to the platform via Stripe, never to the
 restaurant/driver at the door, so it doesn't belong in what the
 restaurant collects or reconciles.
 
-Exposed as ORM expressions (not a Python property) so callers aggregate in
-the database instead of loading every order + item row into Python.
+Two equivalent forms of the same definition live here, so there is still
+exactly one place to change it:
+
+- ORM expressions (`with_totals`, `food_subtotal_expression`) for callers
+  that aggregate in the database, e.g. the end-of-day report.
+- Python helpers (`food_subtotal`, `food_net`, `service_fee`) for callers
+  that already hold prefetched orders, e.g. student stats (which, unlike
+  the restaurant-side figures, also adds the service fee the student paid).
+
+If the definition changes, change both forms together.
 """
 
 from decimal import Decimal
@@ -66,3 +74,25 @@ def with_totals(queryset):
     return queryset.annotate(food_subtotal=food_subtotal_expression()).annotate(
         net_total=ExpressionWrapper(F("food_subtotal") - F("discount_amount"), output_field=MONEY_FIELD)
     )
+
+
+# --- Python-side helpers (see module docstring) ---------------------------
+
+ZERO_DECIMAL = Decimal("0.00")
+
+
+def food_subtotal(order) -> Decimal:
+    """Sum of snapshotted line price × quantity, before any deal. Uses
+    `order.items.all()` so a caller's prefetch_related("items") is honoured
+    (no extra query per order)."""
+    return sum((item.price * item.quantity for item in order.items.all()), ZERO_DECIMAL)
+
+
+def food_net(order) -> Decimal:
+    """What the student owed the restaurant for food: subtotal minus the
+    frozen deal discount, never negative."""
+    return max(food_subtotal(order) - (order.discount_amount or ZERO_DECIMAL), ZERO_DECIMAL)
+
+
+def service_fee(order) -> Decimal:
+    return order.service_fee_amount or ZERO_DECIMAL
