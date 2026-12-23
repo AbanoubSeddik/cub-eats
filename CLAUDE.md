@@ -2040,6 +2040,48 @@ CSV), `templates/admin/metrics/dashboard.html` (extends `admin/base_site.html`),
   are a guess at the card mix (premium/non-EEA cards cost more); `capture_failed` rows never leave
   the health list; no founder-facing alerting (e-mail/SMS) — the page has to be opened.
 
+## Student app error boundaries
+
+**DONE.** A render error anywhere (e.g. inside the Stripe Payment Element) used to blank the whole
+app. The app uses `<BrowserRouter>`, not a data router, so there is no route `errorElement`; the
+boundaries below are the whole safety net.
+
+- **`components/ErrorBoundary.tsx`**: own ~40-line class component (no `react-error-boundary`
+  dependency) with a `fallback({ error, reset })` render prop. `reset` re-keys the children, so
+  "Try again" is a real re-mount, not a re-render.
+- **Top level (`main.tsx`)**: wraps everything, including the providers and router, so the
+  fallback (`AppCrashFallback`) navigates with `window.location`. The cart is in localStorage and
+  survives. It shows a short apology, **Try again** and **Go to restaurants**, plus **View my orders**
+  on `/checkout`, `/g/:code/checkout`, `/orders/*` and `/history`. If the error is a failed
+  lazy-chunk load (`isChunkLoadError`, i.e. a stale tab after a deploy) or the device is offline,
+  it shows **Reload** instead. The error text and stack are never shown to the user.
+- **Payment step (`CheckoutScreen`)**: a scoped boundary around `<Elements>` only. Its fallback
+  (`PaymentFormFallback`) says "Payment form failed to load" and offers **Try again** and, on
+  Pay now, **Pay on delivery instead**. Retry swaps in a fresh `loadStripe()` promise (stripe-js
+  clears a failed load, so Stripe.js really is re-fetched) and bumps `paymentAttempt`, which re-keys
+  the boundary so Elements and PaymentElement re-mount. The cart and the intent are untouched.
+  `StripeLoadGuard` re-throws a rejected `loadStripe()` (blocked or offline Stripe.js) into this
+  boundary. Without it, react-stripe-js swallows the rejection and the form just stays blank.
+  `PaymentStep` itself is unchanged. Its PaymentElement `onLoadError` could also feed this later.
+- **`lib/clientErrors.ts`**: `installGlobalErrorHandlers()` (`window` `error`,
+  `unhandledrejection` and `vite:preloadError`) and both boundaries call `reportClientError()`.
+  This is **log-only**: `console.error` in dev, nothing in prod. There is a TODO to wire in a real
+  reporting backend later, without tokens or phone numbers in the payload.
+- **Dev test hook**: add `?devCrash=app` (any route) or `?devCrash=payment` (checkout payment step)
+  to the URL. `lib/devCrash.ts` keeps throwing until a boundary has committed its fallback, and is
+  disarmed after that, so retry visibly recovers. It is gated on `import.meta.env.DEV`. The
+  production bundle was grep-verified to contain no trace of it.
+- **Verified live** (Vite dev on 127.0.0.1:5331, headless Chrome over CDP, backend API mocked at
+  the network layer):
+  - Both fallbacks rendered and "Try again" recovered.
+  - The checkout-route crash showed **View my orders**, which went to `/history`.
+  - With js.stripe.com blocked, the inline payment fallback appeared while the checkout and the
+    cart line stayed on screen. Allowing Stripe and tapping Try again re-fetched Stripe.js and
+    mounted a fresh Payment Element iframe.
+  - "Pay on delivery instead" switched Pay now to Cash, got a new fee intent and mounted a fresh
+    Element.
+  - The cart was intact in localStorage throughout.
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only
