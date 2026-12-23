@@ -190,6 +190,7 @@ asgiref==3.14.0 \
     #   channels-redis
     #   daphne
     #   django
+    #   django-axes
     #   django-cors-headers
 attrs==26.1.0 \
     --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309 \
@@ -681,8 +682,13 @@ django==5.2.20 \
     # via
     #   -r requirements.txt
     #   channels
+    #   django-axes
     #   django-cors-headers
     #   djangorestframework
+django-axes==8.3.1 \
+    --hash=sha256:d57e923c0ba33cf45275253dd1313c3a3ff04bec686b38d677beb2b3d43c7bcd \
+    --hash=sha256:f7887582fd12713064f1602091ff6152752becae5e891a15bf802746cab0f51a
+    # via -r requirements.txt
 django-cors-headers==4.9.0 \
     --hash=sha256:15c7f20727f90044dcee2216a9fd7303741a864865f0c3657e28b7056f61b449 \
     --hash=sha256:fe5d7cb59fdc2c8c646ce84b727ac2bca8912a247e6e68e1fb507372178e59e8

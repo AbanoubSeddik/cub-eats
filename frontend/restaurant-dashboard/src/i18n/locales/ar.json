@@ -91,7 +91,11 @@
     "loadError": "تعذّر تحميل سجل الطلبات.",
     "empty": "لا توجد طلبات مطابقة.",
     "driver": "السائق: {{name}}",
-    "declineMessage": "رأى الطالب: \"{{message}}\""
+    "declineMessage": "رأى الطالب: \"{{message}}\"",
+    "loadMore": "عرض الطلبات الأقدم",
+    "loadingMore": "جارٍ التحميل…",
+    "loadMoreError": "تعذّر تحميل المزيد من الطلبات.",
+    "phoneMaskedHint": "تُخفى أرقام الهواتف في الطلبات التي مضى عليها أكثر من أسبوع."
   },
   "analytics": {
     "topItems": "الأكثر طلبًا",

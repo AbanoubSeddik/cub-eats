@@ -35,8 +35,10 @@ export function RestaurantsScreen() {
   useEffect(() => {
     if (!auth) return;
     api
-      .getOrderHistory(auth.token)
-      .then((orders: OrderHistoryEntry[]) => setUsual(computeUsual(orders)))
+      // The most recent 50 orders are plenty to spot a habit (the history
+      // endpoint is paginated now; "usual" never needed the full archive).
+      .getOrderHistory(auth.token, 1, 50)
+      .then((page) => setUsual(computeUsual(page.results as OrderHistoryEntry[])))
       .catch(() => {}); // silent -- this is a bonus shortcut, not core functionality
   }, [auth]);
 

@@ -87,7 +87,11 @@
     "loadError": "Sipariş geçmişi yüklenemedi.",
     "empty": "Eşleşen sipariş yok.",
     "driver": "Sürücü: {{name}}",
-    "declineMessage": "Öğrencinin gördüğü: \"{{message}}\""
+    "declineMessage": "Öğrencinin gördüğü: \"{{message}}\"",
+    "loadMore": "Daha eski siparişleri göster",
+    "loadingMore": "Yükleniyor…",
+    "loadMoreError": "Daha fazla sipariş yüklenemedi.",
+    "phoneMaskedHint": "Bir haftadan eski siparişlerde telefon numaraları gizlenir."
   },
   "analytics": {
     "topItems": "En çok sipariş edilen ürünler",

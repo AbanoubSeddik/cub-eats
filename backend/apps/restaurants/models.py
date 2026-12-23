@@ -1,8 +1,11 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
+from django.db.models import Q
+
+from apps.core.images import validate_image_upload
 
 from .slugs import SLUG_MAX_LENGTH, unique_slug
 from .tokens import new_token
@@ -39,7 +42,7 @@ class Restaurant(models.Model):
     # real photos or nothing). When neither this nor the legacy image_url
     # below is set, the frontend renders a typographic identity treatment
     # instead.
-    image = models.ImageField(upload_to="restaurants/", null=True, blank=True)
+    image = models.ImageField(upload_to="restaurants/", null=True, blank=True, validators=[validate_image_upload])
     # Legacy — predates real upload support. Kept, not backfilled/migrated,
     # so any restaurant seeded with a URL before uploads existed keeps
     # working; `image` above takes priority when both are set (see
@@ -172,11 +175,20 @@ class _TakenSlugs:
 class MenuItem(models.Model):
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="menu_items")
     name = models.CharField(max_length=150)
-    price = models.DecimalField(max_digits=6, decimal_places=2)
+    # Strictly positive (M2): a negative price used to be accepted and
+    # produced a negative order subtotal. Enforced at three layers — this
+    # validator (admin/full_clean), the dashboard serializer's min_value,
+    # and the DB CheckConstraint below (anything bypassing both).
+    price = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
     is_available = models.BooleanField(default=True)
-    image = models.ImageField(upload_to="menu_items/", null=True, blank=True)
+    image = models.ImageField(upload_to="menu_items/", null=True, blank=True, validators=[validate_image_upload])
     # Legacy — same reasoning as Restaurant.image_url above.
     image_url = models.URLField(max_length=500, null=True, blank=True, help_text="Legacy — use the Image upload field instead.")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(price__gt=0), name="menuitem_price_positive"),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.restaurant.name})"
@@ -217,6 +229,7 @@ class Deal(models.Model):
     discount_type = models.CharField(max_length=10, choices=DiscountType.choices)
     discount_value = models.DecimalField(
         max_digits=6, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
         help_text="Percentage (0-100) or flat EUR amount, depending on discount_type.",
     )
     starts_at = models.DateTimeField()
@@ -225,6 +238,16 @@ class Deal(models.Model):
 
     class Meta:
         ordering = ["-starts_at"]
+        # Same rules DashboardDealWriteSerializer already validates, now
+        # also guaranteed by the DB (M2): value > 0, and a percentage never
+        # above 100.
+        constraints = [
+            models.CheckConstraint(condition=Q(discount_value__gt=0), name="deal_discount_value_positive"),
+            models.CheckConstraint(
+                condition=~Q(discount_type="percentage") | Q(discount_value__lte=100),
+                name="deal_percentage_at_most_100",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.title} ({self.restaurant.name})"
@@ -275,13 +298,18 @@ class Bundle(models.Model):
 
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="bundles")
     name = models.CharField(max_length=150)
-    price = models.DecimalField(max_digits=6, decimal_places=2)
+    price = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
     is_available = models.BooleanField(default=True)
     starts_at = models.DateTimeField(null=True, blank=True, help_text="Optional visibility window — set together with ends_at, or left null.")
     ends_at = models.DateTimeField(null=True, blank=True, help_text="Optional visibility window — set together with starts_at, or left null.")
-    image = models.ImageField(upload_to="bundles/", null=True, blank=True)
+    image = models.ImageField(upload_to="bundles/", null=True, blank=True, validators=[validate_image_upload])
     # Legacy — same reasoning as Restaurant.image_url/MenuItem.image_url above.
     image_url = models.URLField(max_length=500, null=True, blank=True, help_text="Legacy — use the Image upload field instead.")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(price__gt=0), name="bundle_price_positive"),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.restaurant.name})"
