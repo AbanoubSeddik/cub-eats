@@ -35,6 +35,11 @@ class Restaurant(models.Model):
         "Changing it breaks links already shared in WhatsApp groups.",
     )
     is_active = models.BooleanField(default=True, help_text="Whether the restaurant is currently accepting orders")
+    # Short public blurb ("Turkish grill, open late"), shown to students on
+    # the menu. Collected by the self-service onboarding wizard (see
+    # apps/onboarding and CLAUDE.md's "Restaurant self-service onboarding");
+    # optional, blank for restaurants created before it existed.
+    description = models.CharField(max_length=200, blank=True, default="")
     # Real upload support (see CLAUDE.md: no AI-generated/stock photography —
     # real photos or nothing). When neither this nor the legacy image_url
     # below is set, the frontend renders a typographic identity treatment

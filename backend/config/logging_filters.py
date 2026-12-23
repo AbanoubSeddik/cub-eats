@@ -9,7 +9,10 @@ _GROUP_CODE_RE = re.compile(r"(/groups/)[A-Za-z0-9_-]{8,16}")
 # WebSocket tickets (`?ticket=…`, apps/realtime/tickets.py). Single-use and
 # ≤60 s, so a logged one is already worthless — redacted anyway as
 # defence in depth — plus a legacy magic-link token in a query string.
-_QUERY_SECRET_RE = re.compile(r"((?:[?&]|\b)(?:ticket|token|t)=)[^&\s\"']+")
+# Restaurant invite links (`/join#i=<token>`, apps/onboarding) — the
+# fragment never reaches a server, but a pasted link can end up in a log
+# line; `i=` / `invite=` are scrubbed like `t=`.
+_QUERY_SECRET_RE = re.compile(r"((?:[?&#]|\b)(?:ticket|token|t|invite|i)=)[^&\s\"']+")
 
 
 def _redact(value):
