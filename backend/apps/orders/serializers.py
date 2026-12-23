@@ -1,4 +1,5 @@
 import decimal
+import math
 
 from django.conf import settings
 from django.db.models import Q
@@ -15,6 +16,20 @@ from .models import Order, OrderItem, OrderSource, PaymentMethod
 from .totals import amount_to_collect, food_net
 
 
+# Upper bound for every client-supplied primary key (BigAutoField range) —
+# an out-of-range id is a clean 400, never a database error.
+MAX_DB_ID = 2**63 - 1
+
+
+def validate_coordinates(lat, lng):
+    """Finite and on the globe — FloatField happily parses "NaN"/"Infinity"
+    (and NaN slips past the geofence: `NaN > 15` is False, then the save
+    500s). Raises ValidationError."""
+    for name, value, limit in (("custom_lat", lat, 90), ("custom_lng", lng, 180)):
+        if not math.isfinite(value) or not -limit <= value <= limit:
+            raise serializers.ValidationError({name: "Invalid coordinate."})
+
+
 def validate_drop_off(attrs):
     """Exactly-one-of drop_point_id / (custom_lat, custom_lng), rounding
     and the authoritative geofence check — shared by OrderCreateSerializer
@@ -28,6 +43,7 @@ def validate_drop_off(attrs):
             "Specify exactly one of drop_point_id or a custom location (custom_lat and custom_lng)."
         )
     if has_custom:
+        validate_coordinates(attrs["custom_lat"], attrs["custom_lng"])
         # Round to the model's actual stored precision (6 places) here,
         # once, rather than at every downstream read site — see
         # OrderCreateSerializer's custom_lat comment for why input parsing (FloatField)
@@ -86,10 +102,14 @@ class OrderItemInputSerializer(serializers.Serializer):
     # item or a bundle (a bundle is one sellable unit, never a detection
     # layer over its own constituents — see models.OrderItem's docstring),
     # never both and never neither.
-    menu_item_id = serializers.IntegerField(required=False, allow_null=True, default=None)
-    bundle_id = serializers.IntegerField(required=False, allow_null=True, default=None)
-    quantity = serializers.IntegerField(min_value=1)
-    notes = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
+    menu_item_id = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=MAX_DB_ID)
+    bundle_id = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=MAX_DB_ID)
+    # Bounded (security hardening M1): an unbounded quantity 500'd on save
+    # (integer out of range) — after the payment had been verified.
+    quantity = serializers.IntegerField(min_value=1, max_value=settings.ORDER_MAX_LINE_QUANTITY)
+    notes = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, default="", max_length=settings.ORDER_NOTES_MAX_LENGTH,
+    )
 
     def validate(self, attrs):
         if (attrs.get("menu_item_id") is None) == (attrs.get("bundle_id") is None):
@@ -101,12 +121,12 @@ class OrderCreateSerializer(serializers.Serializer):
     # No student field: the view resolves the student from the
     # authenticated request (StudentTokenAuthentication) instead of trusting
     # a client-supplied phone number.
-    restaurant_id = serializers.IntegerField()
+    restaurant_id = serializers.IntegerField(min_value=1, max_value=MAX_DB_ID)
     # Exactly one of drop_point_id OR (custom_lat + custom_lng) must be
     # given — see validate() below. custom_address is optional even when a
     # custom location is used (a bare pin-drop with no reverse-geocoded
     # label yet is still a valid, if less friendly, order).
-    drop_point_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    drop_point_id = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=MAX_DB_ID)
     # FloatField, not DecimalField — real bug caught live, twice. First:
     # Photon routinely returns 7 decimal places (e.g. 53.0831456), and DRF's
     # DecimalField.validate_precision() unconditionally *rejects* (its
@@ -124,24 +144,27 @@ class OrderCreateSerializer(serializers.Serializer):
     # shows up next, so FloatField — no digit-count validation of any
     # kind — sidesteps the whole class of bug; validate() below converts
     # to Decimal and rounds down to the model's real 6-place storage
-    # precision itself, same as before.
+    # precision itself, same as before. Finite + in range: see
+    # validate_coordinates (NaN used to bypass the geofence).
     custom_lat = serializers.FloatField(required=False, allow_null=True, default=None)
     custom_lng = serializers.FloatField(required=False, allow_null=True, default=None)
-    custom_address = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
+    custom_address = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, default="", max_length=settings.ORDER_ADDRESS_MAX_LENGTH,
+    )
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
     # Optional: absent/blank when the service fee is fully covered by a
     # referral credit instead of charged via Stripe — see PlaceOrderView,
     # which decides this server-side from the student's own credit balance,
     # never from a client-supplied flag.
-    payment_intent_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
-    items = OrderItemInputSerializer(many=True, allow_empty=False)
+    payment_intent_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None, max_length=255)
+    items = OrderItemInputSerializer(many=True, allow_empty=False, max_length=settings.ORDER_MAX_LINES)
     # Batched delivery slot (see restaurants.models.DeliverySlot) — both
     # absent/null = ASAP (the default, unchanged behaviour), or both set:
     # the slot id plus the specific occurrence the student picked from
     # GET /api/restaurants/<id>/slots/. Re-validated in validate() below
     # (belongs to this restaurant, active, not past cutoff, today/tomorrow)
     # — never trusted just because the client was offered it a minute ago.
-    delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=MAX_DB_ID)
     scheduled_for = serializers.DateTimeField(required=False, allow_null=True, default=None)
     # Attribution tag (OrderSource) — see validate_source.
     source = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="", max_length=20)
@@ -226,8 +249,8 @@ class PaymentIntentRequestSerializer(serializers.Serializer):
     server-side (never a client-supplied amount)."""
 
     mode = serializers.ChoiceField(choices=["service_fee", "pay_now"], default="service_fee")
-    restaurant_id = serializers.IntegerField()
-    items = OrderItemInputSerializer(many=True, required=False)
+    restaurant_id = serializers.IntegerField(min_value=1, max_value=MAX_DB_ID)
+    items = OrderItemInputSerializer(many=True, required=False, max_length=settings.ORDER_MAX_LINES)
 
     def validate_restaurant_id(self, value):
         try:
@@ -247,7 +270,7 @@ class PaymentIntentRequestSerializer(serializers.Serializer):
 
 
 class OrderRefuseSerializer(serializers.Serializer):
-    reason = serializers.CharField(required=False, allow_blank=True, default="")
+    reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
 
 
 class OrderItemSerializer(serializers.ModelSerializer):

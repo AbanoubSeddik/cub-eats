@@ -1,9 +1,16 @@
+from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
 from apps.locations.models import DropPoint
-from apps.orders.serializers import DropPointSummarySerializer, OrderItemInputSerializer, validate_drop_off, validate_slot_choice
+from apps.orders.serializers import (
+    MAX_DB_ID,
+    DropPointSummarySerializer,
+    OrderItemInputSerializer,
+    validate_drop_off,
+    validate_slot_choice,
+)
 from apps.restaurants.models import Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
 
@@ -32,14 +39,14 @@ class GroupCreateSerializer(serializers.Serializer):
     an optional delivery slot. `items` optionally seeds the cart with the
     host's own lines (e.g. carried over from their solo cart)."""
 
-    restaurant_id = serializers.IntegerField()
-    drop_point_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    restaurant_id = serializers.IntegerField(min_value=1, max_value=MAX_DB_ID)
+    drop_point_id = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=MAX_DB_ID)
     custom_lat = serializers.FloatField(required=False, allow_null=True, default=None)
     custom_lng = serializers.FloatField(required=False, allow_null=True, default=None)
     custom_address = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="", max_length=255)
-    delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=MAX_DB_ID)
     scheduled_for = serializers.DateTimeField(required=False, allow_null=True, default=None)
-    items = OrderItemInputSerializer(many=True, required=False, default=list)
+    items = OrderItemInputSerializer(many=True, required=False, default=list, max_length=settings.GROUP_MAX_CART_LINES)
 
     def validate_restaurant_id(self, value):
         try:
@@ -65,7 +72,7 @@ class GroupUpdateSerializer(serializers.Serializer):
     """PATCH /api/groups/<code>/ (host only) — change the proposed delivery
     slot. Both null = ASAP."""
 
-    delivery_slot_id = serializers.IntegerField(allow_null=True)
+    delivery_slot_id = serializers.IntegerField(allow_null=True, min_value=1, max_value=MAX_DB_ID)
     scheduled_for = serializers.DateTimeField(allow_null=True)
 
     def validate(self, attrs):
@@ -97,7 +104,7 @@ class CartLineAddSerializer(OrderItemInputSerializer):
 class CartLineUpdateSerializer(serializers.Serializer):
     """PATCH a member's own line. quantity 0 deletes the line."""
 
-    quantity = serializers.IntegerField(min_value=0, required=False)
+    quantity = serializers.IntegerField(min_value=0, max_value=settings.GROUP_MAX_LINE_QUANTITY, required=False)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=200)
 
 
@@ -108,9 +115,9 @@ class GroupCheckoutSerializer(serializers.Serializer):
     the solo order payload (payment_method/payment_intent_id/slot), so
     the student app's checkout step is shared between the two."""
 
-    payment_method = serializers.CharField()
-    payment_intent_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
-    delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    payment_method = serializers.CharField(max_length=20)
+    payment_intent_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None, max_length=255)
+    delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1, max_value=MAX_DB_ID)
     scheduled_for = serializers.DateTimeField(required=False, allow_null=True, default=None)
     source = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="", max_length=20)
 
