@@ -31,8 +31,9 @@ WebSocket/MQTT device clients, or print-job payloads. That work happens in a sep
 stops at `out_for_delivery` for now (see State Machine below).
 
 **Admin panel is deferred — partially un-deferred.** Founder-facing cross-restaurant monitoring/
-analytics is now built as a Django-admin page (see "Founder metrics dashboard"), and restaurant *onboarding* (creating a new Restaurant row, issuing its
-dashboard_token) still happens via Django admin, not self-service. But a restaurant managing its
+analytics is now built as a Django-admin page (see "Founder metrics dashboard"), and restaurant *onboarding* is now
+self-service from a founder-issued invite link (see "Restaurant self-service onboarding"; creating a
+Restaurant directly in Django admin still works too). But a restaurant managing its
 *own* existing data — its menu items, its open/closed status, its rush-hour alerts — is now
 self-service via the dashboard's Manage tab (see Restaurant dashboard section below). This was a
 deliberate, scoped un-deferral: the founder-facing piece of the original admin panel idea stays
@@ -2531,6 +2532,132 @@ choosing a prep time; everyone downstream sees the resulting ready time and an a
   report window measured from `delivered_at`; rejected reports excluded from restaurant numbers;
   no restaurant notification/reply channel for reports; no auto-escalation of old open reports
   (use the age filter daily); credit goes to the reporter (a group member can receive it).
+
+## Restaurant self-service onboarding
+
+**DONE.** Replaces "the founder creates every `Restaurant` in Django admin and hands over the
+token". New app **`apps/onboarding/`** (models, services, visibility rule, admin, API) + the
+dashboard's **`/join`** wizard. Creating a restaurant directly in admin still works exactly as before.
+
+- **Invites (founder, Django admin → Restaurant onboarding → Restaurant invites → "Create restaurant
+  invite").** Fields: optional pre-filled restaurant name, contact name/phone/e-mail, internal note,
+  "Valid for (days)" (default `RESTAURANT_INVITE_DEFAULT_DAYS` = 7, max `RESTAURANT_INVITE_MAX_DAYS`
+  = 30). Saving shows the link **once** as an admin message:
+  `<DASHBOARD_APP_BASE_URL>/join#i=<token>` (same `_show_link_once` pattern as dashboard/driver
+  links). `RestaurantInvite` stores only `token_hash` (SHA-256 of a UUID4 via
+  `apps/restaurants/tokens.py`). List: status column (pending/used/expired/revoked — `used` wins
+  over expiry), status filter, linked restaurant, **Revoke** action. Invites can't be deleted
+  (audit trail; revoke instead), and after creation only the note is editable. Needs staff +
+  `onboarding.add_restaurantinvite` (superusers implicit).
+- **API** (`/api/onboarding/…`):
+  - `POST invites/check/ {invite}` → `{prefill_name, expires_at}` and
+  - `POST invites/redeem/` (JSON or multipart: `invite, name, description, is_active, alert_phone,
+    image`) → 201 `{token, login_url, share_url, restaurant}` — the only time the new dashboard
+    token exists in plaintext. Both are **PUBLIC routes on purpose** (`authentication_classes = []`,
+    `AllowAny`, listed in `apps/core/tests/test_route_walk.py` `PUBLIC_ROUTES` with the reason): the
+    invite in the body is the credential. POST so the token is never in a URL.
+  - Every invalid invite (unknown, garbage, expired, used, revoked, missing) gets the **same** 400
+    `{"detail": "This invite link is not valid any more…", "code": "invite_invalid"}` — no oracle.
+    Field errors (name taken — case-insensitive —, bad alert phone, bad photo) are returned per field
+    and don't consume the invite; names are public anyway.
+  - Throttle `onboarding_invite_ip` (`ONBOARDING_INVITE_RATE_IP`, default 20/h), one bucket shared by
+    check + redeem, keyed on `REMOTE_ADDR` unless `NUM_PROXIES` is set (reuses
+    `PaymentIntentIPThrottle`'s identity rule, so a forged `X-Forwarded-For` doesn't reset it).
+  - Restaurant-token endpoints: `GET me/` (created_via_invite, wizard_completed_at, listed_at,
+    restaurant summary, progress, `features.menu_import`; never a token), `PATCH me/profile/`
+    (name/description/photo — step 1 revisited), `POST me/complete/`.
+- **Redemption is atomic and race-safe** (`services.redeem_invite`): one transaction holding
+  `SELECT … FOR UPDATE` on the invite row → re-check status → name check → create `Restaurant` +
+  `RestaurantOnboarding(source=invite, invite=…)` → `used_at`. A second tab blocks on the lock, then
+  sees it used → generic error. `RestaurantOnboarding.invite` is a OneToOne, so the DB itself
+  refuses a second restaurant per invite (the test suite confirmed it catches the race even with
+  the lock removed). Name uniqueness lost between check and insert → savepoint → "name taken".
+- **Step-1 fields reuse existing rules:** `alert_phone` = the Manage tab's toll-fraud-safe
+  normalization (`normalize_alert_phone`, DE mobile, international format, canonical E.164; blank =
+  SMS off); photo = `apps/core/images.sanitize_image_upload` (5 MB, real JPEG/PNG/WebP from content,
+  re-encoded without EXIF/GPS, random filename). New field **`Restaurant.description`** (≤ 200,
+  blank default; migration `restaurants/0017`), exposed on the public list/menu/by-slug serializers
+  and shown under the hero on the student menu screen.
+- **Hidden until live — enforced server-side** (`apps/onboarding/visibility.py`): a restaurant with a
+  `RestaurantOnboarding` row is excluded from every student-facing path — `GET /api/restaurants/`,
+  `…/<id>/menu/`, `…/by-slug/<slug>/`, `…/<id>/active-deal/`, `…/<id>/slots/` (404), and order
+  placement, Pay-now intent and group creation (`listed_restaurants()` in
+  `orders/serializers.py` ×2 and `groups/serializers.py`) — until it is **open (`is_active`) AND has
+  ≥ 1 available menu item**. The first time that holds, `listed_at` is latched (post_save signals on
+  `Restaurant` and `MenuItem`, `signals.py`, one conditional UPDATE); from then on it behaves like
+  any other restaurant (closing again just shows it closed, as for founder-created ones). The query
+  also checks the live condition, so a `.update()` that bypasses the signal can't strand it hidden.
+  Founder-created restaurants (no onboarding row) are untouched. The default for "Open for orders"
+  in step 1 is on, so the first available dish makes the restaurant live.
+- **Founder visibility:** Restaurant list has a **Source** column (Invite/Admin); the restaurant
+  change page has a read-only "Self-service onboarding" inline; **Restaurant onboardings** list shows
+  source, invite, menu ✔/✘, photo, alert phone, Stripe (Not started/Incomplete/Enabled), drivers,
+  "Visible to students", wizard completed — all from `progress.progress_for` (the same function as
+  `GET /api/onboarding/me/`). Filters: listed / wizard completed.
+- **Dashboard wizard (`/join`, `screens/JoinScreen.tsx`), mobile-first, EN/DE/TR/AR + RTL.**
+  `lib/inviteLink.ts` reads `#i=`, scrubs the URL to `/join` (history.replaceState) and keeps the
+  token in memory only (same as `lib/magicLink.ts`). Steps (progress line, Back / Skip for now /
+  Continue):
+  1. Your restaurant — name (pre-filled), description, Open switch, photo (preview), alert phone.
+     "Create my restaurant" redeems → `AuthContext.login(newToken)`; revisiting step 1 later edits
+     via `PATCH me/profile/` + the existing status/alert-phone endpoints.
+  2. Menu — the Manage tab's `MenuItemForm`/`MenuItemRow` (form stays open for the next dish);
+     "Import from a photo of your menu" only when `features.menu_import` is true (feature-detected
+     server-side with `importlib.util.find_spec("apps.restaurants.menu_import")`), linking to
+     `/manage#menu-import`.
+  3. Delivery times — `DeliverySlotsSection`.
+  4. Drivers — `DriverForm`/`DriverRow` + `OneTimeLinkCard` with the WhatsApp share, same as Manage.
+  5. Online payments — `OnlinePaymentsCard` (Stripe returns to `/manage?stripe=…`, where the card
+     handles it; the banner brings them back) or "Later".
+  6. Done — "visible to students yes/no", `ShareLinkCard` (ordering link + WhatsApp), and the
+     dashboard login link **once** (component state only) with a strong "save this link" message,
+     copy, send-to-self on WhatsApp. If the page was reloaded since redemption the link is gone; the
+     step then offers the existing `DashboardLinkCard` (regenerate). Reaching Done calls
+     `me/complete/`; "Open my dashboard" → `/queue`.
+  The current step is kept in `localStorage["cubeats-dashboard.onboardingStep"]` (just a number) so
+  `/join` while logged in resumes. `components/OnboardingBanner.tsx` (one line in
+  `DashboardLayout`) shows on every tab for invite restaurants: "Finish setting up… Continue setup"
+  until Done, and "Students can't see your restaurant yet…" until listed. Strings live in
+  `src/i18n/onboarding.ts` (added with `addResourceBundle`, imported once in `main.tsx`) — the
+  shared locale JSONs are untouched; machine-drafted DE/TR/AR, need native review. API calls in
+  `lib/onboardingApi.ts` (keeps whole error bodies for per-field messages).
+- **Logging:** invite tokens are UUIDs, so `RedactTokensFilter` already scrubs them anywhere; it now
+  also scrubs `i=` / `invite=` values (incl. after `#`) and leaves `%s`-style placeholders alone
+  (`token=%s` in a format string used to be eaten and break the record). Nothing in the app logs an
+  invite token; verified a full live run's server log had zero UUID-shaped strings.
+- **Tests:** `apps/onboarding/tests/test_onboarding.py` (32): admin create (anonymous/non-staff →
+  login, staff without permission → 403, with permission / superuser → created, link shown once,
+  only hash stored, not on change/list pages, valid_days bound), status/filter/revoke, source column
+  + inline + progress list; check/redeem happy path (token logs in, hash matches, never returned
+  again, invite used), multipart default-open + sanitized photo, SVG rejected without consuming the
+  invite, expired/revoked/used/garbage/unknown/empty/missing → identical 400, field errors don't
+  consume the invite, profile/complete, auth on `me/*`; throttle (429, shared bucket, per IP, XFF
+  spoof); visibility (legacy unaffected, open+no item / unavailable item / item+closed hidden on all
+  5 public endpoints + order serializer, open+item → live and latched, dashboard toggle triggers
+  it); concurrency (`TransactionTestCase`: two threads behind a barrier → exactly one restaurant;
+  deterministic variant proves the second redeemer blocks on the row lock); log redaction.
+- **Verified live** (backend 127.0.0.1:8131, own DB `cubeats_feat_onboard`, dashboard Vite
+  127.0.0.1:5341, headless Chrome via puppeteer-core at a 390×844 phone viewport): founder logged
+  into real admin, created an invite (page titled "Create restaurant invite", link shown once, list
+  shows Pending, token not on the list); restaurant opened the link → URL scrubbed to `/join`,
+  name pre-filled; taken name + UK number → both field errors; filled step 1 with a JPEG → logged in;
+  public list didn't contain it; added two dishes → it appeared with description + photo; skipped
+  slots; added a driver (one-time link + WhatsApp text); payments card → Later; Done showed
+  share link + login link once; Arabic RTL; "Open my dashboard" → Queue; the same invite in a new
+  browser context → "This invite link isn't valid"; the saved login link logged in on a fresh
+  context. Second run: closed + item stayed hidden; banner on Manage; opening via the Manage toggle
+  made it listed; "Continue setup" resumed the wizard; step-1 edit saved a description; admin
+  onboarding/invite/restaurant lists showed progress, statuses and the Source column. 25 rapid
+  garbage checks → 429 after the IP's 20/h budget. No console/page errors.
+  **Not verified:** real Stripe onboarding redirect from step 5 (placeholder keys), the "Import from
+  photo" link (menu-import isn't on this branch, so it is correctly hidden), the student-app
+  description line in a browser (built only), clipboard/WhatsApp handoff (headless).
+- **Open decisions:** step-1 "Open for orders" defaults to on (first dish = live); the latch is
+  one-way (a live restaurant that later empties its menu isn't re-hidden); an orphaned photo file
+  can remain if redemption loses the name race after the upload was written; invite links point at
+  `DASHBOARD_APP_BASE_URL` (must be the real domain before sending invites); Stripe's return URL is
+  still `/manage` (the banner bridges back to `/join`); no e-mail/SMS delivery of invites (the
+  founder copies the link); the founder isn't notified when an invite is redeemed (check the list).
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 

@@ -19,6 +19,7 @@ urlpatterns = [
     path("api/", include("apps.realtime.urls")),
     path("api/", include("apps.restaurants.menu_import.urls")),
     path("api/", include("apps.feedback.urls")),
+    path("api/", include("apps.onboarding.urls")),
 ]
 
 # Dev-only: Django doesn't serve user-uploaded media itself outside DEBUG.

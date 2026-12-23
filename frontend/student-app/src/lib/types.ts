@@ -61,6 +61,8 @@ export interface Bundle {
 export interface RestaurantMenu {
   id: number;
   name: string;
+  // Short blurb set by the restaurant (self-service onboarding); "" if none.
+  description?: string;
   image_url: string | null;
   is_active: boolean;
   // Whether "Pay now in the app" can be offered (the restaurant's Stripe

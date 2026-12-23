@@ -639,4 +639,19 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update(
 )
 # ===========================================================================
 # END ratings & problem reports
+
+# ===========================================================================
+# BEGIN restaurant self-service onboarding (apps/onboarding). See CLAUDE.md
+# "Restaurant self-service onboarding". One appended block so it merges
+# cleanly alongside other concurrent settings changes.
+# ===========================================================================
+INSTALLED_APPS += ["apps.onboarding"]
+# Default lifetime of a founder-created invite link (the admin form lets
+# each invite override it, up to RESTAURANT_INVITE_MAX_DAYS).
+RESTAURANT_INVITE_DEFAULT_DAYS = env.int("RESTAURANT_INVITE_DEFAULT_DAYS", default=7)
+RESTAURANT_INVITE_MAX_DAYS = env.int("RESTAURANT_INVITE_MAX_DAYS", default=30)
+# Per-IP limit shared by the two public invite endpoints (check + redeem).
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["onboarding_invite_ip"] = env("ONBOARDING_INVITE_RATE_IP", default="20/hour")
+# ===========================================================================
+# END restaurant self-service onboarding
 # ===========================================================================

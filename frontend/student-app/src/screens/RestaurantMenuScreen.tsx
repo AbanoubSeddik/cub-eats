@@ -122,6 +122,8 @@ export function RestaurantMenuScreen() {
             </div>
           )}
 
+          {menu.description && <p className="-mt-1 mb-4 text-body text-graphene/70">{menu.description}</p>}
+
           {!menu.is_active && (
             <div className="mb-4 rounded-card bg-diversity-red/10 px-4 py-3 text-center">
               <p className="text-sm font-medium text-diversity-red">This restaurant is closed right now — ordering is unavailable.</p>

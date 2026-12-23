@@ -8,6 +8,7 @@ from rest_framework import serializers
 
 from apps.locations.geo import haversine_km
 from apps.locations.models import DropPoint
+from apps.onboarding.visibility import listed_restaurants
 from apps.restaurants.models import PREP_MINUTES_MAX, PREP_MINUTES_MIN, Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
 from apps.restaurants.slots import SlotUnavailableError, resolve_slot_occurrence
@@ -172,7 +173,7 @@ class OrderCreateSerializer(serializers.Serializer):
 
     def validate_restaurant_id(self, value):
         try:
-            self._restaurant = Restaurant.objects.get(pk=value, is_active=True)
+            self._restaurant = listed_restaurants().get(pk=value, is_active=True)
         except Restaurant.DoesNotExist:
             raise serializers.ValidationError("Restaurant not found or not currently accepting orders")
         return value
@@ -255,7 +256,7 @@ class PaymentIntentRequestSerializer(serializers.Serializer):
 
     def validate_restaurant_id(self, value):
         try:
-            self._restaurant = Restaurant.objects.get(pk=value, is_active=True)
+            self._restaurant = listed_restaurants().get(pk=value, is_active=True)
         except Restaurant.DoesNotExist:
             raise serializers.ValidationError("Restaurant not found or not currently accepting orders")
         return value

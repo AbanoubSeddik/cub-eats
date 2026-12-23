@@ -1,6 +1,8 @@
 from django.contrib import admin, messages
 from django.utils.html import format_html
 
+from apps.onboarding.admin import RestaurantOnboardingInline, onboarding_source
+
 from .serializers import dashboard_login_url, driver_login_url
 from .models import Bundle, BundleItem, Deal, DeliverySlot, Driver, MenuItem, Restaurant
 
@@ -53,7 +55,7 @@ class RestaurantAdmin(admin.ModelAdmin):
     # silently disabled (blank) is visible at a glance; it's editable on the
     # change form like any other field (the model's E.164 validator runs
     # there too). See CLAUDE.md's "Missed-order escalation" section.
-    list_display = ("name", "slug", "is_active", "alert_phone", "stripe_charges_enabled", image_preview)
+    list_display = ("name", "slug", "is_active", "alert_phone", "stripe_charges_enabled", image_preview, onboarding_source)
     list_filter = ("is_active", "stripe_charges_enabled", "stripe_payouts_enabled")
     # The Stripe flags are a cache of the connected account's state,
     # written only by the account.updated webhook / the dashboard's status
@@ -71,7 +73,9 @@ class RestaurantAdmin(admin.ModelAdmin):
     # rule). Leaving it blank also works: Restaurant.save() generates one.
     prepopulated_fields = {"slug": ("name",)}
     search_fields = ("name", "slug")
-    inlines = [DeliverySlotInline, MenuItemInline]
+    # RestaurantOnboardingInline: read-only "created via invite" + progress
+    # block (only rendered for self-service restaurants, apps/onboarding).
+    inlines = [RestaurantOnboardingInline, DeliverySlotInline, MenuItemInline]
     actions = [regenerate_dashboard_token]
 
     def save_model(self, request, obj, form, change):

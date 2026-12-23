@@ -11,6 +11,7 @@ from apps.orders.serializers import (
     validate_drop_off,
     validate_slot_choice,
 )
+from apps.onboarding.visibility import listed_restaurants
 from apps.restaurants.models import Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
 
@@ -50,7 +51,7 @@ class GroupCreateSerializer(serializers.Serializer):
 
     def validate_restaurant_id(self, value):
         try:
-            self._restaurant = Restaurant.objects.get(pk=value, is_active=True)
+            self._restaurant = listed_restaurants().get(pk=value, is_active=True)
         except Restaurant.DoesNotExist:
             raise serializers.ValidationError("Restaurant not found or not currently accepting orders")
         return value

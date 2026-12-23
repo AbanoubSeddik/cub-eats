@@ -39,6 +39,16 @@ export function MenuImportCard({ token, existingItems, onImported }: Props) {
     refreshConfig();
   }, [refreshConfig]);
 
+  // The join wizard links here as /manage#menu-import: once the card is
+  // rendered (config loaded and enabled), scroll it into view and open it.
+  const enabled = config?.enabled ?? false;
+  const anchorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!enabled || window.location.hash !== "#menu-import") return;
+    setOpen(true);
+    anchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [enabled]);
+
   // Resume a running / not-yet-reviewed import after a reload — once, on
   // the first config load only (later config refreshes can still carry a
   // just-confirmed job id for a moment; resuming that would hide the
@@ -117,6 +127,7 @@ export function MenuImportCard({ token, existingItems, onImported }: Props) {
   const limitReached = config.imports_left_today <= 0;
 
   return (
+    <div id="menu-import" ref={anchorRef} className="scroll-mt-4">
     <Card>
       <div className="flex items-center justify-between gap-3 mb-1">
         <h2 className="text-label text-navy/50">{t("menuImport.title")}</h2>
@@ -211,5 +222,6 @@ export function MenuImportCard({ token, existingItems, onImported }: Props) {
         />
       )}
     </Card>
+    </div>
   );
 }

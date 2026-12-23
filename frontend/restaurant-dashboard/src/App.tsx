@@ -7,6 +7,7 @@ import { ManageScreen } from "./screens/ManageScreen";
 import { AnalyticsScreen } from "./screens/AnalyticsScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
 import { ReportScreen } from "./screens/ReportScreen";
+import { JoinScreen } from "./screens/JoinScreen";
 import { useAuth } from "./context/AuthContext";
 
 function Home() {
@@ -21,6 +22,8 @@ function App() {
       <Route path="/login" element={<LoginScreen />} />
       {/* Legacy magic links; the token is moved out of the URL immediately. */}
       <Route path="/login/:token" element={<LegacyTokenLogin />} />
+      {/* Self-service onboarding wizard (invite link /join#i=<token>, or resume while logged in). */}
+      <Route path="/join" element={<JoinScreen />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<DashboardLayout />}>

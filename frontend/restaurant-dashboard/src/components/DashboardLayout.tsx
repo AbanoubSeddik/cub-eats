@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { EscalationProvider } from "../context/EscalationContext";
 import { EscalationBanners, SoundToggle } from "./EscalationBanners";
+import { OnboardingBanner } from "./OnboardingBanner";
 
 // Shared shell for every dashboard screen — restaurant name, the
 // Queue/Manage/Analytics/History/Report tab switcher, and Log out. The per-screen WS "Live" status
@@ -47,6 +48,7 @@ export function DashboardLayout() {
 
       <main className="mx-auto max-w-5xl px-4 py-4 print:max-w-none print:p-0">
         <div className="print:hidden"><EscalationBanners /></div>
+        <div className="print:hidden"><OnboardingBanner /></div>
         <Outlet />
       </main>
     </div>

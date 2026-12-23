@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import "@fontsource-variable/inter";
 import "./index.css";
 import "./i18n";
+import "./i18n/onboarding"; // join-wizard strings (after ./i18n: it adds to the initialised instance)
 import App from "./App.tsx";
 import { AuthProvider } from "./context/AuthContext.tsx";
 
