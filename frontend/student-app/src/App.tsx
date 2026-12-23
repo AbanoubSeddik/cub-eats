@@ -16,9 +16,12 @@ import { RestaurantLinkScreen } from "./screens/RestaurantLinkScreen";
 import { StatsScreen } from "./screens/StatsScreen";
 import { GroupScreen } from "./screens/GroupScreen";
 import { DesignSystemDemo } from "./dev/DesignSystemDemo";
+import { DevCrashProbe } from "./lib/devCrash";
 
 function App() {
   return (
+    <>
+    <DevCrashProbe scope="app" />
     <Routes>
       {/* Slice A: isolated review of the design-foundations primitives.
           Standalone on purpose — no Layout, no app state dependency — so
@@ -66,6 +69,7 @@ function App() {
         </Route>
       </Route>
     </Routes>
+    </>
   );
 }
 
