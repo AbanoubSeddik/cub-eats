@@ -6,6 +6,7 @@ import { QueueScreen } from "./screens/QueueScreen";
 import { ManageScreen } from "./screens/ManageScreen";
 import { AnalyticsScreen } from "./screens/AnalyticsScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
+import { ReportScreen } from "./screens/ReportScreen";
 import { useAuth } from "./context/AuthContext";
 
 function Home() {
@@ -26,6 +27,7 @@ function App() {
           <Route path="/manage" element={<ManageScreen />} />
           <Route path="/analytics" element={<AnalyticsScreen />} />
           <Route path="/history" element={<HistoryScreen />} />
+          <Route path="/report" element={<ReportScreen />} />
         </Route>
       </Route>
     </Routes>

@@ -15,6 +15,7 @@ urlpatterns = [
     path("dashboard/queue/", views.DashboardQueueView.as_view(), name="dashboard-queue"),
     path("dashboard/orders/", views.DashboardOrderHistoryView.as_view(), name="dashboard-order-history"),
     path("dashboard/analytics/top-items/", views.DashboardTopItemsView.as_view(), name="dashboard-analytics-top-items"),
+    path("dashboard/report/daily/", views.DashboardDailyReportView.as_view(), name="dashboard-report-daily"),
     path("dashboard/me/", views.DashboardWhoAmIView.as_view(), name="dashboard-whoami"),
     path("dashboard/status/", views.DashboardSetActiveView.as_view(), name="dashboard-set-active"),
     path("dashboard/drivers/<int:driver_id>/dispatch/", views.BatchDispatchView.as_view(), name="driver-batch-dispatch"),

@@ -19,7 +19,8 @@
       "queue": "Sıra",
       "manage": "Yönet",
       "analytics": "Analiz",
-      "history": "Geçmiş"
+      "history": "Geçmiş",
+      "report": "Rapor"
     },
     "logOut": "Çıkış yap"
   },
@@ -192,5 +193,51 @@
     "updateError": "Kombi güncellenemedi. Tekrar deneyin.",
     "removeError": "Kombi kaldırılamadı. Tekrar deneyin.",
     "availableLabel": "{{name}} mevcut"
+  },
+  "report": {
+    "title": "Gün sonu raporu",
+    "loading": "Yükleniyor…",
+    "loadError": "Rapor yüklenemedi.",
+    "previousDay": "Önceki gün",
+    "nextDay": "Sonraki gün",
+    "dateLabel": "Rapor tarihi",
+    "today": "Bugün",
+    "print": "Yazdır",
+    "printReceipt": "Fiş yazdır",
+    "dayInProgress": "Bugün henüz bitmedi — rakamlar kapanışa kadar değişecek.",
+    "printedAt": "Yazdırıldı: {{time}}",
+    "ordersTitle": "Siparişler",
+    "inProgress": "Devam eden",
+    "inProgressNote": "Devam eden siparişler aşağıdaki tutarlara henüz dahil değil.",
+    "moneyTitle": "Tutarlar",
+    "moneyNote": "Yalnızca teslim edilen siparişler. Sipariş anındaki fiyatlar; CUB Eats hizmet bedeli dahil değildir.",
+    "gross": "Brüt",
+    "discounts": "İndirimler",
+    "net": "Net",
+    "paymentMethod": "Ödeme yöntemi",
+    "orders": "Siparişler",
+    "method": {
+      "cash": "Nakit",
+      "card": "Kapıda kart"
+    },
+    "driversTitle": "Kuryeler",
+    "driversNote": "Her kuryenin kapanışta teslim etmesi gereken tutar (indirimler düşülmüş).",
+    "noDeliveries": "Bu günde teslimat yok.",
+    "driver": "Kurye",
+    "deliveries": "Teslimatlar",
+    "driverColumn": {
+      "cash": "Toplanacak nakit",
+      "card": "Kapıda kart"
+    },
+    "total": "Toplam",
+    "noDriver": "Kurye yok",
+    "serviceTitle": "Hizmet süreleri",
+    "placedToConfirmed": "Verildi → kabul edildi",
+    "confirmedToDelivered": "Kabul edildi → teslim edildi",
+    "average": "Ortalama",
+    "max": "En uzun",
+    "basedOn": "{{n}} siparişe göre",
+    "durationMinSec": "{{min}} dk {{sec}} sn",
+    "durationSec": "{{sec}} sn"
   }
 }

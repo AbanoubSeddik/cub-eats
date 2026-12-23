@@ -115,3 +115,46 @@ export interface Bundle {
   image_url: string | null;
   items: BundleItem[];
 }
+
+// GET /api/dashboard/report/daily/ — see apps/orders/reports.py for every
+// scope decision behind these numbers. Money is always a decimal string
+// (e.g. "12.50"), same as every other price this dashboard renders.
+// `method` is deliberately a plain string, not the PaymentMethod union:
+// the report is data-driven over whatever methods the backend knows, so a
+// newly added method (e.g. online "paid in app") renders without a
+// frontend type change.
+export interface ReportPaymentMethod {
+  method: string;
+  label: string;
+  collected_on_delivery: boolean;
+  orders: number;
+  gross: string;
+  discounts: string;
+  net: string;
+}
+
+export interface ReportDriver {
+  driver_id: number | null;
+  name: string | null;
+  deliveries: number;
+  net: string;
+  cash_to_collect: string;
+  by_method: { method: string; orders: number; net: string }[];
+}
+
+export interface ReportDurationStats {
+  orders: number;
+  avg_seconds: number | null;
+  max_seconds: number | null;
+}
+
+export interface DailyReport {
+  date: string;
+  timezone: string;
+  is_today: boolean;
+  orders: { delivered: number; refused: number; cancelled: number; expired: number; in_progress: number; total: number };
+  money: { gross: string; discounts: string; net: string };
+  payment_methods: ReportPaymentMethod[];
+  drivers: ReportDriver[];
+  service: { placed_to_confirmed: ReportDurationStats; confirmed_to_delivered: ReportDurationStats };
+}

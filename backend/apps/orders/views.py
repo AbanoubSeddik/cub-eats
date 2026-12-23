@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -21,7 +21,7 @@ from apps.restaurants.permissions import IsAuthenticatedDriver, IsDashboardResta
 from apps.students.authentication import StudentTokenAuthentication
 from apps.students.permissions import IsAuthenticatedStudent
 
-from . import services
+from . import reports, services
 from .models import Order, OrderActor, OrderItem, OrderStatus
 from .serializers import (
     DriverLocationSerializer,
@@ -320,6 +320,49 @@ class DashboardTopItemsView(APIView):
                 "items": [{"name": name, "quantity": quantity} for name, quantity in top_items],
             }
         )
+
+
+class DashboardDailyReportView(APIView):
+    """GET /api/dashboard/report/daily/?date=YYYY-MM-DD — the restaurant's
+    own end-of-day report (orders, money by payment method, per-driver
+    cash/card to reconcile at closing, service times). All computation
+    lives in reports.build_daily_report — see that module for the scope
+    decisions (day = placed_at in Europe/Berlin, money from delivered
+    orders only, payment methods data-driven).
+
+    Scoped purely by the token: there is no restaurant id in the URL or
+    query at all, so there is nothing to tamper with — one restaurant can
+    only ever get its own numbers (same "restaurant looking at itself"
+    boundary as Analytics/History).
+
+    `date` is optional (defaults to today in Berlin). Rejected with a 400:
+    anything that isn't a real ISO calendar date, and any date after today
+    in Berlin — a future day can only ever be an empty report, and an
+    explicit error catches a client-side timezone/clock bug instead of
+    quietly showing a misleading row of zeros."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        raw = request.query_params.get("date", "").strip()
+        today = reports.today_in_report_timezone()
+        if raw:
+            try:
+                # Strict YYYY-MM-DD: fromisoformat would also accept e.g.
+                # "20261223" on Python 3.11+, which no client of ours sends.
+                if len(raw) != 10:
+                    raise ValueError
+                day = date.fromisoformat(raw)
+            except ValueError:
+                return Response({"detail": "Invalid date — expected YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            day = today
+
+        if day > today:
+            return Response({"detail": "Date is in the future."}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(reports.build_daily_report(request.user, day))
 
 
 class DashboardWhoAmIView(APIView):

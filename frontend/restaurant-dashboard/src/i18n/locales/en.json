@@ -19,7 +19,8 @@
       "queue": "Queue",
       "manage": "Manage",
       "analytics": "Analytics",
-      "history": "History"
+      "history": "History",
+      "report": "Report"
     },
     "logOut": "Log out"
   },
@@ -192,5 +193,51 @@
     "updateError": "Couldn't update this bundle. Try again.",
     "removeError": "Couldn't remove this bundle. Try again.",
     "availableLabel": "{{name}} available"
+  },
+  "report": {
+    "title": "End-of-day report",
+    "loading": "Loading…",
+    "loadError": "Couldn't load the report.",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "dateLabel": "Report date",
+    "today": "Today",
+    "print": "Print",
+    "printReceipt": "Print receipt",
+    "dayInProgress": "Today is still in progress — numbers will change until closing.",
+    "printedAt": "Printed {{time}}",
+    "ordersTitle": "Orders",
+    "inProgress": "In progress",
+    "inProgressNote": "Orders still in progress aren't counted in the money below yet.",
+    "moneyTitle": "Money",
+    "moneyNote": "Delivered orders only. Food prices as charged at order time; the CUB Eats service fee is not included.",
+    "gross": "Gross",
+    "discounts": "Discounts",
+    "net": "Net",
+    "paymentMethod": "Payment method",
+    "orders": "Orders",
+    "method": {
+      "cash": "Cash",
+      "card": "Card on delivery"
+    },
+    "driversTitle": "Drivers",
+    "driversNote": "What each driver should hand over at closing (net of discounts).",
+    "noDeliveries": "No deliveries on this day.",
+    "driver": "Driver",
+    "deliveries": "Deliveries",
+    "driverColumn": {
+      "cash": "Cash to collect",
+      "card": "Card on delivery"
+    },
+    "total": "Total",
+    "noDriver": "No driver",
+    "serviceTitle": "Service times",
+    "placedToConfirmed": "Placed → accepted",
+    "confirmedToDelivered": "Accepted → delivered",
+    "average": "Average",
+    "max": "Longest",
+    "basedOn": "Based on {{n}} orders",
+    "durationMinSec": "{{min}} min {{sec}} s",
+    "durationSec": "{{sec}} s"
   }
 }

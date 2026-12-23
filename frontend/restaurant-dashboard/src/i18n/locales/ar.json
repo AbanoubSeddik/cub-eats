@@ -19,7 +19,8 @@
       "queue": "الطلبات",
       "manage": "الإدارة",
       "analytics": "التحليلات",
-      "history": "السجل"
+      "history": "السجل",
+      "report": "التقرير"
     },
     "logOut": "تسجيل الخروج"
   },
@@ -200,5 +201,51 @@
     "updateError": "تعذّر تحديث الوجبة. حاول مرة أخرى.",
     "removeError": "تعذّر إزالة الوجبة. حاول مرة أخرى.",
     "availableLabel": "{{name}} متوفرة"
+  },
+  "report": {
+    "title": "تقرير نهاية اليوم",
+    "loading": "جارٍ التحميل…",
+    "loadError": "تعذّر تحميل التقرير.",
+    "previousDay": "اليوم السابق",
+    "nextDay": "اليوم التالي",
+    "dateLabel": "تاريخ التقرير",
+    "today": "اليوم",
+    "print": "طباعة",
+    "printReceipt": "طباعة إيصال",
+    "dayInProgress": "اليوم لم ينتهِ بعد — ستتغير الأرقام حتى الإغلاق.",
+    "printedAt": "طُبع في {{time}}",
+    "ordersTitle": "الطلبات",
+    "inProgress": "قيد التنفيذ",
+    "inProgressNote": "الطلبات قيد التنفيذ غير محتسبة في المبالغ أدناه بعد.",
+    "moneyTitle": "المبالغ",
+    "moneyNote": "الطلبات المُسلَّمة فقط. الأسعار كما كانت وقت الطلب؛ رسوم خدمة CUB Eats غير مشمولة.",
+    "gross": "الإجمالي",
+    "discounts": "الخصومات",
+    "net": "الصافي",
+    "paymentMethod": "طريقة الدفع",
+    "orders": "الطلبات",
+    "method": {
+      "cash": "نقدًا",
+      "card": "بطاقة عند التسليم"
+    },
+    "driversTitle": "السائقون",
+    "driversNote": "ما يجب على كل سائق تسليمه عند الإغلاق (بعد الخصومات).",
+    "noDeliveries": "لا توجد عمليات توصيل في هذا اليوم.",
+    "driver": "السائق",
+    "deliveries": "عمليات التوصيل",
+    "driverColumn": {
+      "cash": "نقد للتحصيل",
+      "card": "بطاقة عند التسليم"
+    },
+    "total": "المجموع",
+    "noDriver": "بدون سائق",
+    "serviceTitle": "أوقات الخدمة",
+    "placedToConfirmed": "الطلب ← القبول",
+    "confirmedToDelivered": "القبول ← التسليم",
+    "average": "المتوسط",
+    "max": "الأطول",
+    "basedOn": "بناءً على {{n}} طلبات",
+    "durationMinSec": "{{min}} د {{sec}} ث",
+    "durationSec": "{{sec}} ث"
   }
 }
