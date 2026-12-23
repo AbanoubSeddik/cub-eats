@@ -19,7 +19,8 @@
       "queue": "Warteschlange",
       "manage": "Verwalten",
       "analytics": "Statistik",
-      "history": "Verlauf"
+      "history": "Verlauf",
+      "report": "Bericht"
     },
     "logOut": "Abmelden"
   },
@@ -217,5 +218,51 @@
     "savedOn": "Gespeichert — SMS-Benachrichtigungen sind an.",
     "savedOff": "Gespeichert — SMS-Benachrichtigungen sind aus.",
     "currentlyOff": "Keine Nummer hinterlegt — SMS-Benachrichtigungen sind aus."
+  },
+  "report": {
+    "title": "Tagesabschluss",
+    "loading": "Wird geladen…",
+    "loadError": "Bericht konnte nicht geladen werden.",
+    "previousDay": "Vorheriger Tag",
+    "nextDay": "Nächster Tag",
+    "dateLabel": "Berichtsdatum",
+    "today": "Heute",
+    "print": "Drucken",
+    "printReceipt": "Bon drucken",
+    "dayInProgress": "Der heutige Tag läuft noch — die Zahlen ändern sich bis Geschäftsschluss.",
+    "printedAt": "Gedruckt {{time}}",
+    "ordersTitle": "Bestellungen",
+    "inProgress": "In Bearbeitung",
+    "inProgressNote": "Bestellungen in Bearbeitung sind in den Beträgen unten noch nicht enthalten.",
+    "moneyTitle": "Umsatz",
+    "moneyNote": "Nur zugestellte Bestellungen. Preise zum Bestellzeitpunkt; die CUB-Eats-Servicegebühr ist nicht enthalten.",
+    "gross": "Brutto",
+    "discounts": "Rabatte",
+    "net": "Netto",
+    "paymentMethod": "Zahlungsart",
+    "orders": "Bestellungen",
+    "method": {
+      "cash": "Bar",
+      "card": "Karte bei Lieferung"
+    },
+    "driversTitle": "Fahrer",
+    "driversNote": "Was jeder Fahrer bei Geschäftsschluss abgeben sollte (nach Rabatten).",
+    "noDeliveries": "Keine Lieferungen an diesem Tag.",
+    "driver": "Fahrer",
+    "deliveries": "Lieferungen",
+    "driverColumn": {
+      "cash": "Bar einzusammeln",
+      "card": "Karte bei Lieferung"
+    },
+    "total": "Gesamt",
+    "noDriver": "Kein Fahrer",
+    "serviceTitle": "Bearbeitungszeiten",
+    "placedToConfirmed": "Bestellt → angenommen",
+    "confirmedToDelivered": "Angenommen → zugestellt",
+    "average": "Durchschnitt",
+    "max": "Längste",
+    "basedOn": "Basierend auf {{n}} Bestellungen",
+    "durationMinSec": "{{min}} Min. {{sec}} Sek.",
+    "durationSec": "{{sec}} Sek."
   }
 }

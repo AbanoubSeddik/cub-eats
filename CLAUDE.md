@@ -1167,7 +1167,7 @@ orders in the window. Backend checks and the dashboard's build clean. Test data 
   needs native review like the rest.
 - **Colour calls:** overdue = Shiny Yellow (still `placed`/pending); urgency comes from pulse/fill,
   not Diversity Red (reserved). The sound warning is a Navy-tinted strip with a secondary button.
-- **Tests (the repo's first):** `apps/orders/tests.py` + `apps/restaurants/tests.py` — sent once
+- **Tests:** `apps/orders/tests.py` + `apps/restaurants/tests.py` — sent once
   after threshold, not before, not for accepted/refused, not without phone, lost-claim race, send
   failure logged + batch continues + not retried, escalation crash doesn't stop expiry, placeholder
   creds log-not-send, configured client hits `messages.create`, management command, timing check,
@@ -1181,6 +1181,92 @@ orders in the window. Backend checks and the dashboard's build clean. Test data 
 - **Open decisions:** at-most-once vs retry-on-failure; whether the SMS should also go out when
   the restaurant is marked closed (currently yes — a placed order exists, so someone should know);
   a second-tier escalation (e.g. to the founder) is not built.
+
+## Restaurant end-of-day report
+
+**DONE.** A fifth dashboard tab, **Report**, gives a closing-time summary for one day, defaulting
+to today. It has a date picker plus previous/next buttons, and future days are blocked. It is a
+separate tab rather than part of Analytics. Analytics shows a rolling 30-day view for stock
+planning. Report is a single-day close-out with its own date control and a Print action.
+Combining them would put a day picker next to a 30-day window it doesn't control, and printing
+the report would also print the unrelated chart.
+
+`GET /api/dashboard/report/daily/?date=YYYY-MM-DD` (`DashboardDailyReportView`). The numbers are
+computed in `apps/orders/reports.py` (`build_daily_report`) and the view stays thin. The token
+does all the scoping: there is no restaurant id anywhere in the request, so one restaurant cannot
+read another's report. `date` is optional and must be strict `YYYY-MM-DD`. Malformed or
+impossible dates return **400**, and so do **future dates**. The reasoning: a future day can
+only ever produce zeros, and a clear error exposes a client clock or timezone bug instead of
+hiding it.
+
+Decisions:
+- **Day = `placed_at` in Europe/Berlin** for every number on the report. Using one rule means
+  the sections always reconcile with each other. An order placed at 23:50 and delivered at 00:10
+  counts on the day it was cooked. Day boundaries are each date's local midnight, not start plus
+  24 hours, so the DST days are correctly 23h and 25h long. The zone is the explicit
+  `REPORT_TIMEZONE` constant, deliberately not read from `settings.TIME_ZONE`. The dashboard
+  also computes "today" in Berlin rather than in the browser's timezone.
+- **Money counts only `delivered` orders.** Refused, cancelled and expired orders were never paid
+  for at the door. Placed, confirmed and out_for_delivery orders show only as an "In progress"
+  count, with a note that they're not in the money yet. That explains a mismatch if the owner
+  closes while a driver is still out.
+- **New single source of truth for an order's total: `apps/orders/totals.py`.** Before this, the
+  backend never computed an order total after placement. `place_order` computes a subtotal from
+  the live sellables only to feed `Deal.compute_discount`. The new module defines:
+  `food_subtotal` = Σ snapshotted `OrderItem.price × quantity` (a bundle line uses its own frozen
+  bundle price), and `net_total = food_subtotal − Order.discount_amount` (the frozen deal
+  discount). The service fee is excluded because it goes to the platform via Stripe and is never
+  collected at the door. It is exposed as ORM expressions (`with_totals(qs)`) so aggregation
+  happens in Postgres. All money comes from one `GROUP BY (driver, payment_method)` query. The
+  per-method, per-driver and overall totals are all sums of those groups, so they reconcile to
+  the cent.
+- **Payment methods are data-driven.** Every `PaymentMethod` choice is listed, including zeros,
+  so the table looks the same every day. Any stored value that isn't a current choice is listed
+  too. Each method carries `collected_on_delivery` (from `COLLECTED_ON_DELIVERY_METHODS`, currently
+  cash and card). **A future online "paid in app" method needs no report change**, apart from
+  leaving it out of that set. The dashboard shows a localized name per method and falls back to
+  the backend label for a method it doesn't know.
+- **Per driver:** deliveries, the net per payment method, an explicit `cash_to_collect` (the
+  reconciliation number, shown bold) and a total. Drivers are sorted alphabetically. Orders with
+  no driver (for example, the driver was later deleted, which sets the FK to null) are grouped
+  as **"No driver"**, listed last. The API sends `name: null` and the dashboard localizes it.
+- **Service times:** average and maximum for placed → confirmed and confirmed → delivered. They
+  cover every order of the day that reached both milestones, whatever its final status.
+  Durations are calculated in the database (`Avg`/`Max` of a timestamp difference) and returned
+  as seconds.
+- **Print:** there are two buttons. **Print** (primary) sets `@page size: A4`. **Print receipt**
+  sets no page size, so the thermal printer's paper wins. Print media queries see the page width,
+  which is about 72mm on 80mm paper and below `sm:`, so every grid collapses to one column
+  without extra code. The `data-print-mode="receipt"` CSS in `index.css` only shrinks the type
+  and forces pure black. The app header has `print:hidden`, which has no effect on other tabs.
+- Amounts render as `€` followed by the backend's decimal string, the same as every other price
+  in the dashboard. They are wrapped in `<bdi dir="ltr">` so "−€1.50" keeps its order inside
+  Arabic text. Tables use logical `text-start`/`text-end`. The new strings (`report.*`,
+  `layout.tabs.report`) exist in EN/DE/TR/AR, are machine-drafted like the rest, and need
+  native-speaker review. Count strings deliberately avoid i18next plurals (`{{n}}`, not
+  `{{count}}`), so Arabic's six plural forms can't fall back to English.
+
+**Tests**, in `apps/orders/test_daily_report.py` (a sibling module, deliberately not a `tests/` package, so it coexists with an `apps/orders/tests.py` from a parallel branch), with 20
+tests. Fixtures go through the real `place_order` / `transition_order_status` /
+`assign_order_to_driver` / `batch_dispatch`, and then the timestamps are pinned. The expected
+numbers are hand-computed in a table in the module docstring. Coverage: mixed statuses, three
+drivers (one deleted, so it becomes "No driver"), cash vs card, percentage and flat deals (with
+the deal deleted afterwards, so the snapshot must survive), bundles, live menu and bundle prices
+changed afterwards (the report must not change), and 23:30 vs 00:30 Berlin. 00:30 Berlin is still
+the previous day in UTC, so this test catches a report that groups by UTC date. Also covered:
+DST day lengths, the other restaurant's orders excluded, a stray `?restaurant=` param ignored,
+no token, a malformed token and a driver token all rejected, bad and future dates returning 400,
+and the default being today. The test suite uses an in-memory channel layer because assignment
+broadcasts are synchronous.
+
+Verified live (backend on 127.0.0.1:8102, own DB): seeded 11 orders across two restaurants
+through the real services. The API and the rendered dashboard (headless Chrome over CDP) matched
+the hand calculation exactly: gross €75.50, discounts €3.90, net €71.60; cash 4 orders / €50.00
+net, card 1 / €21.60; Dana 3 deliveries, €24.00 cash to collect, €21.60 card; Emil 1, €8.00; No
+driver 1, €18.00; placed→accepted average 3 min 50 s, max 10 min; accepted→delivered average
+25 min 12 s, max 30 min. The previous day showed only the 23:30 order. The other restaurant's
+€26.70 order never appeared. Also checked: the Arabic RTL rendering, and both the A4 and the
+80mm print output as printed PDFs.
 
 ## Rush hour alerts + Deals/Offers (new founder priority)
 

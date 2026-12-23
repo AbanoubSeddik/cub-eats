@@ -126,3 +126,45 @@ body {
     box-shadow: 0 0 0 4px rgb(255 199 0 / 1);
   }
 }
+
+/* End-of-day report printing (screens/ReportScreen.tsx). Most print
+ * styling is inline via Tailwind's print: variant; only the receipt-mode
+ * density tweaks live here, since they're keyed off the report's own
+ * data-print-mode attribute rather than a breakpoint. The layout itself
+ * already collapses to one column on narrow paper (print media queries
+ * see the page width), this just shrinks type so 4–5 money columns fit
+ * on ~72mm of printable thermal-paper width. */
+@media print {
+  .report-sheet[data-print-mode="receipt"] {
+    font-size: 8pt;
+    line-height: 1.25;
+  }
+  .report-sheet[data-print-mode="receipt"] .text-title {
+    font-size: 11pt;
+    line-height: 1.3;
+  }
+  .report-sheet[data-print-mode="receipt"] .text-sm,
+  .report-sheet[data-print-mode="receipt"] .text-xs,
+  .report-sheet[data-print-mode="receipt"] .text-price,
+  .report-sheet[data-print-mode="receipt"] .report-table {
+    font-size: 8pt;
+    line-height: 1.25;
+  }
+  .report-sheet[data-print-mode="receipt"] .text-display,
+  .report-sheet[data-print-mode="receipt"] .print\:text-xl {
+    font-size: 12pt;
+    line-height: 1.2;
+  }
+  .report-sheet[data-print-mode="receipt"] .report-table th,
+  .report-sheet[data-print-mode="receipt"] .report-table td {
+    padding-inline-end: 2mm;
+    padding-block: 0.5mm;
+  }
+  .report-sheet[data-print-mode="receipt"] .report-card {
+    padding-block: 1.5mm;
+  }
+  /* Thermal printers have no grey — keep every line pure black there. */
+  .report-sheet[data-print-mode="receipt"] * {
+    color: #000 !important;
+  }
+}
