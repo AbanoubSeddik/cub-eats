@@ -31,7 +31,7 @@ WebSocket/MQTT device clients, or print-job payloads. That work happens in a sep
 stops at `out_for_delivery` for now (see State Machine below).
 
 **Admin panel is deferred — partially un-deferred.** Founder-facing cross-restaurant monitoring/
-analytics is still deferred, and restaurant *onboarding* (creating a new Restaurant row, issuing its
+analytics is now built as a Django-admin page (see "Founder metrics dashboard"), and restaurant *onboarding* (creating a new Restaurant row, issuing its
 dashboard_token) still happens via Django admin, not self-service. But a restaurant managing its
 *own* existing data — its menu items, its open/closed status, its rush-hour alerts — is now
 self-service via the dashboard's Manage tab (see Restaurant dashboard section below). This was a
@@ -1695,6 +1695,85 @@ food to a live shared cart.
   Stripe's fee on credit-covered Pay-now orders; capture failure loses the fee; per-member split
   payment for groups not built; ESP32/printer stays in the backlog.
 
+## Founder metrics dashboard
+
+**DONE.** "Is the pilot working?" — a staff-only page **inside Django admin** (admin index →
+**Founder metrics → Founder metrics dashboard**, URL `<admin>/metrics/foundermetrics/`). New app
+`apps/metrics/`: `metrics.py` (all numbers), `charts.py` (server-rendered SVG), `admin.py` (views +
+CSV), `templates/admin/metrics/dashboard.html` (extends `admin/base_site.html`), tests in
+`tests/test_dashboard.py` (23).
+
+- **Auth — nothing new.** `FounderMetrics` is a **proxy of Order** (no table; migration
+  `metrics/0001_initial` only creates the content type + a single `view_foundermetrics`
+  permission). Its `ModelAdmin.get_urls()` replaces the changelist with the dashboard and adds
+  `export.csv`, both wrapped in `admin_site.admin_view` → anonymous and non-staff users are
+  redirected to the admin login; staff additionally need `metrics.view_foundermetrics`
+  (superusers implicit) → otherwise 403. Deny by default: a staff account set up to edit restaurants
+  can't see platform money. No add/change/delete. No DRF endpoint, no change to `config/urls.py` —
+  the page lives wherever `admin.site` is mounted (works unchanged with `ADMIN_URL`/django-axes).
+- **Period:** `?days=7|30|90` (default 30, ending today) or `?start=YYYY-MM-DD&end=YYYY-MM-DD`
+  (inclusive, max 366 days). Invalid input falls back to 30 days with a visible warning (internal
+  page — no 400). **Same rules as the end-of-day report:** an order belongs to the Europe/Berlin day
+  of `placed_at` (local-midnight bounds via `reports.day_bounds`, DST-correct); food money = food net
+  of **delivered** orders via `totals.with_totals()`.
+- **Sections:** overview tiles; **orders per day** (placed vs delivered, delivered counted on its
+  placed day) as an inline SVG line chart — no JS/CDN, works under any CSP, native `<title>` hover
+  per day, direct end labels + legend, light/dark series steps, and a "Table view"; **per
+  restaurant** (every restaurant, zeros included): orders, delivered, refused/cancelled/expired
+  rates (share of placed), **median** accept (placed→confirmed) and delivery (placed→delivered)
+  time via Postgres `percentile_cont` (`metrics.Median`), GMV, Pay-now share, escalation SMS count;
+  **funnel by source** (`source="wa"` vs other, delivered and delivery rate, per restaurant + total);
+  **students:** active (placed ≥1 order in period), new (first-ever order in period) vs returning,
+  repeat rate (≥2 delivered / ≥1 delivered); **retention cohorts** by Mon–Sun week of the first-ever
+  order: share who placed another order (any outcome) within 14 days, flagged "still maturing" until
+  the window has closed for the whole week; **group orders** (orders linked to a `GroupOrder`, avg
+  members incl. host, share; plus group sessions started in period by outcome); **slots** (scheduled
+  vs ASAP); **money** and **health** (below). "Students" = `Order.student` (the payer / group host).
+- **Money** (orders placed in period): service-fee revenue = Σ `service_fee_amount` with
+  `payment_status=captured` and refund not succeeded; refunded fees; **estimated Stripe fees** =
+  Σ round(`online_amount` × 1.5 % + €0.25, 2) over captured charges (Stripe's standard EEA-card
+  price; the platform pays it on fee-only charges *and* on Pay-now destination charges; refunds
+  don't return it; constants `STRIPE_FEE_PERCENT`/`STRIPE_FEE_FIXED` in `metrics.py`; real fees
+  aren't stored — check the Stripe dashboard; Connect account/payout fees not included); revenue
+  after fees; Pay-now volume captured (and its food part); referral credits consumed (= orders with
+  `service_fee_amount=0`) × `SERVICE_FEE_CENTS`; capture failed, holds released, release failed,
+  refund failed; `PaymentAttempt`s created in period that were released (abandoned) / release failed.
+- **Health — right now (not period-bound):** stuck orders (`placed` > 5 min, `confirmed` > 60 min,
+  `out_for_delivery` > 60 min, measured from entering that status; overridable via optional settings
+  `METRICS_STUCK_PLACED_MINUTES` / `…_CONFIRMED_…` / `…_OUT_FOR_DELIVERY_…`); payment problems
+  (capture/release failed, refund failed, or a `*_pending` older than 5 min) with links to the
+  order's admin page; count of `PaymentAttempt`s whose release failed (a hold may still sit on a
+  card); restaurants whose Stripe onboarding is incomplete (no account → "Not started"; else which of
+  details/charges/payouts is missing). Lists capped at 50 rows with the full count shown.
+  `capture_failed` is terminal in the data model, so those rows stay listed until handled — open
+  decision whether to age them out.
+- **CSV export** ("Download CSV", same period): one row per restaurant — period, restaurant name and
+  the numeric columns (`metrics.RESTAURANT_COLUMNS`); rates as 0–1 fractions, durations in seconds,
+  blank = not applicable. **No PII** (no student, phone, address or order number). Names starting
+  with `= + - @` / tab / CR are prefixed with `'` (CSV/formula injection). `Cache-Control: no-store`.
+- **Performance:** every section is a handful of grouped aggregates (GROUP BY / `FILTER` /
+  correlated subqueries), no per-order Python loops. Live: 400 seeded orders → page in ~35 ms.
+  **No index added** — Order already has FK indexes; add `Index(fields=["placed_at"])` on Order if it
+  ever gets slow at real scale.
+- **Tests** (`apps/metrics/tests/test_dashboard.py`): hand-computed fixture table in the module
+  docstring (3 restaurants, 6 students, every status, cash/card/online, deal discount, credit,
+  WhatsApp source, a group order of 3, a slot order, captured/refunded/refund-failed/
+  capture-failed payments, payment attempts, health rows); overview, daily series, new/returning,
+  repeat, retention + maturing, per-restaurant incl. medians and an all-zero restaurant, groups,
+  slots, money incl. the Stripe estimate, health + threshold override; Berlin boundary (23:30 Sunday
+  in, 00:30 Monday = 22:30 UTC Sunday out); period parsing/fallbacks; access (anonymous → login,
+  non-staff even with the permission → login, staff without permission → 403, staff with it /
+  superuser → 200, linked from admin index); CSV content type, filename, values, formula escaping,
+  no PII.
+- **Verified live** (127.0.0.1:8121, own DB `cubeats_feat_metrics`, superuser created there): seeded
+  400 orders over 95 days through `place_order`; anonymous GET → 302 to admin login; logged in via
+  the real admin login form; admin index links the page; 7/30/90/custom periods all 200 in
+  ~30–40 ms; CSV downloaded with the right headers; screenshot checked (chart, tables, health lists).
+- **Open decisions:** active students count payers only (group members who only added food aren't
+  counted); "came back" counts any later order, even one that was refused; the Stripe-fee constants
+  are a guess at the card mix (premium/non-EEA cards cost more); `capture_failed` rows never leave
+  the health list; no founder-facing alerting (e-mail/SMS) — the page has to be opened.
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only
@@ -1706,8 +1785,7 @@ changes.
 - Contact/support channel (even a simple email link) — currently zero in-app way to reach the
   founder if something goes wrong with a real order.
 - Lightweight ratings (thumbs-up/down or simple stars post-delivery).
-- Founder-facing metrics view (orders today/week, per-restaurant) — currently only visible via raw
-  Django admin tables.
+- ~~Founder-facing metrics view~~ — **BUILT**, see "Founder metrics dashboard".
 
 **Group ordering / shared cart — BUILT** (scoped-down version: one payer, contributor-tagged
 items). See "Group orders (shared cart)" above.
