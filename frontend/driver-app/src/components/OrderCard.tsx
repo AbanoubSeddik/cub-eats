@@ -62,6 +62,11 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
           <p className="text-lg font-bold text-navy">Order #{order.order_number}</p>
           {/* The student chose this delivery time — they'll be expecting
               the driver around then, not "as soon as possible". */}
+          {order.group && (
+            <p className="mt-0.5 mr-1 inline-block rounded-md bg-navy/10 px-2 py-0.5 text-sm font-semibold text-navy">
+              Group · {order.group.member_count} people
+            </p>
+          )}
           {order.scheduled_for && (
             <p className="mt-0.5 inline-block rounded-md bg-navy px-2 py-0.5 text-sm font-semibold text-white">
               Slot {formatSlotTime(order.scheduled_for)}
@@ -82,6 +87,7 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
           {order.items.map((item, i) => (
             <li key={i}>
               {item.quantity}&times; {item.name}
+              {item.contributor_name && <span className="font-medium text-navy/50"> · for {item.contributor_name}</span>}
               {item.notes && <span className="italic text-navy/50"> ({item.notes})</span>}
             </li>
           ))}

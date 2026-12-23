@@ -204,6 +204,19 @@ class OrderItem(models.Model):
     quantity = models.PositiveIntegerField(default=1)
     notes = models.TextField(null=True, blank=True, help_text="Per-item customization, e.g. \"no onions\"")
 
+    # Group orders (see apps.groups): who in the group added this line.
+    # contributor_name is the snapshot the kitchen/driver read ("for Alex:
+    # 2x Falafel") — frozen at checkout so a later name change doesn't
+    # rewrite the order; contributor is reference-only (SET_NULL). Both are
+    # empty/null for an ordinary solo order. Deliberately a name, never a
+    # phone number — group members never see each other's numbers, and the
+    # restaurant already has the payer's (host's) number on the order.
+    contributor = models.ForeignKey(
+        Student, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="contributed_order_items", help_text="Reference only — contributor_name is the snapshot.",
+    )
+    contributor_name = models.CharField(max_length=100, blank=True, default="")
+
     is_bundle = models.BooleanField(
         default=False,
         help_text="If True, name/price above are the Bundle's own (not a single menu item's) — bundle_items_snapshot holds what's inside.",

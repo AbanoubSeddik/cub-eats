@@ -213,5 +213,10 @@
     "scheduledFor": "Scheduled · {{when}}",
     "ordersInSlot_one": "{{count}} order",
     "ordersInSlot_other": "{{count}} orders"
+  },
+  "group": {
+    "tag_one": "Group order · {{count}} person",
+    "tag_other": "Group order · {{count}} people",
+    "forPerson": "for {{name}}"
   }
 }

@@ -213,5 +213,10 @@
     "scheduledFor": "Geplant · {{when}}",
     "ordersInSlot_one": "{{count}} Bestellung",
     "ordersInSlot_other": "{{count}} Bestellungen"
+  },
+  "group": {
+    "tag_one": "Gruppenbestellung · {{count}} Person",
+    "tag_other": "Gruppenbestellung · {{count}} Personen",
+    "forPerson": "für {{name}}"
   }
 }

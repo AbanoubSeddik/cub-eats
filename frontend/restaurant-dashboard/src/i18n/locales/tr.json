@@ -213,5 +213,10 @@
     "scheduledFor": "Planlandı · {{when}}",
     "ordersInSlot_one": "{{count}} sipariş",
     "ordersInSlot_other": "{{count}} sipariş"
+  },
+  "group": {
+    "tag_one": "Grup siparişi · {{count}} kişi",
+    "tag_other": "Grup siparişi · {{count}} kişi",
+    "forPerson": "{{name}} için"
   }
 }

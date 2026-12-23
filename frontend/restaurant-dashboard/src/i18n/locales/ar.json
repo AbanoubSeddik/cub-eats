@@ -225,5 +225,14 @@
     "ordersInSlot_few": "{{count}} طلبات",
     "ordersInSlot_many": "{{count}} طلباً",
     "ordersInSlot_other": "{{count}} طلب"
+  },
+  "group": {
+    "tag_zero": "طلب جماعي · {{count}} شخص",
+    "tag_one": "طلب جماعي · شخص واحد",
+    "tag_two": "طلب جماعي · شخصان",
+    "tag_few": "طلب جماعي · {{count}} أشخاص",
+    "tag_many": "طلب جماعي · {{count}} شخصاً",
+    "tag_other": "طلب جماعي · {{count}} شخص",
+    "forPerson": "لـ {{name}}"
   }
 }

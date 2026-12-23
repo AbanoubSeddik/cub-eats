@@ -9,6 +9,9 @@ export interface OrderItem {
   notes: string | null;
   is_bundle: boolean;
   bundle_items_snapshot: { name: string; quantity: number }[];
+  // Group orders: who in the group added this line (snapshotted name,
+  // "" for a solo order). Never a phone number.
+  contributor_name?: string;
 }
 
 export interface OrderDropPoint {
@@ -55,6 +58,9 @@ export interface Order {
   // Batched delivery slot (see the backend's DeliverySlot) — null = ASAP.
   // Snapshotted at order time, so it never moves if the slot is edited.
   scheduled_for: string | null;
+  // Set when the order came from a group order (shared cart): one payer
+  // (the student on this order), several contributors on the lines.
+  group?: { member_count: number; host_name: string | null } | null;
 }
 
 export interface TopItem {

@@ -116,6 +116,9 @@ export interface Order {
   // Batched delivery slot occurrence the student picked (null = ASAP) —
   // snapshotted at order time, see the backend's Order.scheduled_for.
   scheduled_for: string | null;
+  // True if this order came from a group order (shared cart) — the public
+  // order endpoint deliberately doesn't say who was in the group.
+  is_group_order: boolean;
   placed_at: string;
   confirmed_at: string | null;
   out_for_delivery_at: string | null;
@@ -206,4 +209,74 @@ export interface SlotOccurrence {
   slot_id: number;
   scheduled_for: string;
   cutoff_at: string;
+}
+
+// ---- Group orders (shared cart) — see the backend's apps/groups ----------
+
+export type GroupStatus = "open" | "locked" | "checked_out" | "cancelled" | "expired";
+
+export interface GroupMember {
+  id: number;
+  // Student.name, or "Friend N" for someone who hasn't set one — never a
+  // phone number.
+  display_name: string;
+  is_host: boolean;
+}
+
+export interface GroupLine {
+  id: number;
+  member_id: number;
+  kind: "menu_item" | "bundle";
+  menu_item_id: number | null;
+  bundle_id: number | null;
+  name: string;
+  unit_price: string;
+  quantity: number;
+  line_total: string;
+  notes: string;
+  bundle_items: { name: string; quantity: number }[];
+  // False once the restaurant made it unavailable — checkout would reject it.
+  available: boolean;
+}
+
+export interface GroupSubtotal {
+  member_id: number;
+  display_name: string;
+  item_count: number;
+  amount: string;
+}
+
+export interface GroupState {
+  code: string;
+  status: GroupStatus;
+  is_member: true;
+  restaurant: { id: number; name: string; is_active: boolean; image_url: string | null };
+  drop_point: OrderDropPoint | null;
+  custom_lat: string | null;
+  custom_lng: string | null;
+  custom_address: string | null;
+  delivery_slot_id: number | null;
+  scheduled_for: string | null;
+  host_member_id: number | null;
+  members: GroupMember[];
+  max_members: number;
+  lines: GroupLine[];
+  subtotals: GroupSubtotal[];
+  total: string;
+  order_id: number | null;
+  expires_at: string | null;
+  // Viewer-specific — only on REST responses, never in WS broadcasts
+  // (those are the same payload for everyone; keep the last known `me`).
+  me?: { member_id: number; is_host: boolean };
+}
+
+export interface GroupPreview {
+  code: string;
+  status: GroupStatus;
+  is_member: false;
+  joinable: boolean;
+  restaurant: { id: number; name: string };
+  host_name: string | null;
+  member_count: number;
+  scheduled_for: string | null;
 }

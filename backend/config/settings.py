@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.students",
     "apps.orders",
     "apps.payments",
+    "apps.groups",
 ]
 
 MIDDLEWARE = [
@@ -143,6 +144,11 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "otp_request": "3/hour",
         "order_placement": "10/hour",
+        # Group orders (apps.groups): creating a group, and editing its
+        # shared cart (each edit fans out a WS push to every member, so
+        # it's worth a cap well above any real use).
+        "group_create": "10/hour",
+        "group_cart": "120/min",
     },
 }
 
@@ -183,6 +189,16 @@ ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS = env.int("ORDER_EXPIRY_SWEEP_INTERVAL_SECON
 # a restaurant with sparse order history can be shown a wider window
 # without a code change.
 ANALYTICS_TOP_ITEMS_WINDOW_DAYS = env.int("ANALYTICS_TOP_ITEMS_WINDOW_DAYS", default=30)
+
+# Group orders / shared cart (apps.groups) — abuse/limit knobs. Idle
+# expiry keys on the group's last activity (any join or cart change), and
+# is swept by the same background thread as order expiry
+# (apps/orders/scheduler.py) plus lazily on every access.
+GROUP_MAX_MEMBERS = env.int("GROUP_MAX_MEMBERS", default=10)
+GROUP_IDLE_EXPIRY_MINUTES = env.int("GROUP_IDLE_EXPIRY_MINUTES", default=120)
+GROUP_MAX_OPEN_HOSTED = env.int("GROUP_MAX_OPEN_HOSTED", default=3)
+GROUP_MAX_CART_LINES = env.int("GROUP_MAX_CART_LINES", default=60)
+GROUP_MAX_LINE_QUANTITY = env.int("GROUP_MAX_LINE_QUANTITY", default=20)
 
 # --- Custom student location (see CLAUDE.md's "Custom student location"
 # section) — un-defers the original "no free-text other address" MVP

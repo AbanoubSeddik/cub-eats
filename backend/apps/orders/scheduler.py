@@ -51,6 +51,20 @@ def _sweep_loop():
             # kill the loop — there's no supervisor to restart a dead
             # thread inside a running process.
             logger.exception("Order-expiry sweep failed")
+
+        # Idle group orders (apps.groups) ride on the same thread rather
+        # than a second one — same "one idempotent periodic query"
+        # workload, same reasoning as above. Separate try so a failure in
+        # one sweep never skips the other. Local import: apps.groups
+        # depends on this app, not the other way round.
+        try:
+            from apps.groups.services import expire_idle_groups
+
+            expired_groups = expire_idle_groups()
+            if expired_groups:
+                logger.info("Group-order sweep: expired %s idle group(s)", expired_groups)
+        except Exception:
+            logger.exception("Group-order idle sweep failed")
         finally:
             # This thread holds its DB connection open indefinitely
             # otherwise (Django's per-thread connection model assumes a

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { api, ApiError, WS_BASE_URL } from "../lib/api";
 import type { Order } from "../lib/types";
 import type { LatLng } from "../lib/mapLayout";
@@ -27,6 +27,10 @@ function refundCopy(order: Order): string {
 
 export function OrderStatusScreen() {
   const { id } = useParams<{ id: string }>();
+  // A group member (not the host/payer) arriving from the group screen —
+  // the order is the host's, so only the host may cancel it (the server
+  // would 404 anyone else); don't offer a button that can only fail.
+  const isGroupGuest = !!(useLocation().state as { groupMember?: boolean } | null)?.groupMember;
   const orderId = Number(id);
   const { auth } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
@@ -242,6 +246,7 @@ export function OrderStatusScreen() {
         <h1 className="text-display text-navy">#{order.order_number}</h1>
         <StatusChip status={order.status} />
       </div>
+      {order.is_group_order && <p className="text-label text-navy/50 -mt-4 mb-4">Group order</p>}
 
       <RouteProgress status={order.status} />
 
@@ -308,7 +313,7 @@ export function OrderStatusScreen() {
 
       {/* Only while placed — once the restaurant has responded, backing out
           no longer applies (see CLAUDE.md). */}
-      {order.status === "placed" && (
+      {order.status === "placed" && !isGroupGuest && (
         <button onClick={() => setConfirmingCancel(true)} className="w-full text-center text-sm text-diversity-red font-medium py-2">
           Cancel order
         </button>

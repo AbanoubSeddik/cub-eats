@@ -14,6 +14,72 @@ from apps.restaurants.slots import SlotUnavailableError, resolve_slot_occurrence
 from .models import Order, OrderItem, PaymentMethod
 
 
+def validate_drop_off(attrs):
+    """Exactly-one-of drop_point_id / (custom_lat, custom_lng), rounding
+    and the authoritative geofence check — shared by OrderCreateSerializer
+    and the group-order create serializer (apps.groups), so a group's
+    drop-off is held to exactly the same rules as an order's. Mutates and
+    returns `attrs`; raises ValidationError."""
+    has_drop_point = attrs.get("drop_point_id") is not None
+    has_custom = attrs.get("custom_lat") is not None and attrs.get("custom_lng") is not None
+    if has_drop_point == has_custom:  # both set, or neither
+        raise serializers.ValidationError(
+            "Specify exactly one of drop_point_id or a custom location (custom_lat and custom_lng)."
+        )
+    if has_custom:
+        # Round to the model's actual stored precision (6 places) here,
+        # once, rather than at every downstream read site — see
+        # OrderCreateSerializer's custom_lat comment for why input parsing (FloatField)
+        # imposes no precision limit of its own. str() first, not
+        # Decimal(float) directly — the latter converts the float's
+        # exact (and irrelevantly noisy) binary representation, e.g.
+        # Decimal(53.0831456) == Decimal('53.08314559999999...'), which
+        # would round differently than the human-readable value the
+        # coordinate actually represents.
+        quantum = decimal.Decimal("0.000001")
+        attrs["custom_lat"] = decimal.Decimal(str(attrs["custom_lat"])).quantize(quantum, rounding=decimal.ROUND_HALF_UP)
+        attrs["custom_lng"] = decimal.Decimal(str(attrs["custom_lng"])).quantize(quantum, rounding=decimal.ROUND_HALF_UP)
+
+        # Authoritative geofence check — never trust the client's own
+        # distance math (lib/geo.ts), same "server re-verifies, client
+        # is only immediate UX feedback" posture as Stripe amount
+        # verification elsewhere in this codebase.
+        distance_km = haversine_km(
+            (attrs["custom_lat"], attrs["custom_lng"]), (settings.CAMPUS_CENTER_LAT, settings.CAMPUS_CENTER_LNG),
+        )
+        if distance_km > settings.MAX_CUSTOM_LOCATION_DISTANCE_KM:
+            raise serializers.ValidationError(
+                {"custom_lat": f"That location is {distance_km:.1f} km from campus — must be within "
+                                f"{settings.MAX_CUSTOM_LOCATION_DISTANCE_KM:.0f} km."}
+            )
+    return attrs
+
+
+def validate_slot_choice(attrs, restaurant_id):
+    """delivery_slot_id + scheduled_for: both null (ASAP) or both set and a
+    real, currently-orderable occurrence of one of this restaurant's
+    active slots (restaurants.slots.resolve_slot_occurrence). On success
+    sets attrs["delivery_slot"] (the DeliverySlot or None) and replaces
+    attrs["scheduled_for"] with the server's canonical occurrence datetime
+    — the value that gets snapshotted, never the raw client string.
+    Shared by order placement and group orders."""
+    attrs["delivery_slot"] = None
+    if (attrs.get("delivery_slot_id") is None) != (attrs.get("scheduled_for") is None):
+        raise serializers.ValidationError(
+            {"delivery_slot_id": "Specify both delivery_slot_id and scheduled_for, or neither (ASAP)."}
+        )
+    if attrs.get("delivery_slot_id") is not None:
+        try:
+            occurrence = resolve_slot_occurrence(
+                restaurant_id=restaurant_id, slot_id=attrs["delivery_slot_id"], scheduled_for=attrs["scheduled_for"],
+            )
+        except SlotUnavailableError as exc:
+            raise serializers.ValidationError({"delivery_slot_id": str(exc)})
+        attrs["delivery_slot"] = occurrence.slot
+        attrs["scheduled_for"] = occurrence.scheduled_for
+    return attrs
+
+
 class OrderItemInputSerializer(serializers.Serializer):
     # Exactly one of the two must be set — a line is either a plain menu
     # item or a bundle (a bundle is one sellable unit, never a detection
@@ -90,55 +156,9 @@ class OrderCreateSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
-        has_drop_point = attrs.get("drop_point_id") is not None
-        has_custom = attrs.get("custom_lat") is not None and attrs.get("custom_lng") is not None
-        if has_drop_point == has_custom:  # both set, or neither
-            raise serializers.ValidationError(
-                "Specify exactly one of drop_point_id or a custom location (custom_lat and custom_lng)."
-            )
-        if has_custom:
-            # Round to the model's actual stored precision (6 places) here,
-            # once, rather than at every downstream read site — see the
-            # field comments above for why input parsing (now FloatField)
-            # imposes no precision limit of its own. str() first, not
-            # Decimal(float) directly — the latter converts the float's
-            # exact (and irrelevantly noisy) binary representation, e.g.
-            # Decimal(53.0831456) == Decimal('53.08314559999999...'), which
-            # would round differently than the human-readable value the
-            # coordinate actually represents.
-            quantum = decimal.Decimal("0.000001")
-            attrs["custom_lat"] = decimal.Decimal(str(attrs["custom_lat"])).quantize(quantum, rounding=decimal.ROUND_HALF_UP)
-            attrs["custom_lng"] = decimal.Decimal(str(attrs["custom_lng"])).quantize(quantum, rounding=decimal.ROUND_HALF_UP)
+        validate_drop_off(attrs)
 
-            # Authoritative geofence check — never trust the client's own
-            # distance math (lib/geo.ts), same "server re-verifies, client
-            # is only immediate UX feedback" posture as Stripe amount
-            # verification elsewhere in this codebase.
-            distance_km = haversine_km(
-                (attrs["custom_lat"], attrs["custom_lng"]), (settings.CAMPUS_CENTER_LAT, settings.CAMPUS_CENTER_LNG),
-            )
-            if distance_km > settings.MAX_CUSTOM_LOCATION_DISTANCE_KM:
-                raise serializers.ValidationError(
-                    {"custom_lat": f"That location is {distance_km:.1f} km from campus — must be within "
-                                    f"{settings.MAX_CUSTOM_LOCATION_DISTANCE_KM:.0f} km."}
-                )
-
-        attrs["delivery_slot"] = None
-        if (attrs.get("delivery_slot_id") is None) != (attrs.get("scheduled_for") is None):
-            raise serializers.ValidationError(
-                {"delivery_slot_id": "Specify both delivery_slot_id and scheduled_for, or neither (ASAP)."}
-            )
-        if attrs.get("delivery_slot_id") is not None:
-            try:
-                occurrence = resolve_slot_occurrence(
-                    restaurant_id=self._restaurant.id, slot_id=attrs["delivery_slot_id"], scheduled_for=attrs["scheduled_for"],
-                )
-            except SlotUnavailableError as exc:
-                raise serializers.ValidationError({"delivery_slot_id": str(exc)})
-            # The server's own canonical occurrence, not the raw client
-            # value — this is what place_order() snapshots.
-            attrs["delivery_slot"] = occurrence.slot
-            attrs["scheduled_for"] = occurrence.scheduled_for
+        validate_slot_choice(attrs, self._restaurant.id)
         return attrs
 
     def validate_items(self, value):
@@ -185,6 +205,30 @@ class OrderItemSerializer(serializers.ModelSerializer):
         fields = ["name", "price", "quantity", "notes", "is_bundle", "bundle_items_snapshot"]
 
 
+class OrderItemWithContributorSerializer(OrderItemSerializer):
+    """Adds the group-order contributor name ("for Alex") — restaurant and
+    driver views only. Deliberately NOT on the base OrderItemSerializer:
+    that one also backs the public, unauthenticated GET /api/orders/<id>/
+    (sequential, enumerable ids), and students' names don't belong there —
+    same reasoning as OrderDashboardSerializer's phone-number exposure."""
+
+    class Meta(OrderItemSerializer.Meta):
+        fields = OrderItemSerializer.Meta.fields + ["contributor_name"]
+
+
+def group_summary(order):
+    """{member_count, host_name} if this order came from a group order
+    (apps.groups.GroupOrder.order is a OneToOne back to Order), else None.
+    Reverse one-to-one access raises RelatedObjectDoesNotExist (an
+    AttributeError subclass) when absent, hence getattr's default;
+    apps.groups isn't imported here (it depends on this app, not the other
+    way round)."""
+    group = getattr(order, "group_order", None)
+    if group is None:
+        return None
+    return {"member_count": group.members.count(), "host_name": order.student.name}
+
+
 class DropPointSummarySerializer(serializers.ModelSerializer):
     college_name = serializers.CharField(source="college.name")
 
@@ -202,6 +246,12 @@ class DropPointSummarySerializer(serializers.ModelSerializer):
 class OrderDetailSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     drop_point = DropPointSummarySerializer(read_only=True)
+    # Just a boolean on this public endpoint — enough for the tracking
+    # screen's "Group order" tag; who was in the group stays off it.
+    is_group_order = serializers.SerializerMethodField()
+
+    def get_is_group_order(self, order):
+        return getattr(order, "group_order", None) is not None
 
     class Meta:
         model = Order
@@ -222,6 +272,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "discount_amount",
             "items",
             "scheduled_for",
+            "is_group_order",
             "placed_at",
             "confirmed_at",
             "out_for_delivery_at",
@@ -314,11 +365,17 @@ class OrderDashboardSerializer(OrderDetailSerializer):
     driver_id = serializers.IntegerField(read_only=True)
     driver_name = serializers.SerializerMethodField()
 
+    items = OrderItemWithContributorSerializer(many=True, read_only=True)
+    group = serializers.SerializerMethodField()
+
     def get_driver_name(self, order):
         return order.driver.name if order.driver_id else None
 
+    def get_group(self, order):
+        return group_summary(order)
+
     class Meta(OrderDetailSerializer.Meta):
-        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number", "student_name", "driver_id", "driver_name"]
+        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number", "student_name", "driver_id", "driver_name", "group"]
 
 
 class DriverDropPointSerializer(serializers.ModelSerializer):
@@ -356,20 +413,24 @@ class DriverOrderSerializer(serializers.ModelSerializer):
     filtering), same not-leaked-beyond-who-needs-it posture as
     OrderDashboardSerializer's own phone exposure to restaurants."""
 
-    items = OrderItemSerializer(many=True, read_only=True)
+    items = OrderItemWithContributorSerializer(many=True, read_only=True)
     drop_point = DriverDropPointSerializer(read_only=True)
+    group = serializers.SerializerMethodField()
     student_phone_number = serializers.CharField(source="student.phone_number", read_only=True)
     # Null for a student who hasn't set one yet — see Student.name's
     # docstring. Same dotted-source safety as OrderDashboardSerializer's
     # own student_name field above (student itself is never null).
     student_name = serializers.CharField(source="student.name", read_only=True)
 
+    def get_group(self, order):
+        return group_summary(order)
+
     class Meta:
         model = Order
         fields = [
             "id", "order_number", "status", "payment_method", "drop_point",
             "custom_lat", "custom_lng", "custom_address", "items",
-            "student_phone_number", "student_name", "scheduled_for",
+            "student_phone_number", "student_name", "scheduled_for", "group",
         ]
 
 
