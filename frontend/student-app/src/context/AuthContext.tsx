@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { setUnauthorizedHandler } from "../lib/api";
 
 interface AuthState {
   token: string;
@@ -35,6 +36,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem(STORAGE_KEY);
     }
   }, [auth]);
+
+  // Any authenticated API call / WS ticket fetch answered 401, or a live
+  // socket closed with 4401 (session ended server-side) → log out; the
+  // RequireAuth guard then sends the student to /login. Only if the
+  // rejected token is still the current one.
+  useEffect(() => {
+    setUnauthorizedHandler((rejectedToken) => {
+      setAuth((current) => (current && current.token === rejectedToken ? null : current));
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
   const login = (token: string, phoneNumber: string) => setAuth({ token, phoneNumber });
   const logout = () => setAuth(null);

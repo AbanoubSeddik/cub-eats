@@ -26,30 +26,57 @@ export interface DriverPin {
   dropPoints: { lat: number; lng: number }[];
 }
 
+// divIcon markers are built as real DOM nodes (textContent + style
+// properties), never as interpolated HTML strings: the driver name comes
+// from restaurant-entered data and reaches this map via WS, so string
+// interpolation into `html` was an injection path. Leaflet accepts an
+// HTMLElement as `html` directly.
+const SAFE_COLOR = /^#[0-9a-fA-F]{3,8}$/;
+function safeColor(color: string, fallback: string): string {
+  return SAFE_COLOR.test(color) ? color : fallback;
+}
+
+function circleMarker(sizePx: number, background: string, text: string, extraStyles: Record<string, string>): HTMLElement {
+  const el = document.createElement("div");
+  const styles: Record<string, string> = {
+    width: `${sizePx}px`,
+    height: `${sizePx}px`,
+    "border-radius": "50%",
+    background: safeColor(background, DROP_OFF_COLOR),
+    color: "#fff",
+    border: "2px solid #fff",
+    "box-shadow": "0 2px 6px rgba(0,0,0,.35)",
+    ...extraStyles,
+  };
+  for (const [prop, value] of Object.entries(styles)) el.style.setProperty(prop, value);
+  el.textContent = text;
+  return el;
+}
+
 function dropOffIcon() {
   return L.divIcon({
     className: "",
-    html: `<div style="
-        width:22px;height:22px;border-radius:50%;
-        background:${DROP_OFF_COLOR};color:#fff;display:flex;
-        align-items:center;justify-content:center;font-size:11px;
-        border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);
-      ">&#128205;</div>`,
+    html: circleMarker(22, DROP_OFF_COLOR, "\u{1F4CD}", {
+      display: "flex",
+      "align-items": "center",
+      "justify-content": "center",
+      "font-size": "11px",
+    }),
     iconSize: [22, 22],
     iconAnchor: [11, 11],
   });
 }
 
 function driverIcon(name: string) {
-  const initial = name.trim()[0]?.toUpperCase() ?? "?";
+  const initial = Array.from(name.trim())[0]?.toUpperCase() ?? "?";
   return L.divIcon({
     className: "",
-    html: `<div style="
-        width:30px;height:30px;border-radius:50%;
-        background:${DRIVER_COLOR};color:#fff;font-weight:700;
-        font-size:13px;line-height:30px;text-align:center;
-        border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);
-      ">${initial}</div>`,
+    html: circleMarker(30, DRIVER_COLOR, initial, {
+      "font-weight": "700",
+      "font-size": "13px",
+      "line-height": "30px",
+      "text-align": "center",
+    }),
     iconSize: [30, 30],
     iconAnchor: [15, 15],
   });

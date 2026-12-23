@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./components/RequireAuth";
 import { DashboardLayout } from "./components/DashboardLayout";
-import { LoginScreen } from "./screens/LoginScreen";
+import { LegacyTokenLogin, LoginScreen } from "./screens/LoginScreen";
 import { QueueScreen } from "./screens/QueueScreen";
 import { ManageScreen } from "./screens/ManageScreen";
 import { AnalyticsScreen } from "./screens/AnalyticsScreen";
@@ -19,7 +19,8 @@ function App() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<LoginScreen />} />
-      <Route path="/login/:token" element={<LoginScreen />} />
+      {/* Legacy magic links; the token is moved out of the URL immediately. */}
+      <Route path="/login/:token" element={<LegacyTokenLogin />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<DashboardLayout />}>

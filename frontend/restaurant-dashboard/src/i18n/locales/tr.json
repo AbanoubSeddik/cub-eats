@@ -28,11 +28,12 @@
     "title": "CUB Eats",
     "subtitle": "Restoran paneli",
     "tokenLabel": "Panel bağlantısı/token",
-    "tokenPlaceholder": "Panel token'ınızı yapıştırın",
+    "tokenPlaceholder": "Panel bağlantınızı veya token'ınızı yapıştırın",
     "invalidToken": "Bu panel bağlantısı geçerli değil. Kontrol edip tekrar deneyin.",
     "serverError": "Sunucuya ulaşılamadı. Tekrar deneyin.",
     "checking": "Kontrol ediliyor…",
-    "openDashboard": "Paneli aç"
+    "openDashboard": "Paneli aç",
+    "linkNoLongerValid": "Bu bağlantı artık geçerli değil — yeni bir bağlantı isteyin."
   },
   "queue": {
     "live": "Canlı",
@@ -163,7 +164,12 @@
     "updateError": "Sürücü güncellenemedi. Tekrar deneyin.",
     "removeError": "Sürücü kaldırılamadı. Tekrar deneyin.",
     "activeLabel": "{{name}} aktif",
-    "tokenHint": "Sürücü token'ı — WhatsApp/SMS ile gönderin (henüz sürücü uygulaması yok)"
+    "linkHint": "Giriş bağlantıları yalnızca bir kez gösterilir. Bu sürücünün yeni bir bağlantıya ihtiyacı varsa “Bağlantıyı yenile ve paylaş”ı kullanın.",
+    "regenerateLink": "Bağlantıyı yenile ve paylaş",
+    "confirmRegenerate": "{{name}} adlı sürücünün mevcut bağlantısı çalışmayı durduracak ve sürücü uygulamasından çıkış yapılacak.",
+    "confirmRegenerateButton": "Bağlantıyı yenile",
+    "regenerating": "Yenileniyor…",
+    "regenerateError": "Yeni bağlantı oluşturulamadı. Tekrar deneyin."
   },
   "menuItemForm": {
     "editTitle": "Öğeyi düzenle",
@@ -330,5 +336,25 @@
     "redirecting": "Stripe açılıyor…",
     "loadError": "Online ödeme durumu yüklenemedi.",
     "actionError": "Stripe ile bir sorun oluştu. Tekrar deneyin."
+  },
+  "driverLink": {
+    "label": "{{name}} için giriş bağlantısı",
+    "message": "Merhaba {{name}}, {{restaurant}} için CUB Eats sürücü bağlantın burada. Teslimatlarını görmek için telefonunda aç:\n{{url}}"
+  },
+  "oneTimeLink": {
+    "shownOnce": "Şimdi kopyalayın veya paylaşın — güvenlik nedeniyle tekrar gösterilmeyecek.",
+    "copy": "Bağlantıyı kopyala",
+    "shareWhatsApp": "WhatsApp'ta paylaş",
+    "done": "Tamam"
+  },
+  "dashboardLink": {
+    "title": "Panel bağlantısı",
+    "hint": "Panel bağlantınıza sahip olan herkes bu paneli kullanabilir — sipariş kabul edebilir, menüyü düzenleyebilir ve sürücüleri yönetebilir. Yalnızca personelinizle paylaşın. Yanlış ellere geçtiyse yeni bir bağlantı oluşturun.",
+    "generate": "Yeni bağlantı oluştur",
+    "confirm": "Mevcut bağlantıyı kullanan tüm cihazlardan çıkış yapılacak. Bu sekme oturumda kalır.",
+    "confirmButton": "Evet, yeni bağlantı oluştur",
+    "generating": "Oluşturuluyor…",
+    "error": "Yeni bağlantı oluşturulamadı. Tekrar deneyin.",
+    "newLinkLabel": "Yeni panel bağlantınız"
   }
 }
