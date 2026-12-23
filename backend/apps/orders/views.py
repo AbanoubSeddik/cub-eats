@@ -31,10 +31,14 @@ from .serializers import (
     OrderCreateSerializer,
     OrderDashboardSerializer,
     OrderDetailSerializer,
+    DriverUpcomingOrderSerializer,
+    OrderAcceptSerializer,
     OrderHistorySerializer,
     OrderRefuseSerializer,
+    PrepSettingsSerializer,
+    ReadyTimeAdjustSerializer,
 )
-from .throttling import OrderPlacementThrottle
+from .throttling import OrderPlacementThrottle, ReadyTimeAdjustThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -489,6 +493,8 @@ class DashboardWhoAmIView(APIView):
                 "is_active": restaurant.is_active,
                 "slug": restaurant.slug,
                 "share_url": f"{settings.STUDENT_APP_BASE_URL}/r/{restaurant.slug}?ref=wa",
+                # Pre-selected prep time on the accept buttons.
+                "default_prep_minutes": restaurant.default_prep_minutes,
             }
         )
 
@@ -525,12 +531,21 @@ class _DashboardOrderActionView(APIView):
 
 
 class AcceptOrderView(_DashboardOrderActionView):
+    """Body (optional): {"prep_minutes": 5–120}; absent/null = the
+    restaurant's default_prep_minutes. Stored as Order.ready_at inside the
+    accept transition (see eta.py); capture-on-accept is unchanged."""
+
     def post(self, request, order_id):
         order = self.get_scoped_order(request, order_id)
         if order is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        body = OrderAcceptSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
         try:
-            order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.CONFIRMED, actor=OrderActor.RESTAURANT)
+            order = services.transition_order_status(
+                order_id=order.id, to_status=OrderStatus.CONFIRMED, actor=OrderActor.RESTAURANT,
+                prep_minutes=body.validated_data.get("prep_minutes"),
+            )
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(OrderDashboardSerializer(order).data)
@@ -569,6 +584,49 @@ class OutForDeliveryView(_DashboardOrderActionView):
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(OrderDashboardSerializer(order).data)
+
+
+class ReadyTimeAdjustView(_DashboardOrderActionView):
+    """POST /api/orders/<id>/ready-time/ — {"action": "delay", "minutes": 10}
+    or {"action": "ready_now"}. Restaurant-scoped (another restaurant's
+    order → 404), only while confirmed (else 400), per-order cap → 429,
+    plus a per-restaurant throttle. See services.adjust_ready_time."""
+
+    throttle_classes = [ReadyTimeAdjustThrottle]
+
+    def post(self, request, order_id):
+        body = ReadyTimeAdjustSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            order = services.adjust_ready_time(
+                order_id=order_id, restaurant=request.user, action=body.validated_data["action"],
+                delay_minutes=body.validated_data["minutes"],
+            )
+        except Order.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        except services.ReadyTimeAdjustmentError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
+        return Response(OrderDashboardSerializer(order).data)
+
+
+class DashboardPrepSettingsView(APIView):
+    """GET/PATCH /api/dashboard/prep-settings/ — the restaurant's own
+    default prep time (pre-selected on the accept buttons). Always
+    request.user, no id in the URL."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        return Response({"default_prep_minutes": request.user.default_prep_minutes})
+
+    def patch(self, request):
+        body = PrepSettingsSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        value = body.validated_data["default_prep_minutes"]
+        request.user.default_prep_minutes = value
+        request.user.save(update_fields=["default_prep_minutes"])
+        return Response({"default_prep_minutes": value})
 
 
 class AssignOrderToDriverView(APIView):
@@ -656,6 +714,24 @@ class DriverMyOrdersView(APIView):
             .order_by("out_for_delivery_at")
         )
         return Response(DriverOrderSerializer(orders, many=True).data)
+
+
+class DriverUpcomingOrdersView(APIView):
+    """GET /api/driver/upcoming/ — this driver's assigned-but-not-yet-
+    dispatched (confirmed) orders with their ready times, soonest first,
+    so they know when to come. Own orders only."""
+
+    authentication_classes = [DriverTokenAuthentication]
+    permission_classes = [IsAuthenticatedDriver]
+
+    def get(self, request):
+        orders = (
+            Order.objects.filter(driver=request.user, status=OrderStatus.CONFIRMED)
+            .select_related("drop_point__college")
+            .prefetch_related("items")
+            .order_by("ready_at", "confirmed_at")
+        )
+        return Response(DriverUpcomingOrderSerializer(orders, many=True).data)
 
 
 class DriverMarkDeliveredView(APIView):

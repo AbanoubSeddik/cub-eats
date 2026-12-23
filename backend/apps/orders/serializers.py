@@ -8,10 +8,11 @@ from rest_framework import serializers
 
 from apps.locations.geo import haversine_km
 from apps.locations.models import DropPoint
-from apps.restaurants.models import Bundle, MenuItem, Restaurant
+from apps.restaurants.models import PREP_MINUTES_MAX, PREP_MINUTES_MIN, Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
 from apps.restaurants.slots import SlotUnavailableError, resolve_slot_occurrence
 
+from .eta import estimated_delivery_at
 from .models import Order, OrderItem, OrderSource, PaymentMethod
 from .totals import amount_to_collect, food_net
 
@@ -269,6 +270,42 @@ class PaymentIntentRequestSerializer(serializers.Serializer):
         return attrs
 
 
+class OrderAcceptSerializer(serializers.Serializer):
+    """POST /api/orders/<id>/accept/ body — optional prep time. Absent or
+    null = the restaurant's default_prep_minutes. A non-integer (true,
+    "abc", 12.5) or out-of-range value is a 400, never a silent default."""
+
+    prep_minutes = serializers.IntegerField(
+        required=False, allow_null=True, min_value=PREP_MINUTES_MIN, max_value=PREP_MINUTES_MAX,
+    )
+
+
+class PrepSettingsSerializer(serializers.Serializer):
+    """PATCH /api/dashboard/prep-settings/ body."""
+
+    default_prep_minutes = serializers.IntegerField(min_value=PREP_MINUTES_MIN, max_value=PREP_MINUTES_MAX)
+
+
+class ReadyTimeAdjustSerializer(serializers.Serializer):
+    """POST /api/orders/<id>/ready-time/ body."""
+
+    action = serializers.ChoiceField(choices=["delay", "ready_now"])
+    minutes = serializers.IntegerField(required=False, default=10, min_value=1, max_value=60)
+
+
+class EstimatedDeliveryMixin(serializers.Serializer):
+    """`estimated_delivery_at` — derived on read (apps/orders/eta.py), next
+    to the stored `ready_at`. Only mixed into serializers whose views are
+    already scoped to the order's student/group members, its restaurant or
+    its driver."""
+
+    estimated_delivery_at = serializers.SerializerMethodField()
+
+    def get_estimated_delivery_at(self, order):
+        estimate = estimated_delivery_at(order)
+        return serializers.DateTimeField().to_representation(estimate) if estimate else None
+
+
 class OrderRefuseSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
 
@@ -317,7 +354,7 @@ class DropPointSummarySerializer(serializers.ModelSerializer):
         fields = ["id", "college_name", "block_label", "lat", "lng"]
 
 
-class OrderDetailSerializer(serializers.ModelSerializer):
+class OrderDetailSerializer(EstimatedDeliveryMixin, serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     drop_point = DropPointSummarySerializer(read_only=True)
     # Just a boolean on this public endpoint — enough for the tracking
@@ -353,6 +390,11 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "items",
             "scheduled_for",
             "is_group_order",
+            # Prep time & estimated arrival (see eta.py) — this serializer
+            # only backs owner/group-member-scoped views (orders.access) and,
+            # via OrderDashboardSerializer, the restaurant's own.
+            "ready_at",
+            "estimated_delivery_at",
             "placed_at",
             "confirmed_at",
             "out_for_delivery_at",
@@ -497,7 +539,7 @@ class DriverDropPointSerializer(serializers.ModelSerializer):
         fields = ["id", "college_id", "college_name", "college_primary_color", "block_label", "lat", "lng"]
 
 
-class DriverOrderSerializer(serializers.ModelSerializer):
+class DriverOrderSerializer(EstimatedDeliveryMixin, serializers.ModelSerializer):
     """A driver's own view of one of their currently out_for_delivery
     orders. Deliberately separate from OrderDashboardSerializer (the
     restaurant's view) — a driver doesn't need deal/discount/driver-
@@ -530,8 +572,26 @@ class DriverOrderSerializer(serializers.ModelSerializer):
         fields = [
             "id", "order_number", "status", "payment_method", "payment_status", "amount_to_collect", "drop_point",
             "custom_lat", "custom_lng", "custom_address", "items",
-            "student_phone_number", "student_name", "scheduled_for", "group",
+            "student_phone_number", "student_name", "scheduled_for", "group", "ready_at", "estimated_delivery_at",
         ]
+
+
+class DriverUpcomingOrderSerializer(serializers.ModelSerializer):
+    """GET /api/driver/upcoming/ — confirmed orders already assigned to this
+    driver but not dispatched yet, so the driver knows when to come to the
+    restaurant. Deliberately minimal (no phone, no address, no items): until
+    dispatch the driver only needs "which order, ready when, going roughly
+    where"."""
+
+    drop_point = DriverDropPointSerializer(read_only=True)
+    item_count = serializers.SerializerMethodField()
+
+    def get_item_count(self, order):
+        return sum(item.quantity for item in order.items.all())
+
+    class Meta:
+        model = Order
+        fields = ["id", "order_number", "ready_at", "scheduled_for", "drop_point", "custom_address", "item_count"]
 
 
 class DriverLocationSerializer(serializers.Serializer):

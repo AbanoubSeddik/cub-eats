@@ -257,6 +257,15 @@ class Order(models.Model):
     # nudge, despite both being composed and stored correctly all along.
     decline_message = models.TextField(blank=True, default="")
 
+    # Prep time & estimated arrival (see CLAUDE.md and apps/orders/eta.py).
+    # When the kitchen expects the food to be ready for pickup — snapshotted
+    # inside the placed→confirmed transition (now + the prep time chosen at
+    # accept, or the slot rule for a scheduled order), later moved only by
+    # services.adjust_ready_time ("+10 min" / "Ready now"), each change
+    # audit-logged as an OrderReadyTimeEvent. Null until accepted (and for
+    # orders confirmed before this field existed).
+    ready_at = models.DateTimeField(null=True, blank=True)
+
     # Missed-order escalation idempotency marker (see
     # services.escalate_unaccepted_orders). Set by a single conditional
     # UPDATE ("... WHERE escalation_sms_sent_at IS NULL") *before* the SMS
@@ -350,3 +359,33 @@ class OrderStatusEvent(models.Model):
 
     def __str__(self):
         return f"Order #{self.order.order_number}: {self.from_status} -> {self.to_status}"
+
+
+class ReadyTimeEventKind(models.TextChoices):
+    ACCEPTED = "accepted", "Accepted with prep time"
+    DELAYED = "delayed", "Delayed"
+    READY_NOW = "ready_now", "Marked ready now"
+
+
+class OrderReadyTimeEvent(models.Model):
+    """Audit log of every Order.ready_at change — the initial snapshot at
+    accept and each restaurant adjustment. Also the rate-limit ledger for
+    adjustments and for the student push they may trigger
+    (services.adjust_ready_time), so the limits survive restarts and need
+    no cache."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="ready_time_events")
+    kind = models.CharField(max_length=20, choices=ReadyTimeEventKind.choices)
+    actor = models.CharField(max_length=20, choices=OrderActor.choices)
+    prep_minutes = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Chosen at accept.")
+    delay_minutes = models.PositiveSmallIntegerField(null=True, blank=True, help_text="For a delay.")
+    previous_ready_at = models.DateTimeField(null=True, blank=True)
+    ready_at = models.DateTimeField()
+    student_notified = models.BooleanField(default=False, help_text="Whether this change sent the student a push.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Order #{self.order.order_number}: {self.kind} -> {self.ready_at:%H:%M}"

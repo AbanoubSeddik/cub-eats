@@ -432,3 +432,28 @@ DRIVER_APP_BASE_URL = env("DRIVER_APP_BASE_URL", default="http://localhost:5175"
 # ===========================================================================
 # END security hardening: tokens & realtime
 # ===========================================================================
+# ===========================================================================
+# BEGIN prep time & estimated arrival (see CLAUDE.md "Prep time & estimated
+# arrival", apps/orders/eta.py). Kept as one appended block so it merges
+# cleanly.
+# ===========================================================================
+# Straight-line travel speed for arrival estimates — the same 12 km/h the
+# student app's live driver ETA assumes (frontend/student-app/src/lib/geo.ts).
+ETA_ASSUMED_SPEED_KMH = env.float("ETA_ASSUMED_SPEED_KMH", default=12.0)
+# Travel minutes assumed when a restaurant has no pickup location set
+# (Restaurant.pickup_lat/lng) — no fake precision from a made-up origin.
+ETA_DEFAULT_TRAVEL_MINUTES = env.int("ETA_DEFAULT_TRAVEL_MINUTES", default=10)
+# A driver position older than this no longer drives the live estimate.
+ETA_DRIVER_POSITION_MAX_AGE_SECONDS = env.int("ETA_DRIVER_POSITION_MAX_AGE_SECONDS", default=120)
+# Scheduled (slot) orders: ready_at = max(now + prep, scheduled_for −
+# (travel + this slack)) — slack for bagging / batching the trip.
+SLOT_READY_SLACK_MINUTES = env.int("SLOT_READY_SLACK_MINUTES", default=5)
+# Restaurant adjustments ("+10 min" / "Ready now") per order, total.
+READY_TIME_MAX_ADJUSTMENTS_PER_ORDER = env.int("READY_TIME_MAX_ADJUSTMENTS_PER_ORDER", default=6)
+# At most one "new ready time" push per order per this many seconds (the WS
+# update always goes out; only the push is coalesced).
+READY_TIME_PUSH_MIN_INTERVAL_SECONDS = env.int("READY_TIME_PUSH_MIN_INTERVAL_SECONDS", default=300)
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["ready_time_adjust"] = env("READY_TIME_ADJUST_RATE", default="30/min")
+# ===========================================================================
+# END prep time & estimated arrival
+# ===========================================================================

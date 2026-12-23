@@ -174,6 +174,16 @@
   </div>
 </section>
 
+<section aria-labelledby="fm-h-ready">
+  <h2 id="fm-h-ready">Ready-time accuracy</h2>
+  <p class="fm-note">Out-for-delivery time versus the ready time the restaurant chose when accepting (median minutes late; negative = early). {{ ready_time.orders }} dispatched order(s) with a ready time.</p>
+  <div class="fm-tiles">
+    <div class="fm-tile"><div class="fm-label">Median late vs promised</div><div class="fm-value">{% if ready_time.median_late_promised_minutes is None %}—{% else %}{{ ready_time.median_late_promised_minutes }} min{% endif %}</div><div class="fm-sub">ready time chosen at accept</div></div>
+    <div class="fm-tile"><div class="fm-label">Median late vs final</div><div class="fm-value">{% if ready_time.median_late_final_minutes is None %}—{% else %}{{ ready_time.median_late_final_minutes }} min{% endif %}</div><div class="fm-sub">after "+10 min" / "Ready now" · {{ ready_time.adjusted }} adjusted</div></div>
+    <div class="fm-tile"><div class="fm-label">On time</div><div class="fm-value">{{ ready_time.on_time_share|pct }}</div><div class="fm-sub">{{ ready_time.on_time }} left ≤ {{ ready_time.on_time_minutes }} min after the promised time</div></div>
+  </div>
+</section>
+
 <section aria-labelledby="fm-h-money">
   <h2 id="fm-h-money">Money</h2>
   <p class="fm-note">Stripe fees are an <strong>estimate</strong> ({{ money.fee_formula }} — Stripe's standard EEA-card price; the platform pays it on fee-only charges and on Pay-now destination charges). Real fees are on the Stripe dashboard; Connect account/payout fees are not included.</p>

@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 
 from . import services
-from .models import Order, OrderItem, OrderStatusEvent
+from .models import Order, OrderItem, OrderReadyTimeEvent, OrderStatusEvent
 
 
 class OrderItemInline(admin.TabularInline):
@@ -17,6 +17,20 @@ class OrderStatusEventInline(admin.TabularInline):
 
     def has_add_permission(self, request, obj=None):
         # Events are only ever written via services.transition_order_status
+        return False
+
+
+class OrderReadyTimeEventInline(admin.TabularInline):
+    """Prep time & estimated arrival audit (accept + every adjustment)."""
+
+    model = OrderReadyTimeEvent
+    extra = 0
+    readonly_fields = (
+        "kind", "actor", "prep_minutes", "delay_minutes", "previous_ready_at", "ready_at", "student_notified", "created_at",
+    )
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
         return False
 
 
@@ -70,8 +84,10 @@ class OrderAdmin(admin.ModelAdmin):
         "payment_method", "stripe_payment_reference", "payment_status", "online_amount", "application_fee_amount",
         "stripe_connected_account_id", "payment_captured_at", "payment_failure_reason", "source",
         "referral_credit_used",
+        # Written only by the accept transition and services.adjust_ready_time.
+        "ready_at",
     )
-    inlines = [OrderItemInline, OrderStatusEventInline]
+    inlines = [OrderItemInline, OrderStatusEventInline, OrderReadyTimeEventInline]
     actions = [retry_capture, refund_online_payment]
 
     def has_refund_permission(self, request):
