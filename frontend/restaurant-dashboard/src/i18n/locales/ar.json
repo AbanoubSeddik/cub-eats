@@ -200,5 +200,30 @@
     "updateError": "تعذّر تحديث الوجبة. حاول مرة أخرى.",
     "removeError": "تعذّر إزالة الوجبة. حاول مرة أخرى.",
     "availableLabel": "{{name}} متوفرة"
+  },
+  "slots": {
+    "title": "مواعيد التوصيل",
+    "hint": "مواعيد توصيل يومية ثابتة يمكن للطلاب اختيارها بدلاً من التوصيل الفوري. تُغلق الطلبات افتراضياً قبل كل موعد بـ {{cutoff}} دقيقة.",
+    "add": "+ إضافة موعد",
+    "time": "الوقت",
+    "cutoff": "إغلاق الطلبات (دقائق قبل الموعد)",
+    "noSlots": "لا توجد مواعيد توصيل — يمكن للطلاب الطلب فورياً فقط.",
+    "cutoffLabel": "تُغلق الطلبات قبل {{minutes}} دقيقة",
+    "activeLabel": "الموعد {{time}} مفعّل",
+    "loadError": "تعذّر تحميل مواعيد التوصيل.",
+    "saveError": "تعذّر حفظ الموعد.",
+    "removeError": "تعذّر حذف الموعد."
+  },
+  "schedule": {
+    "asap": "فوري",
+    "today": "اليوم {{time}}",
+    "tomorrow": "غداً {{time}}",
+    "scheduledFor": "مجدول · {{when}}",
+    "ordersInSlot_zero": "{{count}} طلب",
+    "ordersInSlot_one": "طلب واحد",
+    "ordersInSlot_two": "طلبان",
+    "ordersInSlot_few": "{{count}} طلبات",
+    "ordersInSlot_many": "{{count}} طلباً",
+    "ordersInSlot_other": "{{count}} طلب"
   }
 }

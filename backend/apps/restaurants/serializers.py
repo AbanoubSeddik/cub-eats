@@ -2,7 +2,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Bundle, BundleItem, Deal, DiscountType, Driver, MenuItem, Restaurant
+from .models import Bundle, BundleItem, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
 
 
 def resolve_image_url(request, image_field, legacy_url):
@@ -333,3 +333,50 @@ class DashboardBundleWriteSerializer(serializers.ModelSerializer):
                 for entry in items_data
             ]
         )
+
+
+class DeliverySlotSerializer(serializers.ModelSerializer):
+    """Dashboard read shape for a restaurant's own recurring slots. `time`
+    is rendered as "HH:MM" (local wall-clock, see models.DeliverySlot)."""
+
+    time = serializers.TimeField(format="%H:%M")
+
+    class Meta:
+        model = DeliverySlot
+        fields = ["id", "time", "cutoff_minutes", "is_active"]
+
+
+class DashboardDeliverySlotWriteSerializer(serializers.ModelSerializer):
+    """Create/update for a restaurant's own slots (always partial on PATCH).
+    The (restaurant, time) uniqueness is checked here with a readable
+    message rather than surfacing as an IntegrityError 500 — `restaurant`
+    isn't a client field (comes from context), so DRF's automatic
+    UniqueTogetherValidator can't see it."""
+
+    time = serializers.TimeField(input_formats=["%H:%M", "%H:%M:%S"])
+    # Upper bound is a sanity cap (12h), not a business rule — a cutoff
+    # longer than the slot horizon would just mean "never orderable".
+    cutoff_minutes = serializers.IntegerField(min_value=0, max_value=720, required=False)
+
+    class Meta:
+        model = DeliverySlot
+        fields = ["time", "cutoff_minutes", "is_active"]
+
+    def validate_time(self, value):
+        value = value.replace(second=0, microsecond=0)
+        duplicates = DeliverySlot.objects.filter(restaurant=self.context["restaurant"], time=value)
+        if self.instance is not None:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError("You already have a delivery slot at that time.")
+        return value
+
+
+class SlotOccurrenceSerializer(serializers.Serializer):
+    """Public, student-facing: one concrete orderable occurrence of a slot
+    (see slots.upcoming_slot_occurrences). The student app echoes
+    slot_id + scheduled_for back at checkout, where both are re-validated."""
+
+    slot_id = serializers.IntegerField(source="slot.id")
+    scheduled_for = serializers.DateTimeField()
+    cutoff_at = serializers.DateTimeField()

@@ -9,6 +9,7 @@ import type {
   PushConfigResponse,
   RestaurantMenu,
   RestaurantSummary,
+  SlotOccurrence,
   StudentProfile,
   StudentProfileUpdate,
 } from "./types";
@@ -69,6 +70,14 @@ function authHeader(token: string): HeadersInit {
   return { Authorization: `Bearer ${token}` };
 }
 
+// Both absent = ASAP. Both present = a specific slot occurrence from
+// getRestaurantSlots(), re-validated server-side (belongs to the
+// restaurant, active, not past its cutoff).
+export interface SlotChoicePayload {
+  delivery_slot_id?: number;
+  scheduled_for?: string;
+}
+
 export const api = {
   listColleges: () => request<College[]>("/api/colleges/"),
   listRestaurants: () => request<RestaurantSummary[]>("/api/restaurants/"),
@@ -79,6 +88,10 @@ export const api = {
   // fetching the whole menu, which they don't otherwise need.
   getActiveDeal: (restaurantId: number) =>
     request<{ active_deal: ActiveDeal | null }>(`/api/restaurants/${restaurantId}/active-deal/`),
+
+  // Orderable delivery-slot occurrences (today/tomorrow, cutoff not yet
+  // passed). Empty when the restaurant hasn't set any up — ASAP only.
+  getRestaurantSlots: (restaurantId: number) => request<SlotOccurrence[]>(`/api/restaurants/${restaurantId}/slots/`),
 
   requestOtp: (phoneNumber: string) =>
     request<{ status: string }>("/api/auth/request-otp/", {
@@ -135,7 +148,7 @@ export const api = {
         | { menu_item_id: number; bundle_id?: undefined; quantity: number; notes?: string }
         | { bundle_id: number; menu_item_id?: undefined; quantity: number; notes?: string }
       )[];
-    },
+    } & SlotChoicePayload,
   ) =>
     request<Order>("/api/orders/", {
       method: "POST",

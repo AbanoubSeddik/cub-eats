@@ -192,5 +192,26 @@
     "updateError": "Kombi güncellenemedi. Tekrar deneyin.",
     "removeError": "Kombi kaldırılamadı. Tekrar deneyin.",
     "availableLabel": "{{name}} mevcut"
+  },
+  "slots": {
+    "title": "Teslimat saatleri",
+    "hint": "Öğrencilerin \"hemen\" yerine seçebileceği sabit günlük teslimat saatleri. Siparişler varsayılan olarak her saatten {{cutoff}} dk önce kapanır.",
+    "add": "+ Saat ekle",
+    "time": "Saat",
+    "cutoff": "Sipariş kapanışı (dakika önce)",
+    "noSlots": "Teslimat saati yok — öğrenciler yalnızca hemen sipariş verebilir.",
+    "cutoffLabel": "Siparişler {{minutes}} dk önce kapanır",
+    "activeLabel": "{{time}} saati aktif",
+    "loadError": "Teslimat saatleri yüklenemedi.",
+    "saveError": "Saat kaydedilemedi.",
+    "removeError": "Saat kaldırılamadı."
+  },
+  "schedule": {
+    "asap": "Hemen",
+    "today": "Bugün {{time}}",
+    "tomorrow": "Yarın {{time}}",
+    "scheduledFor": "Planlandı · {{when}}",
+    "ordersInSlot_one": "{{count}} sipariş",
+    "ordersInSlot_other": "{{count}} sipariş"
   }
 }

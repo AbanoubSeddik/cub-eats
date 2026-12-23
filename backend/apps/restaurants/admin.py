@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import Bundle, BundleItem, Deal, Driver, MenuItem, Restaurant
+from .models import Bundle, BundleItem, Deal, DeliverySlot, Driver, MenuItem, Restaurant
 
 
 def image_preview(obj):
@@ -14,6 +14,11 @@ def image_preview(obj):
 
 
 image_preview.short_description = "Preview"
+
+
+class DeliverySlotInline(admin.TabularInline):
+    model = DeliverySlot
+    extra = 0
 
 
 class MenuItemInline(admin.TabularInline):
@@ -33,7 +38,7 @@ def regenerate_dashboard_token(modeladmin, request, queryset):
 class RestaurantAdmin(admin.ModelAdmin):
     list_display = ("name", "is_active", image_preview, "dashboard_token")
     readonly_fields = ("dashboard_token", image_preview)
-    inlines = [MenuItemInline]
+    inlines = [DeliverySlotInline, MenuItemInline]
     actions = [regenerate_dashboard_token]
 
 
@@ -76,3 +81,9 @@ class DriverAdmin(admin.ModelAdmin):
     list_filter = ("restaurant", "is_active")
     readonly_fields = ("token",)
     actions = [regenerate_driver_token]
+
+
+@admin.register(DeliverySlot)
+class DeliverySlotAdmin(admin.ModelAdmin):
+    list_display = ("time", "restaurant", "cutoff_minutes", "is_active")
+    list_filter = ("restaurant", "is_active")

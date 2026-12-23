@@ -9,6 +9,7 @@ from apps.locations.geo import haversine_km
 from apps.locations.models import DropPoint
 from apps.restaurants.models import Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
+from apps.restaurants.slots import SlotUnavailableError, resolve_slot_occurrence
 
 from .models import Order, OrderItem, PaymentMethod
 
@@ -67,6 +68,14 @@ class OrderCreateSerializer(serializers.Serializer):
     # never from a client-supplied flag.
     payment_intent_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
     items = OrderItemInputSerializer(many=True, allow_empty=False)
+    # Batched delivery slot (see restaurants.models.DeliverySlot) — both
+    # absent/null = ASAP (the default, unchanged behaviour), or both set:
+    # the slot id plus the specific occurrence the student picked from
+    # GET /api/restaurants/<id>/slots/. Re-validated in validate() below
+    # (belongs to this restaurant, active, not past cutoff, today/tomorrow)
+    # — never trusted just because the client was offered it a minute ago.
+    delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    scheduled_for = serializers.DateTimeField(required=False, allow_null=True, default=None)
 
     def validate_restaurant_id(self, value):
         try:
@@ -113,6 +122,23 @@ class OrderCreateSerializer(serializers.Serializer):
                     {"custom_lat": f"That location is {distance_km:.1f} km from campus — must be within "
                                     f"{settings.MAX_CUSTOM_LOCATION_DISTANCE_KM:.0f} km."}
                 )
+
+        attrs["delivery_slot"] = None
+        if (attrs.get("delivery_slot_id") is None) != (attrs.get("scheduled_for") is None):
+            raise serializers.ValidationError(
+                {"delivery_slot_id": "Specify both delivery_slot_id and scheduled_for, or neither (ASAP)."}
+            )
+        if attrs.get("delivery_slot_id") is not None:
+            try:
+                occurrence = resolve_slot_occurrence(
+                    restaurant_id=self._restaurant.id, slot_id=attrs["delivery_slot_id"], scheduled_for=attrs["scheduled_for"],
+                )
+            except SlotUnavailableError as exc:
+                raise serializers.ValidationError({"delivery_slot_id": str(exc)})
+            # The server's own canonical occurrence, not the raw client
+            # value — this is what place_order() snapshots.
+            attrs["delivery_slot"] = occurrence.slot
+            attrs["scheduled_for"] = occurrence.scheduled_for
         return attrs
 
     def validate_items(self, value):
@@ -195,6 +221,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "deal_title",
             "discount_amount",
             "items",
+            "scheduled_for",
             "placed_at",
             "confirmed_at",
             "out_for_delivery_at",
@@ -255,6 +282,7 @@ class OrderHistorySerializer(serializers.ModelSerializer):
             "deal_title",
             "discount_amount",
             "items",
+            "scheduled_for",
             "placed_at",
         ]
 
@@ -341,7 +369,7 @@ class DriverOrderSerializer(serializers.ModelSerializer):
         fields = [
             "id", "order_number", "status", "payment_method", "drop_point",
             "custom_lat", "custom_lng", "custom_address", "items",
-            "student_phone_number", "student_name",
+            "student_phone_number", "student_name", "scheduled_for",
         ]
 
 

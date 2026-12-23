@@ -9,6 +9,8 @@ import { api, ApiError } from "../lib/api";
 import { computeDiscountCents, formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
+import { DeliveryTimePicker } from "../components/DeliveryTimePicker";
+import { slotPayload, type SlotChoice } from "../lib/slotTime";
 import { StepProgress } from "../components/StepProgress";
 import { Button, Card } from "../components/ui";
 import { useTheme } from "../context/ThemeContext";
@@ -25,6 +27,8 @@ export function CheckoutScreen() {
 
   const [step, setStep] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  // null = ASAP (default). See DeliveryTimePicker.
+  const [slot, setSlot] = useState<SlotChoice>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkout, setCheckout] = useState<{ clientSecret: string; stripePromise: Promise<Stripe | null> } | null>(null);
@@ -123,6 +127,7 @@ export function CheckoutScreen() {
         : { drop_point_id: selected.dropPoint.id }),
       payment_method: paymentMethod,
       payment_intent_id: paymentIntentId,
+      ...slotPayload(slot),
       items: cart.lines.map((line) =>
         line.kind === "bundle"
           ? { bundle_id: line.bundle.id, quantity: line.quantity }
@@ -220,6 +225,8 @@ export function CheckoutScreen() {
           <span className="text-sm text-mobility-blue font-medium">Change</span>
         </button>
       </Card>
+
+      <DeliveryTimePicker restaurantId={cart.restaurant!.id} value={slot} onChange={setSlot} />
 
       <div className="mb-5">
         <StepProgress currentStep={step} totalSteps={2} />

@@ -192,5 +192,26 @@
     "updateError": "Couldn't update this bundle. Try again.",
     "removeError": "Couldn't remove this bundle. Try again.",
     "availableLabel": "{{name}} available"
+  },
+  "slots": {
+    "title": "Delivery slots",
+    "hint": "Fixed daily delivery times students can pick instead of ASAP. Orders close {{cutoff}} min before each slot by default.",
+    "add": "+ Add slot",
+    "time": "Time",
+    "cutoff": "Order cutoff (minutes before)",
+    "noSlots": "No delivery slots — students can only order ASAP.",
+    "cutoffLabel": "Orders close {{minutes}} min before",
+    "activeLabel": "Slot {{time}} active",
+    "loadError": "Couldn't load delivery slots.",
+    "saveError": "Couldn't save the slot.",
+    "removeError": "Couldn't remove the slot."
+  },
+  "schedule": {
+    "asap": "ASAP",
+    "today": "Today {{time}}",
+    "tomorrow": "Tomorrow {{time}}",
+    "scheduledFor": "Scheduled · {{when}}",
+    "ordersInSlot_one": "{{count}} order",
+    "ordersInSlot_other": "{{count}} orders"
   }
 }

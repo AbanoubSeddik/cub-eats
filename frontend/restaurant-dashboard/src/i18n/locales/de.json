@@ -192,5 +192,26 @@
     "updateError": "Kombi konnte nicht aktualisiert werden. Bitte erneut versuchen.",
     "removeError": "Kombi konnte nicht entfernt werden. Bitte erneut versuchen.",
     "availableLabel": "{{name}} verfügbar"
+  },
+  "slots": {
+    "title": "Lieferzeiten",
+    "hint": "Feste tägliche Lieferzeiten, die Studierende statt „So schnell wie möglich“ wählen können. Bestellungen schließen standardmäßig {{cutoff}} Min. vor jeder Lieferzeit.",
+    "add": "+ Lieferzeit hinzufügen",
+    "time": "Uhrzeit",
+    "cutoff": "Bestellschluss (Minuten vorher)",
+    "noSlots": "Keine Lieferzeiten — Studierende können nur sofort bestellen.",
+    "cutoffLabel": "Bestellschluss {{minutes}} Min. vorher",
+    "activeLabel": "Lieferzeit {{time}} aktiv",
+    "loadError": "Lieferzeiten konnten nicht geladen werden.",
+    "saveError": "Lieferzeit konnte nicht gespeichert werden.",
+    "removeError": "Lieferzeit konnte nicht entfernt werden."
+  },
+  "schedule": {
+    "asap": "Sofort",
+    "today": "Heute {{time}}",
+    "tomorrow": "Morgen {{time}}",
+    "scheduledFor": "Geplant · {{when}}",
+    "ordersInSlot_one": "{{count}} Bestellung",
+    "ordersInSlot_other": "{{count}} Bestellungen"
   }
 }

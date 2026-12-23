@@ -113,6 +113,9 @@ export interface Order {
   deal_title: string;
   discount_amount: string;
   items: OrderItem[];
+  // Batched delivery slot occurrence the student picked (null = ASAP) —
+  // snapshotted at order time, see the backend's Order.scheduled_for.
+  scheduled_for: string | null;
   placed_at: string;
   confirmed_at: string | null;
   out_for_delivery_at: string | null;
@@ -194,4 +197,13 @@ export interface StudentProfileUpdate {
 
 export interface PushConfigResponse {
   public_key: string;
+}
+
+// One concrete, currently-orderable occurrence of a restaurant's recurring
+// delivery slot (GET /api/restaurants/<id>/slots/) — echoed back verbatim
+// (slot_id + scheduled_for) at checkout, where the server re-validates it.
+export interface SlotOccurrence {
+  slot_id: number;
+  scheduled_for: string;
+  cutoff_at: string;
 }

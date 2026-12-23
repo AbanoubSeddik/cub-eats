@@ -52,6 +52,9 @@ export interface Order {
   student_name: string | null;
   driver_id: number | null;
   driver_name: string | null;
+  // Batched delivery slot (see the backend's DeliverySlot) — null = ASAP.
+  // Snapshotted at order time, so it never moves if the slot is edited.
+  scheduled_for: string | null;
 }
 
 export interface TopItem {
@@ -114,4 +117,13 @@ export interface Bundle {
   ends_at: string | null;
   image_url: string | null;
   items: BundleItem[];
+}
+
+// A restaurant's recurring daily delivery time (local Europe/Berlin
+// wall-clock "HH:MM"), with an order cutoff before it.
+export interface DeliverySlot {
+  id: number;
+  time: string;
+  cutoff_minutes: number;
+  is_active: boolean;
 }

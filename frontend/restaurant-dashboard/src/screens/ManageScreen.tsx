@@ -11,6 +11,7 @@ import { DealForm } from "../components/DealForm";
 import { DealRow } from "../components/DealRow";
 import { DriverForm } from "../components/DriverForm";
 import { DriverRow } from "../components/DriverRow";
+import { DeliverySlotsSection } from "../components/DeliverySlotsSection";
 import { Card } from "../components/ui";
 
 // Restaurant self-service management — deliberately scoped to this one
@@ -193,6 +194,8 @@ export function ManageScreen() {
           </button>
         )}
       </Card>
+
+      <DeliverySlotsSection token={auth.token} />
 
       <Card>
         <div className="flex items-center justify-between mb-3">

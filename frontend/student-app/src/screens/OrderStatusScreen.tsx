@@ -7,6 +7,7 @@ import { formatEta, haversineDistanceMeters } from "../lib/geo";
 import { useAuth } from "../context/AuthContext";
 import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
+import { formatSlot } from "../lib/slotTime";
 import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
 import { DeliveredBanner } from "../components/DeliveredBanner";
@@ -292,6 +293,11 @@ export function OrderStatusScreen() {
       <Card className="mb-sm">
         <h2 className="text-label text-navy/50 mb-1">Delivering to</h2>
         <p className="text-sm text-navy/80">{dropOffLabel}</p>
+        {/* Batched delivery slot (frozen at order time). The restaurant
+            still accepts within the normal window; only delivery waits. */}
+        {order.scheduled_for && (
+          <p className="text-sm font-semibold text-navy mt-1">Scheduled for {formatSlot(order.scheduled_for)}</p>
+        )}
       </Card>
 
       <Card className={order.status === "placed" ? "mb-sm" : ""}>
