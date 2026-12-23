@@ -27,6 +27,57 @@ class OrderStatus(models.TextChoices):
 class PaymentMethod(models.TextChoices):
     CASH = "cash", "Cash"
     CARD = "card", "Card"
+    # "Pay now in the app": the full amount (food net + service fee) is
+    # charged online as a Stripe Connect destination charge — the food part
+    # goes straight to the restaurant's connected account, the service fee
+    # is the platform's application fee (see CLAUDE.md's "Online payment
+    # (Stripe Connect)" section). The driver collects nothing at the door —
+    # unless capture failed (Order.payment_status == capture_failed), in
+    # which case the restaurant collects the food at the door instead.
+    ONLINE = "online", "Paid in app"
+
+
+class PaymentStatus(models.TextChoices):
+    """Lifecycle of whatever was charged online for this order — the
+    service fee alone (cash/card orders) or the full amount (online). One
+    model for both, since both are authorize-at-checkout,
+    capture-on-acceptance PaymentIntents (capture_method=manual):
+
+        authorized ─(restaurant accepts)─► capture_pending ─► captured
+                                                         └──► capture_failed
+        authorized ─(refused/cancelled/expired)─► cancel_pending ─► cancelled
+                                                              └──► cancel_failed
+
+    The *_pending states are written inside the status transition's own
+    transaction; the Stripe call happens only after it commits, then
+    resolves them (services._attempt_capture / _attempt_cancel_authorization)
+    — same commit-then-side-effect rule as the refund path, so a Stripe
+    outage never blocks or undoes an accept/refuse. A *_pending that
+    outlives a few seconds means the process died between the two steps:
+    filterable in admin, and the payment_intent.* webhooks reconcile it.
+
+    NOT_APPLICABLE: nothing was charged online (a referral credit covered
+    the fee of an on-delivery order). CAPTURED is also what legacy orders
+    (placed before authorize-then-capture existed, when the fee was
+    charged immediately) were backfilled to — they keep using the
+    refund path on refusal."""
+
+    NOT_APPLICABLE = "not_applicable", "Not applicable"
+    AUTHORIZED = "authorized", "Authorized (not yet captured)"
+    CAPTURE_PENDING = "capture_pending", "Capture pending"
+    CAPTURED = "captured", "Captured"
+    CAPTURE_FAILED = "capture_failed", "Capture failed"
+    CANCEL_PENDING = "cancel_pending", "Authorization release pending"
+    CANCELLED = "cancelled", "Authorization released (nothing charged)"
+    CANCEL_FAILED = "cancel_failed", "Authorization release failed"
+
+
+class OrderSource(models.TextChoices):
+    """Where the student came from, for attributing orders to the
+    restaurant's WhatsApp share link (see CLAUDE.md's "Restaurant share
+    link"). Blank = unknown/direct."""
+
+    WHATSAPP = "wa", "WhatsApp share link"
 
 
 class OrderActor(models.TextChoices):
@@ -112,7 +163,35 @@ class Order(models.Model):
     )
     stripe_payment_reference = models.CharField(
         max_length=255, blank=True, null=True, unique=True,
-        help_text="Stripe PaymentIntent id for the service fee only. Unique so the same payment can't be replayed onto a second order.",
+        help_text="Stripe PaymentIntent id (service fee only, or the full amount for 'Paid in app'). Unique so the same payment can't be replayed onto a second order.",
+    )
+
+    # What was charged online, frozen at placement (see PaymentStatus for
+    # the lifecycle). Snapshots, same principle as every other money field
+    # on this model: they record what the verified PaymentIntent actually
+    # was, never recomputed later.
+    # - online_amount: the PaymentIntent amount — the service fee for a
+    #   cash/card order, food net + service fee for a "Paid in app" order.
+    #   Null when nothing was charged online.
+    # - application_fee_amount: "Paid in app" only — the platform's cut of
+    #   the destination charge (== service_fee_amount; 0 when a referral
+    #   credit waived the fee). The restaurant receives
+    #   online_amount − application_fee_amount == the food net exactly; the
+    #   platform pays Stripe's processing fee out of its application fee.
+    # - stripe_connected_account_id: the restaurant's acct_… the charge was
+    #   destined to, frozen so a later account swap can't confuse a refund.
+    payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.NOT_APPLICABLE)
+    online_amount = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    application_fee_amount = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    stripe_connected_account_id = models.CharField(max_length=255, blank=True, default="")
+    payment_captured_at = models.DateTimeField(null=True, blank=True)
+    # Last Stripe error for a failed capture/release — for the admin and
+    # the logs, never shown to students verbatim.
+    payment_failure_reason = models.CharField(max_length=255, blank=True, default="")
+
+    source = models.CharField(
+        max_length=20, choices=OrderSource.choices, blank=True, default="",
+        help_text="Where the order came from (e.g. the restaurant's WhatsApp share link). Blank = direct/unknown.",
     )
 
     # Deal auto-applied at order time (see apps/orders/services.place_order),

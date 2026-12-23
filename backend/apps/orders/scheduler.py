@@ -77,6 +77,21 @@ def run_sweeps_once():
     except Exception:
         logger.exception("Group-order idle sweep failed")
 
+    _run_payment_sweep()
+
+
+def _run_payment_sweep():
+    # Abandoned Stripe authorizations (authorized, never became an order).
+    # Separate try, same isolation rule as the sweeps above.
+    try:
+        from apps.payments.checkout import release_abandoned_authorizations
+
+        released = release_abandoned_authorizations()
+        if released:
+            logger.info("Payment sweep: released %s abandoned authorization(s)", released)
+    except Exception:
+        logger.exception("Abandoned-authorization sweep failed")
+
 
 def _sweep_loop():
     while True:

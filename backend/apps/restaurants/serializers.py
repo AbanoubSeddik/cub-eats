@@ -49,10 +49,16 @@ class MenuItemSerializer(serializers.ModelSerializer):
 
 class RestaurantListSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
+    # Whether checkout should offer "Pay now in the app" (Stripe Connect,
+    # see Restaurant.accepts_online_payment). A UI hint only — the server
+    # re-checks it when creating the PaymentIntent and again at placement.
+    # Only the boolean is public; the account id and the other cached
+    # flags stay dashboard-only.
+    accepts_online_payment = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "is_active"]
+        fields = ["id", "name", "image_url", "is_active", "accepts_online_payment"]
 
     def get_image_url(self, restaurant):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)
@@ -97,10 +103,11 @@ class RestaurantMenuSerializer(serializers.ModelSerializer):
     menu_items = serializers.SerializerMethodField()
     bundles = serializers.SerializerMethodField()
     active_deal = serializers.SerializerMethodField()
+    accepts_online_payment = serializers.BooleanField(read_only=True)  # see RestaurantListSerializer
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "is_active", "menu_items", "bundles", "active_deal"]
+        fields = ["id", "name", "image_url", "is_active", "accepts_online_payment", "menu_items", "bundles", "active_deal"]
 
     def get_image_url(self, restaurant):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)

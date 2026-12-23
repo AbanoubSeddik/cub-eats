@@ -2,10 +2,12 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.orders.serializers import OrderCreateSerializer, OrderDetailSerializer
-from apps.orders.services import NoCreditAvailableError
+from apps.orders.serializers import OrderCreateSerializer
 from apps.orders.throttling import OrderPlacementThrottle
-from apps.orders.views import ServiceFeeError, credit_race_response, resolve_service_fee, resolve_validated_items
+from apps.orders.totals import price_cart
+from apps.orders.views import payment_intent_response, place_order_with_payment, resolve_validated_items
+from apps.payments import checkout as payment_checkout
+from apps.payments.checkout import CheckoutPaymentError, release_unused_authorization
 from apps.students.authentication import StudentTokenAuthentication
 from apps.students.permissions import IsAuthenticatedStudent
 
@@ -16,6 +18,7 @@ from .serializers import (
     CartLineUpdateSerializer,
     GroupCheckoutSerializer,
     GroupCreateSerializer,
+    GroupPaymentIntentSerializer,
     GroupUpdateSerializer,
     group_preview,
     group_state,
@@ -219,24 +222,23 @@ GroupCancelView = _host_action(services.cancel_group)
 
 
 class GroupCheckoutView(_GroupView):
-    """POST /api/groups/<code>/checkout/ — the host pays the service fee
-    and places ONE order containing every member's lines, each snapshotted
-    with its contributor's name.
+    """POST /api/groups/<code>/checkout/ — the host places ONE order
+    containing every member's lines, each snapshotted with its
+    contributor's name, paying either the service fee (cash/card on
+    delivery — friends settle up via the per-person subtotals) or the full
+    order online ("Pay now", only if the restaurant has charges_enabled).
 
     Re-validation is deliberately not bespoke: the locked cart is turned
     into an ordinary order payload and run through the very same
-    OrderCreateSerializer a solo order uses (restaurant open, every item
-    and bundle still available/in its window, drop-off geofence, slot
-    cutoff), then the same resolve_service_fee() (Stripe verification /
-    referral credit / replay protection). Same OrderPlacementThrottle
-    bucket as PlaceOrderView, so the host's order rate limit applies
-    across both endpoints. Food payment on delivery is unchanged.
+    OrderCreateSerializer a solo order uses, then the same
+    orders.views.place_order_with_payment (payment verification against
+    the group's own PaymentAttempt — an intent started for this group's
+    locked cart — authorization release on any failure, replay
+    protection). Same OrderPlacementThrottle bucket as PlaceOrderView.
 
-    Known, pre-existing trade-off (same as PlaceOrderView): Stripe has
-    already charged the fee client-side before this runs, so a validation
-    failure here leaves a paid fee with no order. Locking makes that rare
-    (the cart can't change), and the group screen flags unavailable lines
-    before the host ever reaches payment."""
+    The old "fee charged, order rejected" gap is closed: nothing is
+    captured until the restaurant accepts, and any rejection here releases
+    the authorization."""
 
     throttle_classes = [OrderPlacementThrottle]
 
@@ -244,71 +246,101 @@ class GroupCheckoutView(_GroupView):
         group, member = self.member_or_404(request, code)
         if member is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        payment_intent_id = request.data.get("payment_intent_id") if hasattr(request.data, "get") else None
+
+        def fail(response):
+            release_unused_authorization(payment_intent_id, request.user)
+            return response
+
         if group.host_id != request.user.id:
             return Response({"detail": "Only the host can check out."}, status=status.HTTP_403_FORBIDDEN)
         if group.status != GroupStatus.LOCKED:
             detail = "Lock the cart before checking out." if group.status == GroupStatus.OPEN else "This group order has ended."
-            return Response({"detail": detail}, status=status.HTTP_409_CONFLICT)
+            return fail(Response({"detail": detail}, status=status.HTTP_409_CONFLICT))
 
+        lines = services.cart_lines_for_checkout(group)
+        if not lines:
+            return fail(Response({"detail": "The cart is empty."}, status=status.HTTP_400_BAD_REQUEST))
+
+        checkout = GroupCheckoutSerializer(data=request.data)
+        if not checkout.is_valid():
+            return fail(Response(checkout.errors, status=status.HTTP_400_BAD_REQUEST))
+        choice = checkout.validated_data
+
+        serializer = OrderCreateSerializer(data=order_payload(group, lines, choice))
+        if not serializer.is_valid():
+            return fail(Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST))
+        data = serializer.validated_data
+
+        contributors = [(line.member.student, line.member.display_name) for line in lines]
+        expected_line_ids = [line.id for line in lines]
+
+        def finalize(place_order_kwargs):
+            return services.finalize_checkout(
+                group_id=group.id, host=request.user, expected_line_ids=expected_line_ids,
+                place_order_kwargs=place_order_kwargs,
+            )
+
+        return place_order_with_payment(
+            student=request.user, restaurant=group.restaurant, data=data,
+            items=resolve_validated_items(serializer, contributors), group=group, finalize=finalize,
+        )
+
+
+def order_payload(group, lines, choice):
+    payload = {
+        "restaurant_id": group.restaurant_id,
+        "payment_method": choice.get("payment_method", "cash"),
+        "payment_intent_id": choice.get("payment_intent_id"),
+        "delivery_slot_id": choice.get("delivery_slot_id"),
+        "scheduled_for": choice.get("scheduled_for"),
+        "source": choice.get("source") or "",
+        "items": [
+            {"bundle_id": line.bundle_id, "quantity": line.quantity, "notes": line.notes}
+            if line.bundle_id
+            else {"menu_item_id": line.menu_item_id, "quantity": line.quantity, "notes": line.notes}
+            for line in lines
+        ],
+    }
+    if group.drop_point_id:
+        payload["drop_point_id"] = group.drop_point_id
+    else:
+        payload.update(custom_lat=float(group.custom_lat), custom_lng=float(group.custom_lng), custom_address=group.custom_address)
+    return payload
+
+
+class GroupPaymentIntentView(_GroupView):
+    """POST /api/groups/<code>/payment-intent/ — host only, cart locked.
+    Body: {"mode": "service_fee"|"pay_now"}. Pay now is priced from the
+    group's own locked cart (validated exactly like checkout will), never
+    from client-supplied items; the intent is recorded against this group
+    so only this group's checkout can use it."""
+
+    def post(self, request, code):
+        group, member = self.member_or_404(request, code)
+        if member is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if group.host_id != request.user.id:
+            return Response({"detail": "Only the host can pay."}, status=status.HTTP_403_FORBIDDEN)
+        if group.status != GroupStatus.LOCKED:
+            return Response({"detail": "Lock the cart before paying."}, status=status.HTTP_409_CONFLICT)
         lines = services.cart_lines_for_checkout(group)
         if not lines:
             return Response({"detail": "The cart is empty."}, status=status.HTTP_400_BAD_REQUEST)
 
-        checkout = GroupCheckoutSerializer(data=request.data)
-        checkout.is_valid(raise_exception=True)
-        choice = checkout.validated_data
+        mode_serializer = GroupPaymentIntentSerializer(data=request.data)
+        mode_serializer.is_valid(raise_exception=True)
+        mode = mode_serializer.validated_data["mode"]
 
-        payload = {
-            "restaurant_id": group.restaurant_id,
-            "payment_method": choice["payment_method"],
-            "payment_intent_id": choice["payment_intent_id"],
-            "delivery_slot_id": choice["delivery_slot_id"],
-            "scheduled_for": choice["scheduled_for"],
-            "items": [
-                {"bundle_id": line.bundle_id, "quantity": line.quantity, "notes": line.notes}
-                if line.bundle_id
-                else {"menu_item_id": line.menu_item_id, "quantity": line.quantity, "notes": line.notes}
-                for line in lines
-            ],
-        }
-        if group.drop_point_id:
-            payload["drop_point_id"] = group.drop_point_id
-        else:
-            payload.update(custom_lat=float(group.custom_lat), custom_lng=float(group.custom_lng), custom_address=group.custom_address)
-
-        serializer = OrderCreateSerializer(data=payload)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
+        pricing = None
+        if mode == "pay_now":
+            serializer = OrderCreateSerializer(data=order_payload(group, lines, {"payment_method": "online"}))
+            serializer.is_valid(raise_exception=True)
+            pricing = price_cart(group.restaurant_id, resolve_validated_items(serializer))
         try:
-            payment_intent_id, service_fee_amount, use_credit = resolve_service_fee(request.user, data["payment_intent_id"])
-        except ServiceFeeError as exc:
-            return Response({"detail": exc.detail}, status=exc.status_code)
-
-        contributors = [(line.member.student, line.member.display_name) for line in lines]
-        try:
-            order = services.finalize_checkout(
-                group_id=group.id,
-                host=request.user,
-                expected_line_ids=[line.id for line in lines],
-                place_order_kwargs=dict(
-                    student=request.user,
-                    restaurant_id=group.restaurant_id,
-                    drop_point_id=data["drop_point_id"],
-                    custom_lat=data["custom_lat"],
-                    custom_lng=data["custom_lng"],
-                    custom_address=data["custom_address"],
-                    payment_method=data["payment_method"],
-                    items=resolve_validated_items(serializer, contributors),
-                    stripe_payment_reference=payment_intent_id,
-                    service_fee_amount=service_fee_amount,
-                    consume_credit=use_credit,
-                    delivery_slot=data["delivery_slot"],
-                    scheduled_for=data["scheduled_for"],
-                ),
+            intent, attempt = payment_checkout.start_payment(
+                student=request.user, restaurant=group.restaurant, mode=mode, pricing=pricing, group=group,
             )
-        except services.GroupError as exc:
-            return _error(exc)
-        except NoCreditAvailableError:
-            return credit_race_response()
-        return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
+        except CheckoutPaymentError as exc:
+            return Response({"detail": exc.detail}, status=exc.status_code)
+        return Response(payment_intent_response(intent, attempt, pricing))

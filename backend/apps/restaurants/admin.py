@@ -40,8 +40,18 @@ class RestaurantAdmin(admin.ModelAdmin):
     # silently disabled (blank) is visible at a glance; it's editable on the
     # change form like any other field (the model's E.164 validator runs
     # there too). See CLAUDE.md's "Missed-order escalation" section.
-    list_display = ("name", "slug", "is_active", "alert_phone", image_preview, "dashboard_token")
-    readonly_fields = ("dashboard_token", image_preview)
+    list_display = ("name", "slug", "is_active", "alert_phone", "stripe_charges_enabled", image_preview, "dashboard_token")
+    list_filter = ("is_active", "stripe_charges_enabled", "stripe_payouts_enabled")
+    # The Stripe flags are a cache of the connected account's state,
+    # written only by the account.updated webhook / the dashboard's status
+    # refresh (apps.payments.connect) — read-only here so a hand edit can't
+    # switch "Pay now" on for an account Stripe hasn't enabled.
+    # stripe_account_id stays editable on purpose: detaching a broken or
+    # wrong account (clear it, restaurant re-onboards) is an ops action.
+    readonly_fields = (
+        "dashboard_token", image_preview, "stripe_charges_enabled", "stripe_payouts_enabled",
+        "stripe_details_submitted", "stripe_status_updated_at",
+    )
     # Pre-fills the share-link slug from the name while *creating* a
     # restaurant (Django only prepopulates on add, never on change — which
     # matches the model's "never silently re-slug a renamed restaurant"

@@ -112,6 +112,11 @@ class GroupCheckoutSerializer(serializers.Serializer):
     payment_intent_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
     delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     scheduled_for = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    source = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="", max_length=20)
+
+
+class GroupPaymentIntentSerializer(serializers.Serializer):
+    mode = serializers.ChoiceField(choices=["service_fee", "pay_now"], default="service_fee")
 
 
 # ---- Read shapes --------------------------------------------------------

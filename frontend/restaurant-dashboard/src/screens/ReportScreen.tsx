@@ -197,7 +197,17 @@ export function ReportScreen() {
             <Table
               head={[t("report.paymentMethod"), t("report.orders"), t("report.gross"), t("report.discounts"), t("report.net")]}
               rows={report.payment_methods.map((m) => [
-                methodLabel(m.method, m.label),
+                // A method the driver never collects ("Paid in app": the
+                // money is already in the restaurant's Stripe account) gets
+                // an explicit note, so nobody looks for it in the cash drawer.
+                m.collected_on_delivery ? (
+                  methodLabel(m.method, m.label)
+                ) : (
+                  <span key="l">
+                    {methodLabel(m.method, m.label)}
+                    <span className="block text-xs text-navy/50">{t("report.notCollected")}</span>
+                  </span>
+                ),
                 <Num key="n">{m.orders}</Num>,
                 <Money key="g" amount={m.gross} />,
                 <Money key="d" amount={m.discounts} negative />,
@@ -224,7 +234,19 @@ export function ReportScreen() {
                     </span>
                   ),
                   <Num key="n">{d.deliveries}</Num>,
-                  ...d.by_method.map((m) => <Money key={m.method} amount={m.net} strong={m.method === "cash"} />),
+                  ...d.by_method.map((m) => {
+                    // Not-collected columns (paid in app) are muted: they're
+                    // in the driver's total for completeness but nothing to
+                    // hand over at closing.
+                    const collected = report.payment_methods.find((pm) => pm.method === m.method)?.collected_on_delivery ?? true;
+                    return collected ? (
+                      <Money key={m.method} amount={m.net} strong={m.method === "cash"} />
+                    ) : (
+                      <span key={m.method} className="text-navy/40">
+                        <Money amount={m.net} />
+                      </span>
+                    );
+                  }),
                   <Money key="t" amount={d.net} />,
                 ])}
               />

@@ -188,11 +188,12 @@ point is a one-line tile-URL config change, not a rewrite.
 
 ## Payment
 
-Only the small service fee (€0.50–1 per order) is charged online, via Stripe (cards, Apple Pay,
-Google Pay). **Food payment is unchanged** — cash or card directly to the driver/restaurant on
-delivery, exactly as today. This deliberately avoids Stripe Connect, restaurant payouts, and
-merchant KYC at this stage — those would be needed only if the platform ever processes the food
-payment itself, which it currently doesn't.
+**Superseded — see "Online payment (Stripe Connect)" below.** Students choose **Pay now in the
+app** (food + service fee online, food money straight to the restaurant via Stripe Connect), **Cash
+on delivery** or **Card on delivery** (only the service fee online). The service fee (€0.75,
+`SERVICE_FEE_CENTS`) is identical for every method. Originally only the fee was charged online and
+Connect was deliberately avoided; the founder reversed that to sell better to students and
+restaurants.
 
 Note: Stripe will eventually require a verified business account (tied to a German legal entity)
 before real payouts — doesn't block development (Stripe test mode works fine), but flagged as a
@@ -1303,11 +1304,11 @@ that moves students onto the app without asking them to find anything.
   machine-drafted like the rest; DE addresses staff with *Sie* in the UI but students with *du* in
   the message). **Colour call:** the WhatsApp button is Mobility Blue (this card's CTA), not
   WhatsApp green — green is reserved for order states.
-- **Source tag — partial, rest is future work.** Links carry `?ref=wa`; `RestaurantLinkScreen`
-  records `{ref, slug, restaurant_id, at}` in `sessionStorage["cubeats.orderSource"]`. Nothing reads
-  it yet: counting orders from the link needs an `Order.source` field + sending it from checkout
-  (`POST /api/orders/`). Deliberately not done here to stay out of checkout (concurrently being
-  changed for group orders/delivery slots); the later change is checkout + one field.
+- **Source tag — DONE.** Links carry `?ref=wa`; `RestaurantLinkScreen` records
+  `{ref, slug, restaurant_id, at}` in `sessionStorage["cubeats.orderSource"]`; checkout (solo and
+  group) sends it as `source` *only if recorded for the same restaurant* (`orderSourceFor`), stored
+  on `Order.source` (`OrderSource`: `wa`; unknown values silently dropped, never a 400), shown and
+  filterable in admin and on the dashboard history detail.
 - **Tests:** `apps/restaurants/tests_share_link.py` — generation, punctuation/umlaut folding,
   collision suffixes, non-Latin fallback, explicit slug kept, rename keeps slug, by-slug API
   (fields, case, closed, 404, read-only), `share_url` from settings, and the real 0009→0011 backfill
@@ -1593,17 +1594,100 @@ food to a live shared cart.
   `group: {member_count, host_name}` and per-item `contributor_name` → "Group order · 2 people" tag
   and "1× Pad Thai · for Sam" (dashboard strings in EN/DE/TR/AR, machine-drafted). The public
   student order endpoint only gets `is_group_order` (no contributor names).
-- **Future Stripe Connect / split payment:** payment stays in one place — `GroupCheckoutView` calls
-  the shared `resolve_service_fee()` then `finalize_checkout()`; per-member subtotals already exist
-  in `group_state()`. Charging members individually would replace that one call, not the cart.
+- **Payment:** the host pays either the service fee (on delivery; friends settle up via the
+  per-person subtotals) or the whole order online ("Pay now", `POST /api/groups/<code>/payment-intent/`
+  priced from the locked cart, intent bound to that group). Both go through the shared
+  `orders.views.place_order_with_payment`. Splitting the charge per member is still not built.
 - **Tests:** `apps/groups/tests/test_group_orders.py` (lifecycle, contributor snapshot, limits,
   idle + lazy expiry, membership 404s, checkout re-validation of availability/bundle window/closed
   restaurant/slot cutoff, payment rules, WS member/non-member/bad token/removed member).
 - **Open decisions:** drop-off is fixed at creation; host can remove but not edit others' lines;
   cart is read-only while locked (unlock to change); full state is re-sent on each change (small
   carts, simplest correct thing); a fee paid but rejected at final validation leaves the same
-  pre-existing "paid, no order" gap as solo checkout (mitigated: the cart is locked and validated
-  before the Stripe step).
+  "paid, no order" outcome — now closed: payments are only authorized, and any rejection releases
+  the hold (see "Online payment (Stripe Connect)").
+
+## Online payment (Stripe Connect)
+
+**DONE.** "Pay now in the app" for the full order, plus the existing cash/card-on-delivery options.
+
+- **Money flow:** restaurants get a **Stripe Connect Express** account (country DE, `card_payments`
+  + `transfers`). A Pay-now order is a **destination charge** with `on_behalf_of=<restaurant acct>`
+  and `transfer_data[destination]=<restaurant acct>`, `application_fee_amount` = the service fee.
+  The restaurant is merchant/settlement of record for the food and receives exactly the food net;
+  the platform keeps the fee minus Stripe's processing fee (on destination charges the platform pays
+  it). Restaurants keep Stripe's default automatic payouts; the platform never holds food money.
+- **One service fee for every method** (`SERVICE_FEE_CENTS`, default 75) — no card surcharge
+  (§270a BGB). A referral credit waives it for any method: cash/card + credit → no Stripe at all;
+  Pay now + credit → food only, no application fee (the platform eats Stripe's fee on that order —
+  open decision). Totals < `STRIPE_MINIMUM_CHARGE_CENTS` (50) can't be paid online.
+- **Authorize, then capture on acceptance** — every PaymentIntent (fee-only and Pay now) is
+  `capture_method=manual`. `Order.payment_status`: `authorized → capture_pending → captured |
+  capture_failed`, `authorized → cancel_pending → cancelled | cancel_failed`, `not_applicable` (no
+  Stripe). `_apply_transition` writes the `*_pending` state in the transition's transaction;
+  `transition_order_status` then calls Stripe after commit (`_attempt_capture` on placed→confirmed,
+  `_attempt_cancel_authorization` on refused/cancelled/expired). Outcomes are conditional updates (a
+  late failure never overwrites a success), logged at ERROR on failure, filterable in admin, and
+  pushed over WS (`order.status_changed` now carries `payment_status` + `amount_to_collect`). Capture
+  is idempotency-keyed and re-reads the intent on error (a capture that actually succeeded is
+  recorded as such); a release of an already-cancelled intent counts as success.
+- **Capture failure (decided):** the order **stays confirmed**, flagged `capture_failed`; dashboard
+  card shows a red "Online payment failed — collect €X at the door", driver app "Payment failed —
+  collect €X", `amount_to_collect` = food net; the platform loses that fee. Admin action **Retry
+  capture** only while still `confirmed` (once out for delivery the driver may be collecting cash —
+  a late capture could double-charge).
+- **Refunds:** pre-capture there's nothing to refund (release instead). Legacy orders (fee charged at
+  placement; migration `orders/0015` backfills them to `captured`) still auto-refund on refusal.
+  Admin action **Refund captured payment** → `stripe.Refund` with `reverse_transfer=True,
+  refund_application_fee=True` for Connect charges.
+- **Verification + the "paid but no order" gap closed:** `apps/payments/models.PaymentAttempt`
+  records every intent the server creates (student, restaurant, group, kind, amounts, destination).
+  `apps/payments/checkout.py`: `start_payment` prices server-side (`totals.price_cart`: live
+  sellables + active deal — the same numbers `place_order` snapshots) → `resolve_payment` at
+  placement re-prices and checks the attempt (this student, unused, same kind/restaurant/group,
+  same amount) and Stripe's copy (`stripe_client.verify_authorized_intent`: `requires_capture`,
+  manual, amount, currency, destination == on_behalf_of == restaurant, application fee; fee-only must
+  have no destination). `place_order` claims the attempt (`open → used`) in its own transaction.
+  **Every failure after authorization releases it** (`release_unused_authorization`: invalid cart,
+  mismatch, price changed, credit race, charges disabled, any exception in order creation) — except
+  a replay/IntegrityError race (the intent belongs to the order that used it). A sweep
+  (`release_abandoned_authorizations`, scheduler thread + management command) releases attempts
+  still open after `PAYMENT_ABANDONED_AUTH_MINUTES` (15).
+- **Gating:** "Pay now" only when `Restaurant.accepts_online_payment` (`stripe_account_id` +
+  `stripe_charges_enabled`); public restaurant serializers expose just that boolean. Re-checked at
+  intent creation and placement.
+- **Onboarding (dashboard Manage → "Online payments"):** `GET /api/dashboard/payments/`,
+  `POST …/onboarding-link/` (creates the Express account if missing — idempotency key
+  `cubeats-connect-account-<id>` — then an Account Link returning to
+  `DASHBOARD_APP_BASE_URL/manage?stripe=return|refresh`), `POST …/refresh/`, `POST …/login-link/`
+  (Express dashboard for payouts). Restaurant token only, always `request.user`. EN/DE/TR/AR.
+- **Webhook** `POST /api/payments/webhook/` (plain Django view, raw body): signature verified with
+  `STRIPE_WEBHOOK_SECRET` and/or `STRIPE_CONNECT_WEBHOOK_SECRET`; **fails closed** (no usable secret,
+  placeholder, missing/wrong/stale signature, malformed → 400). Idempotent via
+  `ProcessedStripeEvent` (recorded in the handler's transaction). Handles `account.updated` (flags),
+  `payment_intent.succeeded` (reconcile stuck/failed capture → captured), `payment_intent.canceled`
+  (stuck release → cancelled; an authorization cancelled at Stripe while capture was expected →
+  `capture_failed`).
+- **Report:** `online` is its own row with `collected_on_delivery=false`; an online order whose
+  capture failed is grouped as `online_capture_failed` (collected at the door).
+- **Stripe client safety:** key read at call time; blank/placeholder key → the module's own error
+  *without* a network call. `manage.py test` forces a placeholder key and blank webhook secrets.
+- **Tests:** `apps/payments/tests/` (64): an in-memory fake of the SDK's class methods
+  (`fake_stripe.py`) so stripe_client/checkout/services/views run for real. Covers verification
+  mismatches, capture on accept (once), release on refuse/cancel/expire, capture/release failure,
+  creation-failure releases, sweep, credit interaction, identical fee, report rows, group pay-now,
+  webhook signatures/fail-closed/idempotency, onboarding endpoints/scoping.
+- **Verified live** (127.0.0.1, own DB, only the Stripe SDK calls stubbed in-process by a launcher
+  outside the repo): onboarding → refresh → `accepts_online_payment`; Pay-now intent priced €17.75
+  (€17.00 + €0.75), order placed, replay rejected, accept → captured, refuse → hold released, webhook
+  400 without secret; dashboard card (all states, DE/AR RTL), PAID / capture-failed cards (capture
+  failure simulated in DB), report rows, driver app, student checkout both modes (breakdown + seller
+  copy), tracking copy, `source=wa` through a real UI order, admin filters/actions. **Not exercised
+  against real Stripe:** Express onboarding, Stripe.js confirmation (PCI iframe + placeholder keys),
+  real capture/cancel/refund/transfer, real webhook delivery — see HANDOFF §7 test plan.
+- **Open decisions:** default payment choice is still cash (Pay now listed first); platform absorbs
+  Stripe's fee on credit-covered Pay-now orders; capture failure loses the fee; per-member split
+  payment for groups not built; ESP32/printer stays in the backlog.
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 

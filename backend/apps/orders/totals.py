@@ -45,7 +45,7 @@ from decimal import Decimal
 from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
-from .models import OrderItem
+from .models import OrderItem, PaymentMethod, PaymentStatus
 
 # Matches the widest money column involved (OrderItem.price is
 # max_digits=6) with headroom for multiplication by quantity and summing
@@ -96,3 +96,65 @@ def food_net(order) -> Decimal:
 
 def service_fee(order) -> Decimal:
     return order.service_fee_amount or ZERO_DECIMAL
+
+
+def is_paid_online(order) -> bool:
+    """A "Paid in app" order whose payment has actually been taken."""
+    return order.payment_method == PaymentMethod.ONLINE and order.payment_status == PaymentStatus.CAPTURED
+
+
+def amount_to_collect(order) -> Decimal:
+    """What the driver collects at the door: the food net for cash/card,
+    nothing for "Paid in app" — except when its capture failed, where the
+    restaurant collects the food net at the door instead (see
+    services._attempt_capture). A capture still pending counts as paid:
+    it resolves within seconds of acceptance, long before dispatch."""
+    if order.payment_method == PaymentMethod.ONLINE and order.payment_status != PaymentStatus.CAPTURE_FAILED:
+        return ZERO_DECIMAL
+    return food_net(order)
+
+
+# --- Pre-order pricing ------------------------------------------------------
+#
+# The same definition, evaluated *before* an order exists: from the live
+# sellables (MenuItem/Bundle) the student is about to order, plus the
+# restaurant's currently active deal. place_order() snapshots exactly these
+# numbers onto the new order (OrderItem.price ← sellable.price,
+# Order.discount_amount ← discount), so food_net(order) afterwards equals
+# CartPricing.net to the cent. "Pay now" needs this before the order
+# exists: the PaymentIntent is created for food net + service fee, and
+# placement recomputes it and refuses an authorization for any other
+# amount (e.g. a menu price edited in between).
+
+
+class CartPricing:
+    __slots__ = ("subtotal", "deal", "discount", "net")
+
+    def __init__(self, subtotal, deal, discount):
+        self.subtotal = subtotal
+        self.deal = deal
+        self.discount = discount
+        self.net = max(subtotal - discount, ZERO_DECIMAL)
+
+    @property
+    def net_cents(self) -> int:
+        return to_cents(self.net)
+
+
+def to_cents(amount: Decimal) -> int:
+    return int((amount * 100).quantize(Decimal("1")))
+
+
+def price_cart(restaurant_id, items, now=None) -> CartPricing:
+    """`items`: iterable of (sellable, quantity, ...) tuples — extra
+    elements (notes, contributor) are ignored. A bundle line is its own
+    fixed price × quantity, never its constituents'."""
+    from django.utils import timezone
+
+    from apps.restaurants.models import Deal
+
+    now = now or timezone.now()
+    subtotal = sum((entry[0].price * entry[1] for entry in items), Decimal("0"))
+    deal = Deal.objects.filter(restaurant_id=restaurant_id, starts_at__lte=now, ends_at__gte=now).first()
+    discount = deal.compute_discount(subtotal) if deal else Decimal("0")
+    return CartPricing(subtotal, deal, discount)

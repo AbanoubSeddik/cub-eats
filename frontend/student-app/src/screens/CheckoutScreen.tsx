@@ -14,10 +14,20 @@ import { slotPayload, type SlotChoice } from "../lib/slotTime";
 import { StepProgress } from "../components/StepProgress";
 import { Button, Card } from "../components/ui";
 import { useTheme } from "../context/ThemeContext";
-import type { ActiveDeal, GroupState, PaymentConfigResponse } from "../lib/types";
+import type { ActiveDeal, CreatePaymentIntentResponse, GroupState, PaymentConfigResponse, PaymentMode } from "../lib/types";
 import { groupDropOffLabel } from "./GroupScreen";
+import { orderSourceFor } from "./RestaurantLinkScreen";
 
-const STEP_LABELS = ["Payment method", "Service fee"];
+const STEP_LABELS = ["Payment method", "Payment"];
+
+// The three choices, in display order. "online" is only offered when the
+// restaurant can take card payments through Stripe (accepts_online_payment);
+// otherwise the step looks exactly as before (cash/card).
+const METHOD_LABELS: Record<PaymentMethod, { title: string; hint: string }> = {
+  online: { title: "Pay now in the app", hint: "Card, Apple Pay or Google Pay" },
+  cash: { title: "Cash on delivery", hint: "Pay the driver in cash" },
+  card: { title: "Card on delivery", hint: "Pay the driver by card" },
+};
 
 /** One line of the read-only order summary — built from either the solo
  * cart or a locked group cart, so the rest of checkout (payment method,
@@ -51,7 +61,16 @@ export function CheckoutScreen() {
   const [slot, setSlot] = useState<SlotChoice>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [checkout, setCheckout] = useState<{ clientSecret: string; stripePromise: Promise<Stripe | null> } | null>(null);
+  // One PaymentIntent per payment mode: changing between "Pay now" and an
+  // on-delivery method needs a differently priced intent, so the cached
+  // one is keyed by mode. An unconfirmed intent left behind is harmless
+  // (never authorized; the backend sweep cancels it).
+  const [checkout, setCheckout] = useState<{
+    mode: PaymentMode;
+    intent: CreatePaymentIntentResponse;
+    stripePromise: Promise<Stripe | null>;
+  } | null>(null);
+  const [acceptsOnline, setAcceptsOnline] = useState(false);
   const [feeConfig, setFeeConfig] = useState<PaymentConfigResponse | null>(null);
   const [activeDeal, setActiveDeal] = useState<ActiveDeal | null>(null);
   // Set synchronously (not state) right before placeOrder() clears the cart
@@ -105,6 +124,20 @@ export function CheckoutScreen() {
   // Checkout directly from Cart without this component ever having seen
   // the deal before.
   const restaurantId = restaurant?.id;
+  // Whether "Pay now" can be offered — read fresh from the public menu
+  // endpoint rather than the (possibly stale, localStorage-persisted) cart
+  // restaurant. Falls back to on-delivery only on any error.
+  useEffect(() => {
+    if (!restaurantId) return;
+    api
+      .getRestaurantMenu(restaurantId)
+      .then((menu) => setAcceptsOnline(!!menu.accepts_online_payment))
+      .catch(() => setAcceptsOnline(false));
+  }, [restaurantId]);
+  useEffect(() => {
+    if (!acceptsOnline && paymentMethod === "online") setPaymentMethod("cash");
+  }, [acceptsOnline, paymentMethod]);
+
   useEffect(() => {
     if (!restaurantId) {
       setActiveDeal(null);
@@ -118,10 +151,19 @@ export function CheckoutScreen() {
 
   // Step 2 (index 1, the last step) starts the Stripe PaymentIntent as soon
   // as it's reached, instead of behind its own extra "continue to payment"
-  // tap — arriving at the step IS the action now. Skipped entirely when a
-  // referral credit covers the fee (Stripe can't create a zero-amount
-  // PaymentIntent anyway) — that branch renders its own direct "Place
-  // order" button instead, no payment step needed at all.
+  // tap — arriving at the step IS the action now. The server prices it:
+  // the service fee for cash/card, food + fee for "Pay now". Skipped only
+  // for a cash/card order whose fee a referral credit covers (nothing is
+  // charged online at all) — that branch renders its own "Place order"
+  // button. "Pay now" with a credit still needs an intent (food only).
+  const mode: PaymentMode = paymentMethod === "online" ? "pay_now" : "service_fee";
+  const needsIntent = !!feeConfig && (mode === "pay_now" || !feeConfig.credit_available);
+  const cartItemsPayload = cart.lines.map((line) =>
+    line.kind === "bundle"
+      ? { bundle_id: line.bundle.id, quantity: line.quantity }
+      : { menu_item_id: line.menuItem.id, quantity: line.quantity, notes: line.notes },
+  );
+  const cartKey = JSON.stringify(cartItemsPayload);
   useEffect(() => {
     // Guard only checks `checkout`, not `loading`: under StrictMode's dev
     // double-invoke, the first effect instance's cleanup fires almost
@@ -131,15 +173,21 @@ export function CheckoutScreen() {
     // already true from the first's now-abandoned setLoading(true) and
     // never fire its own request, permanently wedging the screen on
     // "Starting payment…" with no request left to resolve it.
-    if (step !== 1 || checkout || !feeConfig || feeConfig.credit_available) return;
+    if (step !== 1 || !auth || !restaurantId || !needsIntent) return;
+    if (checkout && checkout.mode === mode) return;
     let cancelled = false;
-    setError(null);
     setLoading(true);
-    api
-      .createPaymentIntent()
+    const request = groupCode
+      ? api.createGroupPaymentIntent(auth.token, groupCode, mode)
+      : api.createPaymentIntent(auth.token, {
+          mode,
+          restaurant_id: restaurantId,
+          ...(mode === "pay_now" ? { items: JSON.parse(cartKey) } : {}),
+        });
+    request
       .then((intent) => {
         if (cancelled) return;
-        setCheckout({ clientSecret: intent.client_secret, stripePromise: loadStripe(intent.publishable_key) });
+        setCheckout({ mode, intent, stripePromise: loadStripe(intent.publishable_key) });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -151,7 +199,7 @@ export function CheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [step, checkout, feeConfig]);
+  }, [step, checkout, mode, needsIntent, auth, restaurantId, groupCode, cartKey]);
 
   // RequireAuth already guarantees `auth` is set for every route this
   // screen can be reached from — this is a type-narrowing check for
@@ -187,6 +235,7 @@ export function CheckoutScreen() {
       const order = await api.checkoutGroup(auth.token, groupCode, {
         payment_method: paymentMethod,
         payment_intent_id: paymentIntentId,
+        source: orderSourceFor(group.restaurant.id),
         ...slotPayload(slot),
       });
       orderPlacedRef.current = true;
@@ -205,12 +254,9 @@ export function CheckoutScreen() {
         : { drop_point_id: selected.dropPoint.id }),
       payment_method: paymentMethod,
       payment_intent_id: paymentIntentId,
+      source: orderSourceFor(cart.restaurant.id),
       ...slotPayload(slot),
-      items: cart.lines.map((line) =>
-        line.kind === "bundle"
-          ? { bundle_id: line.bundle.id, quantity: line.quantity }
-          : { menu_item_id: line.menuItem.id, quantity: line.quantity, notes: line.notes },
-      ),
+      items: cartItemsPayload,
     });
     orderPlacedRef.current = true;
     cart.clear();
@@ -231,14 +277,33 @@ export function CheckoutScreen() {
     }
   };
 
+  // Placement failed after authorization: the server already released
+  // that intent, so drop it — the effect above starts a fresh one.
+  const onPlacementFailed = (message: string) => {
+    setError(message);
+    setCheckout(null);
+  };
+
   const dropOffLabel = group ? groupDropOffLabel(group) : locationLabel(selected!);
+  const restaurantName = restaurant?.name ?? "the restaurant";
+  const discountCents = activeDeal ? computeDiscountCents(totalCents, activeDeal) : 0;
+  const payNow = paymentMethod === "online";
+  const payNowIntent = payNow && checkout?.mode === "pay_now" ? checkout.intent : null;
+  const methods: PaymentMethod[] = acceptsOnline ? ["online", "cash", "card"] : ["cash", "card"];
+  const chooseMethod = (method: PaymentMethod) => {
+    setPaymentMethod(method);
+    setError(null);
+  };
 
   return (
     <div className="px-page py-page pb-8">
       <h1 className="text-title text-navy mb-3">{group ? "Group checkout" : "Checkout"}</h1>
       {group && (
         <p className="text-sm text-navy/60 -mt-2 mb-3">
-          You pay the service fee and place one order for all {group.members.length}. Everyone pays their own food on delivery.
+          You place one order for all {group.members.length}.{" "}
+          {payNow
+            ? "You pay for everyone now — use the per-person subtotals on the group screen to settle up."
+            : "You pay the service fee; everyone pays their own food on delivery."}
         </p>
       )}
 
@@ -271,7 +336,7 @@ export function CheckoutScreen() {
           ))}
         </ul>
         <div className="flex justify-between text-sm font-medium text-navy border-t border-navy/10 pt-2">
-          <span>Food subtotal (pay on delivery)</span>
+          <span>Food subtotal {payNow ? "" : "(pay on delivery)"}</span>
           {activeDeal ? (
             <span className="flex items-center gap-1.5">
               <span className="text-price text-navy/40 line-through">&euro;{formatCents(totalCents)}</span>
@@ -326,20 +391,31 @@ export function CheckoutScreen() {
         <div className="flex transition-transform duration-[280ms] ease-out" style={{ transform: `translateX(-${step * 100}%)` }}>
           <div className="w-full shrink-0 pr-px">
             <Card className="mb-md">
-              <h2 className="text-label text-navy/50 mb-2">Pay the restaurant/driver with</h2>
-              <div className="flex gap-2">
-                {(["cash", "card"] as PaymentMethod[]).map((method) => (
+              <h2 className="text-label text-navy/50 mb-2">How do you want to pay?</h2>
+              {/* Vertical choice list (was two chips) — three options with
+                  a one-line hint each read better stacked. Same Navy-solid
+                  selected state as before: a choice, not the screen's CTA. */}
+              <div className="flex flex-col gap-2" role="radiogroup" aria-label="Payment method">
+                {methods.map((method) => (
                   <button
                     key={method}
-                    onClick={() => setPaymentMethod(method)}
-                    className={`flex-1 py-2 rounded-full text-sm font-medium border capitalize transition-colors duration-150 ${
-                      paymentMethod === method ? "bg-navy-solid text-white border-transparent" : "text-navy/70 border-navy/20"
+                    role="radio"
+                    aria-checked={paymentMethod === method}
+                    onClick={() => chooseMethod(method)}
+                    className={`w-full text-left px-4 py-2.5 rounded-2xl border transition-colors duration-150 ${
+                      paymentMethod === method ? "bg-navy-solid text-white border-transparent" : "text-navy border-navy/20"
                     }`}
                   >
-                    {method}
+                    <span className="block text-sm font-medium">{METHOD_LABELS[method].title}</span>
+                    <span className={`block text-xs ${paymentMethod === method ? "text-white/70" : "text-navy/50"}`}>
+                      {METHOD_LABELS[method].hint}
+                    </span>
                   </button>
                 ))}
               </div>
+              <p className="text-xs text-navy/50 mt-2">
+                The service fee is the same whichever way you pay.
+              </p>
             </Card>
 
             <Button variant="primary" fullWidth onClick={() => setStep(1)}>
@@ -349,12 +425,54 @@ export function CheckoutScreen() {
 
           <div className="w-full shrink-0 pl-px">
             <Card className="mb-md">
-              <h2 className="text-label text-navy/50 mb-3">Service fee (platform only — food isn't charged here)</h2>
+              <h2 className="text-label text-navy/50 mb-3">
+                {payNow ? "Pay now" : "Service fee (platform only — food isn't charged here)"}
+              </h2>
               {error && <p className="text-sm text-diversity-red mb-3">{error}</p>}
 
               {!feeConfig && <p className="text-sm text-navy/40 py-4 text-center">Loading…</p>}
 
-              {feeConfig?.credit_available && (
+              {payNow && feeConfig && (
+                // Breakdown from the server's own pricing once the intent
+                // exists (authoritative), the client preview before that.
+                <div className="mb-3 text-sm text-navy/80">
+                  <div className="flex justify-between">
+                    <span>Food from {restaurantName}</span>
+                    <span className="text-price">
+                      &euro;{formatCents(payNowIntent?.food_net ?? totalCents - discountCents)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>CUB Eats service fee</span>
+                    <span className="text-price">
+                      {(payNowIntent?.service_fee ?? (feeConfig.credit_available ? 0 : feeConfig.amount)) === 0 ? (
+                        <>
+                          <span className="text-navy/40 line-through mr-1">&euro;{formatCents(feeConfig.amount)}</span>FREE
+                        </>
+                      ) : (
+                        <>&euro;{formatCents(payNowIntent?.service_fee ?? feeConfig.amount)}</>
+                      )}
+                    </span>
+                  </div>
+                  {payNowIntent && (
+                    <div className="flex justify-between font-medium text-navy border-t border-navy/10 pt-1.5 mt-1.5">
+                      <span>Total</span>
+                      <span className="text-price">&euro;{formatCents(payNowIntent.amount)}</span>
+                    </div>
+                  )}
+                  {/* Seller-of-record copy: the restaurant sells the food
+                      (destination charge on_behalf_of the restaurant — its
+                      name is on the card statement), CUB Eats only the
+                      service. And the authorize-then-capture promise. */}
+                  <p className="text-xs text-navy/50 mt-2">
+                    {restaurantName} is the seller of the food — that money goes straight to them. CUB Eats only
+                    charges the service fee. Your card is charged only when {restaurantName} accepts your order; if they
+                    don't, the hold is released and nothing is taken.
+                  </p>
+                </div>
+              )}
+
+              {!payNow && feeConfig?.credit_available && (
                 // No Stripe step at all — a credit fully covers the fee
                 // (Stripe can't create a zero-amount PaymentIntent), so
                 // this is a direct "place the order" action instead of a
@@ -369,27 +487,39 @@ export function CheckoutScreen() {
                 </div>
               )}
 
-              {feeConfig && !feeConfig.credit_available && (
+              {!payNow && needsIntent && (
+                <p className="text-xs text-navy/50 mb-3">
+                  Your card is charged only when {restaurantName} accepts your order; if they don't, nothing is taken.
+                </p>
+              )}
+
+              {needsIntent && (
                 <>
                   {loading && !checkout && <p className="text-sm text-navy/40 py-4 text-center">Starting payment…</p>}
-                  {checkout && (
+                  {checkout && checkout.mode === mode && (
                     // Stripe Elements ships its own default (light) appearance —
                     // without this, the card/wallet inputs would render as a
                     // plain white box regardless of app theme. "night" is
                     // Stripe's own dark preset, not a hand-tuned one.
+                    // Keyed by intent too: a fresh intent after a failed
+                    // placement needs a fresh Elements instance.
                     <Elements
-                      key={theme}
+                      key={`${theme}-${checkout.intent.payment_intent_id}`}
                       stripe={checkout.stripePromise}
-                      options={{ clientSecret: checkout.clientSecret, appearance: { theme: theme === "dark" ? "night" : "stripe" } }}
+                      options={{ clientSecret: checkout.intent.client_secret, appearance: { theme: theme === "dark" ? "night" : "stripe" } }}
                     >
-                      <PaymentStep onSucceeded={placeOrder} />
+                      <PaymentStep
+                        onAuthorized={placeOrder}
+                        onPlacementFailed={onPlacementFailed}
+                        submitLabel={payNow ? `Pay €${formatCents(checkout.intent.amount)} & place order` : "Pay fee & place order"}
+                      />
                     </Elements>
                   )}
                 </>
               )}
             </Card>
 
-            {feeConfig?.credit_available && (
+            {!payNow && feeConfig?.credit_available && (
               <div className="mb-2">
                 <Button variant="primary" fullWidth onClick={placeOrderWithCredit} disabled={loading}>
                   {loading ? "Placing order…" : "Place order"}

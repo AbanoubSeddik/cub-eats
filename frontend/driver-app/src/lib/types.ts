@@ -17,7 +17,19 @@ export interface OrderItem {
   contributor_name?: string;
 }
 
-export type PaymentMethod = "cash" | "card";
+// "online" = paid in the student app (Stripe). The driver collects nothing
+// for it, unless the online capture failed (payment_status
+// "capture_failed"), when amount_to_collect is the food again.
+export type PaymentMethod = "cash" | "card" | "online";
+export type PaymentStatus =
+  | "not_applicable"
+  | "authorized"
+  | "capture_pending"
+  | "captured"
+  | "capture_failed"
+  | "cancel_pending"
+  | "cancelled"
+  | "cancel_failed";
 
 // The driver app only ever receives orders in one of these two statuses —
 // out_for_delivery (currently assigned/active) or delivered (the response
@@ -30,6 +42,9 @@ export interface Order {
   order_number: string;
   status: OrderStatus;
   payment_method: PaymentMethod;
+  payment_status: PaymentStatus;
+  // What to collect at the door, decimal string — "0.00" = paid in app.
+  amount_to_collect: string;
   // null for a custom (geocoded, off the fixed college list) drop-off —
   // see CLAUDE.md's "Custom student location" section. Real college-
   // grouped/color-coded/block-sorted treatment for a custom drop-off is

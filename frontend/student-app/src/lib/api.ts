@@ -8,6 +8,8 @@ import type {
   OrderHistoryEntry,
   OtpVerifyResponse,
   PaymentConfigResponse,
+  PaymentMethod,
+  PaymentMode,
   PushConfigResponse,
   RestaurantBySlug,
   RestaurantMenu,
@@ -113,8 +115,27 @@ export const api = {
       body: JSON.stringify({ phone_number: phoneNumber, code, referral_code: referralCode ?? "" }),
     }),
 
-  createPaymentIntent: () =>
-    request<CreatePaymentIntentResponse>("/api/payments/create-intent/", { method: "POST" }),
+  // Server prices the charge (never a client amount): mode "service_fee"
+  // (cash/card on delivery) or "pay_now" (food + fee, needs the cart).
+  // The intent is only authorized client-side; it's captured when the
+  // restaurant accepts and released if it doesn't.
+  createPaymentIntent: (
+    token: string,
+    payload: { mode: PaymentMode; restaurant_id: number; items?: GroupLineInput[] },
+  ) =>
+    request<CreatePaymentIntentResponse>("/api/payments/create-intent/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: authHeader(token),
+    }),
+
+  // Group checkout (host, locked cart): priced from the group's own cart.
+  createGroupPaymentIntent: (token: string, code: string, mode: PaymentMode) =>
+    request<CreatePaymentIntentResponse>(`/api/groups/${encodeURIComponent(code)}/payment-intent/`, {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+      headers: authHeader(token),
+    }),
 
   getPaymentConfig: (token: string) => request<PaymentConfigResponse>("/api/payments/config/", { headers: authHeader(token) }),
 
@@ -151,7 +172,9 @@ export const api = {
       custom_lat?: number;
       custom_lng?: number;
       custom_address?: string;
-      payment_method: "cash" | "card";
+      payment_method: PaymentMethod;
+      // Attribution, e.g. "wa" from a restaurant's WhatsApp share link.
+      source?: string;
       // Absent when the fee is fully covered by a referral credit — the
       // server decides this itself from the student's own balance, this
       // is never a client-side choice.
@@ -231,7 +254,7 @@ export const api = {
   checkoutGroup: (
     token: string,
     code: string,
-    payload: { payment_method: "cash" | "card"; payment_intent_id?: string } & SlotChoicePayload,
+    payload: { payment_method: PaymentMethod; payment_intent_id?: string; source?: string } & SlotChoicePayload,
   ) =>
     request<Order>(`/api/groups/${encodeURIComponent(code)}/checkout/`, {
       method: "POST",

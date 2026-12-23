@@ -270,9 +270,9 @@ class GroupOrderApiTests(TestCase):
         response = self.post("group-checkout", code, self.host_token, {"payment_method": "cash"})
         self.assertEqual(response.status_code, 400)
         # Stripe says not paid → 402.
-        from apps.payments.stripe_client import PaymentNotConfirmedError
+        from apps.payments.checkout import CheckoutPaymentError
 
-        with mock.patch("apps.orders.views.verify_payment_succeeded", side_effect=PaymentNotConfirmedError("not paid")):
+        with mock.patch("apps.payments.checkout._verify", side_effect=CheckoutPaymentError("not paid", 402)):
             response = self.post("group-checkout", code, self.host_token, {"payment_method": "cash", "payment_intent_id": "pi_x"})
         self.assertEqual(response.status_code, 402)
         self.assertEqual(Order.objects.count(), 0)

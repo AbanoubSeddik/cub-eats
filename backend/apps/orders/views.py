@@ -1,5 +1,4 @@
 from datetime import date, timedelta
-from decimal import Decimal
 
 from django.conf import settings
 from django.db.models import Q
@@ -9,12 +8,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.payments.stripe_client import (
-    PaymentIntentCreationError,
-    PaymentNotConfirmedError,
-    create_service_fee_intent,
-    verify_payment_succeeded,
-)
+from django.db import IntegrityError
+
+from apps.payments import checkout as payment_checkout
+from apps.payments.checkout import CheckoutPaymentError, release_unused_authorization
 from apps.restaurants.authentication import DashboardTokenAuthentication, DriverTokenAuthentication
 from apps.restaurants.models import Driver
 from apps.restaurants.permissions import IsAuthenticatedDriver, IsDashboardRestaurant
@@ -23,7 +20,9 @@ from apps.students.permissions import IsAuthenticatedStudent
 
 from . import reports, services
 from .models import Order, OrderActor, OrderItem, OrderStatus
+from .totals import price_cart
 from .serializers import (
+    PaymentIntentRequestSerializer,
     DriverLocationSerializer,
     DriverOrderSerializer,
     OrderCreateSerializer,
@@ -38,21 +37,22 @@ from .throttling import OrderPlacementThrottle
 class PlaceOrderView(APIView):
     """POST /api/orders/ — student places an order.
 
-    Requires a verified student session (Authorization: Bearer
-    <StudentSession token>, from /api/auth/verify-otp/). Normally also an
-    already-succeeded Stripe PaymentIntent for the service fee (created via
-    CreatePaymentIntentView and confirmed client-side) — this view
-    re-verifies the payment server-side before the order is allowed to
-    exist, and the payment reference can't be reused across orders
-    (DB-unique).
+    Requires a verified student session. Payment, re-verified server-side
+    before the order may exist (apps.payments.checkout.resolve_payment):
+    - cash/card on delivery: an *authorized* (not captured) service-fee
+      PaymentIntent, or none when a referral credit covers the fee;
+    - "online" (Pay now): an authorized destination-charge PaymentIntent
+      for exactly food net + service fee, to this restaurant's connected
+      account — only when the restaurant has charges_enabled.
+    The payment is captured when the restaurant accepts and released if it
+    doesn't (see services.transition_order_status).
 
-    Exception: if the student has a referral credit available
-    (Student.free_service_fee_credits > 0), the fee is waived entirely —
-    decided here from the student's own server-side balance, never from a
-    client-supplied flag, same "don't trust the client" posture as Stripe
-    verification. No PaymentIntent exists in that case (Stripe can't create
-    a zero-amount PaymentIntent anyway), so payment_intent_id is skipped,
-    not just left unverified.
+    Every failure after the student authorized — invalid cart, payment
+    mismatch, credit race, any error creating the order — releases the
+    authorization (release_unused_authorization), so a successful
+    authorization never leaves money held with no order (the old "charged
+    but no order" gap). A replayed/duplicate intent is rejected without
+    touching it: it belongs to the order that already used it.
     """
 
     authentication_classes = [StudentTokenAuthentication]
@@ -60,71 +60,70 @@ class PlaceOrderView(APIView):
     throttle_classes = [OrderPlacementThrottle]
 
     def post(self, request):
+        payment_intent_id = request.data.get("payment_intent_id") if hasattr(request.data, "get") else None
         serializer = OrderCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            release_unused_authorization(payment_intent_id, request.user)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         data = serializer.validated_data
-
-        try:
-            payment_intent_id, service_fee_amount, use_credit = resolve_service_fee(request.user, data["payment_intent_id"])
-        except ServiceFeeError as exc:
-            return Response({"detail": exc.detail}, status=exc.status_code)
-
-        # Each line is either a plain menu item or a bundle (validated
-        # mutually-exclusive by OrderItemInputSerializer) — resolved from
-        # whichever lookup table validate_items built.
         items = resolve_validated_items(serializer)
-
-        try:
-            order = services.place_order(
-                student=request.user,
-                restaurant_id=serializer._restaurant.id,
-                drop_point_id=data["drop_point_id"],
-                custom_lat=data["custom_lat"],
-                custom_lng=data["custom_lng"],
-                custom_address=data["custom_address"],
-                payment_method=data["payment_method"],
-                items=items,
-                stripe_payment_reference=payment_intent_id,
-                service_fee_amount=service_fee_amount,
-                consume_credit=use_credit,
-                delivery_slot=data["delivery_slot"],
-                scheduled_for=data["scheduled_for"],
-            )
-        except services.NoCreditAvailableError:
-            return credit_race_response()
-        return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
+        return place_order_with_payment(
+            student=request.user, restaurant=serializer._restaurant, data=data, items=items,
+        )
 
 
-class ServiceFeeError(Exception):
-    def __init__(self, detail, status_code):
-        super().__init__(detail)
-        self.detail = detail
-        self.status_code = status_code
-
-
-def resolve_service_fee(student, payment_intent_id):
-    """Decides how the service fee for a new order is covered, re-verifying
-    everything server-side — shared by PlaceOrderView and the group-order
-    checkout (apps.groups.views.GroupCheckoutView), so the two can never
-    drift on payment rules. Returns (payment_intent_id_or_None,
-    service_fee_amount, use_credit); raises ServiceFeeError (detail +
-    HTTP status) when the order must not be created.
-
-    This is the seam a future "pay for the food online too" (Stripe
-    Connect) change extends: today it only ever verifies the fixed
-    service-fee PaymentIntent; the amount check lives in
-    stripe_client.verify_payment_succeeded."""
-    if student.free_service_fee_credits > 0:
-        return None, Decimal("0"), True
-    if not payment_intent_id:
-        raise ServiceFeeError("payment_intent_id is required", status.HTTP_400_BAD_REQUEST)
-    if Order.objects.filter(stripe_payment_reference=payment_intent_id).exists():
-        raise ServiceFeeError("This payment has already been used for an order", status.HTTP_400_BAD_REQUEST)
+def place_order_with_payment(*, student, restaurant, data, items, group=None, finalize=None):
+    """Shared tail of solo and group checkout: price the validated cart,
+    resolve + verify payment, create the order. `finalize`, if given, is
+    called instead of services.place_order with the full kwargs (group
+    checkout wraps place_order to link the group atomically) and may raise
+    a GroupError-like exception carrying .detail/.status_code. Returns a
+    Response."""
+    payment_intent_id = data.get("payment_intent_id")
+    pricing = price_cart(restaurant.id, items)
     try:
-        verify_payment_succeeded(payment_intent_id)
-    except PaymentNotConfirmedError as exc:
-        raise ServiceFeeError(str(exc), status.HTTP_402_PAYMENT_REQUIRED)
-    return payment_intent_id, Decimal(settings.SERVICE_FEE_CENTS) / 100, False
+        payment = payment_checkout.resolve_payment(
+            student=student, restaurant=restaurant, payment_method=data["payment_method"],
+            payment_intent_id=payment_intent_id, pricing=pricing, group=group,
+        )
+    except CheckoutPaymentError as exc:
+        return Response({"detail": exc.detail}, status=exc.status_code)
+
+    kwargs = dict(
+        student=student,
+        restaurant_id=restaurant.id,
+        drop_point_id=data["drop_point_id"],
+        custom_lat=data["custom_lat"],
+        custom_lng=data["custom_lng"],
+        custom_address=data["custom_address"],
+        payment_method=data["payment_method"],
+        items=items,
+        delivery_slot=data["delivery_slot"],
+        scheduled_for=data["scheduled_for"],
+        pricing=pricing,
+        source=data.get("source") or "",
+        **payment.place_order_kwargs(),
+    )
+    try:
+        order = finalize(kwargs) if finalize else services.place_order(**kwargs)
+    except services.NoCreditAvailableError:
+        release_unused_authorization(payment.payment_intent_id, student)
+        return credit_race_response()
+    except services.PaymentAttemptUnavailableError:
+        return Response(
+            {"detail": "This payment expired before the order was placed (nothing was charged) — please pay again."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    except IntegrityError:
+        # Lost a race on the DB-unique stripe_payment_reference: another
+        # request already turned this intent into an order — never release.
+        return Response({"detail": "This payment has already been used for an order"}, status=status.HTTP_400_BAD_REQUEST)
+    except Exception as exc:
+        release_unused_authorization(payment.payment_intent_id, student)
+        if hasattr(exc, "detail") and hasattr(exc, "status_code"):
+            return Response({"detail": exc.detail}, status=exc.status_code)
+        raise
+    return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
 
 
 def resolve_validated_items(serializer, contributors=None):
@@ -649,25 +648,43 @@ class DriverLocationView(APIView):
 
 
 class CreatePaymentIntentView(APIView):
-    """POST /api/payments/create-intent/ — starts the service-fee Stripe
-    checkout. The frontend confirms it client-side (Stripe.js), then passes
-    the resulting PaymentIntent id to PlaceOrderView."""
+    """POST /api/payments/create-intent/ — starts the online part of a solo
+    checkout. Body: {"mode": "service_fee"|"pay_now", "restaurant_id",
+    "items" (pay_now only)}. The amount is always computed here, never
+    taken from the client: the service fee, or food net (live prices +
+    active deal, totals.price_cart) + service fee for Pay now. Creates a
+    manual-capture PaymentIntent (authorized by Stripe.js, captured when the
+    restaurant accepts). The client secret goes to the client only, never
+    into logs. Student auth: the intent is recorded against this student
+    and only they can place an order with it."""
 
-    permission_classes = [AllowAny]
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
 
     def post(self, request):
+        serializer = PaymentIntentRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        pricing = price_cart(data["restaurant"].id, data["lines"]) if data["mode"] == "pay_now" else None
         try:
-            intent = create_service_fee_intent()
-        except PaymentIntentCreationError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
-        return Response(
-            {
-                "client_secret": intent.client_secret,
-                "amount": settings.SERVICE_FEE_CENTS,
-                "currency": settings.SERVICE_FEE_CURRENCY,
-                "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
-            }
-        )
+            intent, attempt = payment_checkout.start_payment(
+                student=request.user, restaurant=data["restaurant"], mode=data["mode"], pricing=pricing,
+            )
+        except CheckoutPaymentError as exc:
+            return Response({"detail": exc.detail}, status=exc.status_code)
+        return Response(payment_intent_response(intent, attempt, pricing))
+
+
+def payment_intent_response(intent, attempt, pricing):
+    return {
+        "payment_intent_id": intent.id,
+        "client_secret": intent.client_secret,
+        "amount": attempt.amount_cents,
+        "service_fee": attempt.service_fee_cents,
+        "food_net": pricing.net_cents if pricing is not None else None,
+        "currency": attempt.currency,
+        "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
+    }
 
 
 class PaymentConfigView(APIView):

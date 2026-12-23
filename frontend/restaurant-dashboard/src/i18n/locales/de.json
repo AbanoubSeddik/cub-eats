@@ -99,7 +99,8 @@
   },
   "paymentMethod": {
     "cash": "bar",
-    "card": "Karte"
+    "card": "Karte",
+    "online": "in der App bezahlt"
   },
   "status": {
     "placed": "Neu",
@@ -243,7 +244,9 @@
     "orders": "Bestellungen",
     "method": {
       "cash": "Bar",
-      "card": "Karte bei Lieferung"
+      "card": "Karte bei Lieferung",
+      "online": "In der App bezahlt",
+      "online_capture_failed": "In der App — fehlgeschlagen, an der Tür kassiert"
     },
     "driversTitle": "Fahrer",
     "driversNote": "Was jeder Fahrer bei Geschäftsschluss abgeben sollte (nach Rabatten).",
@@ -252,7 +255,9 @@
     "deliveries": "Lieferungen",
     "driverColumn": {
       "cash": "Bar einzusammeln",
-      "card": "Karte bei Lieferung"
+      "card": "Karte bei Lieferung",
+      "online": "In der App bezahlt (nicht kassiert)",
+      "online_capture_failed": "Onlinezahlung fehlgeschlagen — kassieren"
     },
     "total": "Gesamt",
     "noDriver": "Kein Fahrer",
@@ -263,7 +268,8 @@
     "max": "Längste",
     "basedOn": "Basierend auf {{n}} Bestellungen",
     "durationMinSec": "{{min}} Min. {{sec}} Sek.",
-    "durationSec": "{{sec}} Sek."
+    "durationSec": "{{sec}} Sek.",
+    "notCollected": "Online direkt auf Ihr Stripe-Konto bezahlt — Fahrer kassieren das nicht."
   },
   "shareLink": {
     "title": "Bestelllink teilen",
@@ -300,5 +306,29 @@
     "tag_one": "Gruppenbestellung · {{count}} Person",
     "tag_other": "Gruppenbestellung · {{count}} Personen",
     "forPerson": "für {{name}}"
+  },
+  "payment": {
+    "paid": "BEZAHLT",
+    "paidHint": "In der App bezahlt — kein Geld kassieren",
+    "processing": "Onlinezahlung wird verarbeitet…",
+    "captureFailed": "Onlinezahlung fehlgeschlagen — €{{amount}} an der Tür kassieren",
+    "source_wa": "über WhatsApp-Link"
+  },
+  "onlinePayments": {
+    "title": "Onlinezahlungen",
+    "intro": "Lassen Sie Studierende die ganze Bestellung in der App bezahlen. Das Geld für das Essen geht über Stripe direkt auf Ihr Bankkonto — CUB Eats hält es nie. Die Servicegebühr für Studierende bleibt gleich.",
+    "setUp": "Onlinezahlungen einrichten",
+    "continueSetup": "Einrichtung fortsetzen",
+    "refresh": "Status aktualisieren",
+    "incomplete": "Einrichtung unvollständig — Stripe benötigt noch Angaben, bevor Studierende online bezahlen können.",
+    "enabledNote": "Studierende können an der Kasse jetzt „Jetzt bezahlen“ wählen. Stripe zahlt das Geld automatisch auf Ihr Bankkonto aus.",
+    "payments": "Zahlungen",
+    "payouts": "Auszahlungen auf Ihr Konto",
+    "enabled": "Aktiv",
+    "pending": "Ausstehend",
+    "openDashboard": "Stripe-Dashboard öffnen",
+    "redirecting": "Stripe wird geöffnet…",
+    "loadError": "Status der Onlinezahlungen konnte nicht geladen werden.",
+    "actionError": "Bei Stripe ist etwas schiefgelaufen. Bitte erneut versuchen."
   }
 }

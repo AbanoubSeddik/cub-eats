@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../lib/types";
 import { Card, StatusChip } from "./ui";
+import { PaymentIndicator } from "./PaymentIndicator";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -46,6 +47,7 @@ export function HistoryOrderRow({ order }: { order: Order }) {
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-base font-bold text-navy">{t("orderCard.orderNumber", { number: order.order_number })}</p>
             <StatusChip status={order.status} />
+            <PaymentIndicator order={order} compact />
           </div>
           <p className="text-sm text-navy/70 truncate">{studentLabel}</p>
           <p className="text-sm text-navy/50 truncate">{itemsSummary(order)}</p>
@@ -60,6 +62,7 @@ export function HistoryOrderRow({ order }: { order: Order }) {
         <div className="border-t border-navy/10 pt-2 text-sm text-navy/70 space-y-1.5">
           <p>
             {dropOffLabel} · {t(`paymentMethod.${order.payment_method}`)}
+            {order.source === "wa" && <span className="text-navy/50"> · {t("payment.source_wa")}</span>}
           </p>
           <ul className="space-y-0.5">
             {order.items.map((item, i) => (

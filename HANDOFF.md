@@ -53,7 +53,7 @@ reversed.
 
 | Topic | Decision |
 |---|---|
-| **Food payment** | **Never processed by the platform.** Food stays cash/card to the driver/restaurant on delivery, exactly as with WhatsApp. Only the service fee goes through Stripe. This avoids Stripe Connect, payouts and merchant KYC. |
+| **Food payment** | **Reversed: students can pay the full order in the app.** Choices: *Pay now in the app* / *Cash on delivery* / *Card on delivery*. Pay now uses **Stripe Connect Express** destination charges (`on_behalf_of` + `transfer_data` to the restaurant, application fee = service fee) — the food money goes straight to the restaurant, which keeps Stripe's automatic payouts; the platform never holds it. Payments are **authorized at checkout and captured when the restaurant accepts**, released otherwise. Service fee (€0.75) is the same for every method (no card surcharge, §270a BGB). See `CLAUDE.md` → "Online payment (Stripe Connect)". |
 | **Auth (students)** | Phone number + SMS OTP via **Twilio Verify**. No passwords/accounts. Built behind `apps/students/otp_client.py` so the provider is swappable. |
 | **Auth (restaurants/drivers)** | Per-entity **magic-link token** (`Restaurant.dashboard_token`, `Driver.token`), sent as `Authorization: Bearer`. No account system. Treat tokens as secrets. |
 | **Hardware** | An ESP32 order-acceptance device (OLED, buttons, thermal printer) was designed, then **paused**. Not in this repo's scope. |
@@ -254,11 +254,36 @@ timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`C
 
 | Service | Status |
 |---|---|
-| **Stripe** | Test mode works end-to-end. A verified German business account is required before real money. |
+| **Stripe** | Service-fee flow worked in test mode before; the new **Connect** flow (authorize → capture on accept, Express onboarding, webhooks) is covered by 64 mocked tests and was live-verified with only the Stripe SDK stubbed — **not yet run against real Stripe**. Needs Connect enabled on the platform account, `STRIPE_WEBHOOK_SECRET` (+ `STRIPE_CONNECT_WEBHOOK_SECRET` in production), `DASHBOARD_APP_BASE_URL`. A verified German business account is required before real money. Manual test plan below. |
 | **Twilio Verify** | Integration is real and was verified against the live API, **but sending SMS requires paid account credit** — real OTP delivery has not been exercised. Until topped up, OTP-gated flows were tested by creating student sessions directly or by stubbing only the two Twilio-dependent calls. |
 | **VAPID (Web Push)** | Keys are generated locally (regenerate command in `.env.example`). Real browser-to-device delivery was not observable in the dev sandbox; the send pipeline was verified against the real FCM endpoint. |
 | **Photon / OSM tiles** | Free public services, fine at pilot scale. Both are one-line swaps to a dedicated/self-hosted provider if usage grows. |
 | **Apple Developer ($99/yr) / Google Play ($25)** | Not purchased. Needed for store distribution, native push and Live Activities. |
+
+**Stripe Connect manual test plan (test mode, Connect enabled):**
+1. `.env`: real `sk_test_…`/`pk_test_…`; `DASHBOARD_APP_BASE_URL`/`STUDENT_APP_BASE_URL` = your local
+   dashboard/student origins. Run the backend on `127.0.0.1:8000`.
+2. `stripe login`, then `stripe listen --forward-to http://127.0.0.1:8000/api/payments/webhook/ --forward-connect-to http://127.0.0.1:8000/api/payments/webhook/`;
+   put the printed `whsec_…` in `STRIPE_WEBHOOK_SECRET`, restart the backend.
+3. Dashboard → Manage → Online payments → **Set up online payments** → complete Express test
+   onboarding (test data, `000000000` routing etc. as Stripe suggests) → back on Manage the card says
+   Payments/Payouts enabled (also check the `account.updated` webhook line in `stripe listen`).
+   **Open Stripe dashboard** opens the Express dashboard.
+4. Student: cart → checkout → **Pay now** → card `4242 4242 4242 4242` → order placed. In the Stripe
+   dashboard the PaymentIntent is *Uncaptured*, amount = food + €0.75, application fee €0.75, on
+   behalf of the restaurant account.
+5. Dashboard **Accept** → intent *Succeeded*; connected account balance shows the food net; card
+   shows PAID; driver app shows "PAID — don't collect money".
+6. New Pay-now order → **Refuse** (and one **Cancel** by the student, one left to **expire**) →
+   intent *Canceled*, no charge/fee; tracking says "No money was taken".
+7. Cash order → fee intent uncaptured until Accept, captured after; refuse another → released.
+8. Card `4000 0000 0000 9995` (insufficient funds) → declined at checkout, no order. Capture failure:
+   place an order, cancel the intent in the Stripe dashboard, then Accept → card turns red
+   "collect at the door" (admin filter `payment_status = capture_failed`).
+9. Admin → Orders → a delivered Pay-now order → action **Refund captured payment** → refund with the
+   transfer reversed and application fee refunded.
+10. `stripe trigger payment_intent.succeeded` etc. are acknowledged; a request with a wrong signature
+    → 400.
 
 ⚠️ `DJANGO_SECRET_KEY` defaults to `dev-secret-key-change-me` and `DJANGO_DEBUG` to `True` in
 `.env.example` — both must be changed for any shared/production deployment.
@@ -300,7 +325,8 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
    real `SECRET_KEY`, `DEBUG=False`, tighten `ALLOWED_HOSTS`/CORS, serve media from real storage
    (uploads currently go to local `backend/media/`, which is gitignored).
 5. **Stripe business verification** (German legal entity) before real payouts/charges.
-6. **Orphaned charges:** before the custom-location payment fix, a charge could succeed while order
+6. **Orphaned charges (historical):** the new authorize-then-capture flow closes this class of bug
+   (unused authorizations are released and swept). Before the custom-location payment fix, a charge could succeed while order
    creation failed, leaving a PaymentIntent with no `Order` (so the auto-refund never ran). Check the
    Stripe dashboard for succeeded PaymentIntents with no matching `Order.stripe_payment_reference`
    from the friend-testing session and refund manually. (Test mode, so no real money — but the same

@@ -63,12 +63,30 @@ export interface RestaurantMenu {
   name: string;
   image_url: string | null;
   is_active: boolean;
+  // Whether "Pay now in the app" can be offered (the restaurant's Stripe
+  // account can take charges). A hint — the server re-checks it.
+  accepts_online_payment: boolean;
   menu_items: MenuItem[];
   bundles: Bundle[];
   active_deal: ActiveDeal | null;
 }
 
-export type PaymentMethod = "cash" | "card";
+// "online" = paid in the app (food + service fee, Stripe Connect — the
+// food money goes straight to the restaurant). cash/card = on delivery.
+export type PaymentMethod = "cash" | "card" | "online";
+
+// Lifecycle of what was authorized online (see the backend's
+// PaymentStatus): authorized at checkout, captured when the restaurant
+// accepts, released ("cancelled") if it never does.
+export type PaymentStatus =
+  | "not_applicable"
+  | "authorized"
+  | "capture_pending"
+  | "captured"
+  | "capture_failed"
+  | "cancel_pending"
+  | "cancelled"
+  | "cancel_failed";
 
 export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "delivered" | "refused" | "cancelled" | "expired";
 
@@ -106,6 +124,10 @@ export interface Order {
   payment_method: PaymentMethod;
   service_fee_amount: string;
   refund_status: RefundStatus;
+  payment_status: PaymentStatus;
+  // What was authorized/charged online (the fee, or food + fee for
+  // "online"); null when nothing was (credit-covered).
+  online_amount: string | null;
   // The restaurant's refusal reason + the fixed "Please place a new
   // order :)" append (see RefuseOrderView) — empty string for every
   // non-refused order.
@@ -158,11 +180,17 @@ export interface OrderHistoryEntry {
 }
 
 export interface CreatePaymentIntentResponse {
+  payment_intent_id: string;
   client_secret: string;
+  // Cents, computed server-side: the service fee, or food net + fee for pay_now.
   amount: number;
+  service_fee: number;
+  food_net: number | null;
   currency: string;
   publishable_key: string;
 }
+
+export type PaymentMode = "service_fee" | "pay_now";
 
 export interface PaymentConfigResponse {
   amount: number;

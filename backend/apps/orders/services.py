@@ -1,5 +1,4 @@
 import logging
-from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
@@ -7,12 +6,14 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.payments import stripe_client
-from apps.restaurants.models import Bundle, Deal, Driver
+from apps.payments.models import PaymentAttempt, PaymentAttemptOutcome
+from apps.restaurants.models import Bundle, Driver
 from apps.students.models import Referral, Student
 from apps.students.push import send_push_to_students
 
 from . import realtime, sms_client
-from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent, RefundStatus
+from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent, PaymentStatus, RefundStatus
+from .totals import price_cart
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,13 @@ def _build_order_item(order, sellable, quantity, notes, contributor=None):
     )
 
 
+class PaymentAttemptUnavailableError(Exception):
+    """The PaymentIntent this order was about to use has meanwhile been
+    claimed by something else — released by the abandoned-authorization
+    sweep, or used by a concurrent request. Raised inside place_order's
+    transaction, so the order is rolled back; the student pays again."""
+
+
 class NoCreditAvailableError(Exception):
     """Raised only on a genuine race — the view already checked
     free_service_fee_credits > 0 before calling place_order(), this is a
@@ -90,7 +98,8 @@ class NoCreditAvailableError(Exception):
 def place_order(
     *, student, restaurant_id, drop_point_id, custom_lat, custom_lng, custom_address,
     payment_method, items, stripe_payment_reference, service_fee_amount, consume_credit=False,
-    delivery_slot=None, scheduled_for=None,
+    delivery_slot=None, scheduled_for=None, payment_status=None, online_amount=None,
+    application_fee_amount=None, stripe_connected_account_id="", pricing=None, source="",
 ):
     """The only place an Order is created. `student` is the authenticated
     Student (resolved by the view via StudentTokenAuthentication). `items`
@@ -123,11 +132,37 @@ def place_order(
     "never trust the client, always re-verify server-side" posture as the
     existing Stripe payment verification.
 
+    Online payment snapshot (see Order.payment_status and CLAUDE.md's
+    "Online payment (Stripe Connect)"): `payment_status`, `online_amount`,
+    `application_fee_amount`, `stripe_connected_account_id` come from the
+    caller's already-verified payment (orders.views.resolve_payment). If
+    payment_status isn't given it defaults to AUTHORIZED when a
+    PaymentIntent reference is present (every intent the server creates is
+    manual-capture now) and NOT_APPLICABLE otherwise. The PaymentAttempt
+    for the reference (if one exists) is claimed in this same transaction —
+    conditionally, so an intent the abandoned-authorization sweep has just
+    released (or a concurrent request has used) can't also become an order.
+
+    `pricing`: the caller's CartPricing (totals.price_cart) when it already
+    computed one to verify a "Pay now" amount — reused here so the order
+    snapshots exactly the numbers that were charged; recomputed otherwise.
+
     Runs as a single transaction so the "new order" broadcast (triggered by
     a post_save signal on Order, deferred to on_commit) only fires once both
     the order and its items exist — a client never sees an order with an
     empty item list.
     """
+    if stripe_payment_reference:
+        claimed = PaymentAttempt.objects.filter(
+            payment_intent_id=stripe_payment_reference, outcome=PaymentAttemptOutcome.OPEN,
+        ).update(outcome=PaymentAttemptOutcome.USED, resolved_at=timezone.now())
+        if not claimed and PaymentAttempt.objects.filter(payment_intent_id=stripe_payment_reference).exists():
+            raise PaymentAttemptUnavailableError("This payment is no longer available.")
+    if payment_status is None:
+        payment_status = PaymentStatus.AUTHORIZED if stripe_payment_reference else PaymentStatus.NOT_APPLICABLE
+    if online_amount is None and stripe_payment_reference:
+        online_amount = service_fee_amount
+
     if consume_credit:
         locked_student = Student.objects.select_for_update().get(pk=student.pk)
         if locked_student.free_service_fee_credits <= 0:
@@ -146,9 +181,8 @@ def place_order(
     # distinguish the two, it just discounts whatever the order's food
     # total comes to.
     items = [tuple(entry) if len(entry) == 4 else (*entry, None) for entry in items]
-    food_subtotal = sum((sellable.price * quantity for sellable, quantity, _notes, _contributor in items), Decimal("0"))
-    deal = Deal.objects.filter(restaurant_id=restaurant_id, starts_at__lte=timezone.now(), ends_at__gte=timezone.now()).first()
-    discount_amount = deal.compute_discount(food_subtotal) if deal else Decimal("0")
+    pricing = pricing or price_cart(restaurant_id, items)
+    deal, discount_amount = pricing.deal, pricing.discount
 
     order = Order.objects.create(
         student=student,
@@ -165,6 +199,11 @@ def place_order(
         discount_amount=discount_amount,
         delivery_slot=delivery_slot,
         scheduled_for=scheduled_for,
+        payment_status=payment_status,
+        online_amount=online_amount,
+        application_fee_amount=application_fee_amount,
+        stripe_connected_account_id=stripe_connected_account_id or "",
+        source=source or "",
     )
 
     OrderItem.objects.bulk_create([
@@ -211,15 +250,34 @@ def transition_order_status(*, order_id, to_status, actor, reason=""):
     """The only place an Order's status is ever changed.
 
     The DB transition itself (_apply_transition) is atomic and always
-    completes or rolls back as a unit. A refusal's refund attempt
-    deliberately happens *after* that transaction has already committed —
-    see _attempt_refund — so a Stripe outage can never block or roll back
-    the refusal itself; the restaurant's refuse action always succeeds.
+    completes or rolls back as a unit. Every Stripe side-effect of a
+    transition deliberately happens *after* that transaction has already
+    committed, so a Stripe outage can never block or roll back the
+    transition itself — the restaurant's accept/refuse always succeeds:
+
+    - accept (placed → confirmed) with an authorized payment → capture it
+      (_attempt_capture). A failed capture leaves the order confirmed and
+      flags it capture_failed (see that function for why);
+    - refused/cancelled/expired with an authorized payment → release the
+      authorization (_attempt_cancel_authorization): nothing was ever
+      charged, so there is nothing to refund and no Stripe fee is lost;
+    - refused/cancelled/expired with an already-captured fee (legacy
+      orders from before authorize-then-capture) → refund (_attempt_refund).
+
+    Like the refund path, a repeated call that finds the order already in
+    `to_status` with a payment step still *_pending re-attempts it — the
+    capture is idempotency-keyed and a release of a released intent counts
+    as success, so a double-tapped Accept can't double-charge.
     """
     order = _apply_transition(order_id=order_id, to_status=to_status, actor=actor, reason=reason)
 
-    if to_status in REFUNDABLE_TERMINAL_STATUSES and order.refund_status == RefundStatus.PENDING:
-        _attempt_refund(order)
+    if to_status == OrderStatus.CONFIRMED and order.payment_status == PaymentStatus.CAPTURE_PENDING:
+        _attempt_capture(order)
+    elif to_status in REFUNDABLE_TERMINAL_STATUSES:
+        if order.payment_status == PaymentStatus.CANCEL_PENDING:
+            _attempt_cancel_authorization(order)
+        elif order.refund_status == RefundStatus.PENDING:
+            _attempt_refund(order)
 
     return order
 
@@ -256,13 +314,27 @@ def _apply_transition(*, order_id, to_status, actor, reason):
         setattr(order, timestamp_field, timezone.now())
         update_fields.append(timestamp_field)
 
+    if to_status == OrderStatus.CONFIRMED and order.payment_status == PaymentStatus.AUTHORIZED:
+        # The restaurant has committed to the order → take the money. Only
+        # marked here; the capture itself runs after commit
+        # (transition_order_status → _attempt_capture).
+        order.payment_status = PaymentStatus.CAPTURE_PENDING
+        update_fields.append("payment_status")
+
     if to_status in REFUNDABLE_TERMINAL_STATUSES:
-        # PENDING (not SUCCEEDED) here — the actual Stripe call happens in
-        # _attempt_refund, after this transaction commits. NOT_APPLICABLE
-        # only if there's genuinely nothing to refund (shouldn't happen for
-        # a real order, but place_order doesn't hard-require the reference).
-        order.refund_status = RefundStatus.PENDING if order.stripe_payment_reference else RefundStatus.NOT_APPLICABLE
-        update_fields.append("refund_status")
+        if order.payment_status == PaymentStatus.AUTHORIZED:
+            # Never captured → release the hold instead of refunding.
+            order.payment_status = PaymentStatus.CANCEL_PENDING
+            order.refund_status = RefundStatus.NOT_APPLICABLE
+            update_fields += ["payment_status", "refund_status"]
+        else:
+            # PENDING (not SUCCEEDED) here — the actual Stripe call happens
+            # in _attempt_refund, after this transaction commits. Only a
+            # captured payment (legacy fee-only orders, charged at
+            # placement) has anything to refund.
+            captured = order.payment_status == PaymentStatus.CAPTURED and order.stripe_payment_reference
+            order.refund_status = RefundStatus.PENDING if captured else RefundStatus.NOT_APPLICABLE
+            update_fields.append("refund_status")
 
     if reason:
         # Denormalized copy for the student to actually read (see
@@ -323,7 +395,11 @@ def _attempt_refund(order):
     tracking screen reflects the refund without needing a reload.
     """
     try:
-        refund = stripe_client.refund_service_fee(order.stripe_payment_reference)
+        # A captured destination charge is refunded with its transfer
+        # reversed and application fee refunded (see refund_payment).
+        refund = stripe_client.refund_payment(
+            order.stripe_payment_reference, connected=bool(order.stripe_connected_account_id),
+        )
     except stripe_client.RefundCreationError:
         logger.error(
             "Service fee refund failed for order #%s (PaymentIntent %s)",
@@ -337,6 +413,117 @@ def _attempt_refund(order):
         order.save(update_fields=["refund_status", "stripe_refund_reference"])
 
     realtime.notify_status_changed(order)
+
+
+def _set_payment_outcome(order, *, expected, **fields):
+    """Conditionally moves order.payment_status from one of `expected` to
+    fields["payment_status"] — a no-op if something else (a concurrent
+    attempt, a webhook) already resolved it, so a late failure can never
+    overwrite a recorded success. Refreshes `order` either way."""
+    updated = Order.objects.filter(pk=order.pk, payment_status__in=expected).update(**fields)
+    order.refresh_from_db()
+    return bool(updated)
+
+
+def _attempt_capture(order):
+    """Captures the authorized payment of an order the restaurant has just
+    accepted. Runs only after the confirmed transition has committed.
+
+    Capture failure (authorization expired or was declined, Stripe
+    outage…), decided behaviour: the order STAYS confirmed — the
+    restaurant has accepted and is cooking, and un-accepting would leave a
+    student who believes they paid without food — but it is flagged
+    payment_status=capture_failed, logged at ERROR, filterable in admin
+    (with a "Retry capture" action), and surfaced prominently on the
+    dashboard card and the driver app: the restaurant collects the food
+    money at the door, exactly like a cash/card order. The platform's
+    service fee for that order is lost (only the food is collected). For a
+    fee-only intent (cash/card order) a failed capture means just the
+    platform fee is lost; nothing changes for the restaurant.
+    """
+    try:
+        stripe_client.capture_payment_intent(order.stripe_payment_reference)
+    except stripe_client.PaymentCaptureError as exc:
+        logger.error(
+            "Payment capture failed for order #%s (PaymentIntent %s, method %s)",
+            order.order_number, order.stripe_payment_reference, order.payment_method, exc_info=True,
+        )
+        _set_payment_outcome(
+            order, expected=[PaymentStatus.CAPTURE_PENDING],
+            payment_status=PaymentStatus.CAPTURE_FAILED, payment_failure_reason=str(exc)[:255],
+        )
+    else:
+        _set_payment_outcome(
+            order, expected=[PaymentStatus.CAPTURE_PENDING, PaymentStatus.CAPTURE_FAILED],
+            payment_status=PaymentStatus.CAPTURED, payment_captured_at=timezone.now(), payment_failure_reason="",
+        )
+
+    realtime.notify_status_changed(order)
+
+
+def _attempt_cancel_authorization(order):
+    """Releases the authorization of an order that was refused, cancelled
+    or expired before capture. Runs only after that transition committed.
+    A failure is logged at ERROR and recorded as cancel_failed (admin
+    filter): the hold then simply lapses at Stripe after its authorization
+    window, nothing is ever captured — but releasing it promptly matters
+    to a student watching their banking app."""
+    try:
+        stripe_client.cancel_payment_intent(order.stripe_payment_reference)
+    except stripe_client.PaymentCancelError as exc:
+        logger.error(
+            "Releasing the payment authorization failed for order #%s (PaymentIntent %s)",
+            order.order_number, order.stripe_payment_reference, exc_info=True,
+        )
+        _set_payment_outcome(
+            order, expected=[PaymentStatus.CANCEL_PENDING],
+            payment_status=PaymentStatus.CANCEL_FAILED, payment_failure_reason=str(exc)[:255],
+        )
+    else:
+        _set_payment_outcome(
+            order, expected=[PaymentStatus.CANCEL_PENDING, PaymentStatus.CANCEL_FAILED],
+            payment_status=PaymentStatus.CANCELLED, payment_failure_reason="",
+        )
+
+    realtime.notify_status_changed(order)
+
+
+class PaymentActionError(Exception):
+    pass
+
+
+def retry_capture(order):
+    """Admin action: re-try a failed (or stuck pending) capture, only while
+    the order is still confirmed — once it's out for delivery the driver
+    may already be collecting at the door, and a late capture would charge
+    the student twice."""
+    if order.status != OrderStatus.CONFIRMED:
+        raise PaymentActionError("Only possible while the order is confirmed (not yet out for delivery).")
+    if not _set_payment_outcome(
+        order, expected=[PaymentStatus.CAPTURE_FAILED, PaymentStatus.CAPTURE_PENDING],
+        payment_status=PaymentStatus.CAPTURE_PENDING,
+    ):
+        raise PaymentActionError("Nothing to capture.")
+    _attempt_capture(order)
+    return order
+
+
+def refund_captured_payment(order):
+    """Admin action: full refund of a captured payment (e.g. a delivered
+    order that went wrong). For a "Paid in app" order the transfer to the
+    restaurant is reversed and the platform's application fee refunded
+    (stripe_client.refund_payment). Same commit-then-call shape as the
+    automatic refund: refund_status is claimed PENDING first."""
+    if order.payment_status != PaymentStatus.CAPTURED or not order.stripe_payment_reference:
+        raise PaymentActionError("Only a captured payment can be refunded.")
+    claimed = Order.objects.filter(pk=order.pk).exclude(
+        refund_status__in=[RefundStatus.PENDING, RefundStatus.SUCCEEDED],
+    ).update(refund_status=RefundStatus.PENDING)
+    if not claimed:
+        raise PaymentActionError("A refund is already pending or done.")
+    order.refresh_from_db()
+    _attempt_refund(order)
+    return order
 
 
 def expire_stale_orders():

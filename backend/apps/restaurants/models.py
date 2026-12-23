@@ -67,7 +67,36 @@ class Restaurant(models.Model):
         help_text="E.164 mobile number for missed-order SMS alerts, e.g. +4915123456789. Leave blank to disable SMS alerts.",
     )
 
+    # Stripe Connect (see CLAUDE.md's "Online payment (Stripe Connect)"
+    # section). The restaurant's own Express connected account: "Pay now"
+    # orders are destination charges with on_behalf_of=this account, so the
+    # food money settles straight into the restaurant's Stripe balance and
+    # is paid out to its bank on Stripe's default automatic schedule — the
+    # platform never holds it. Blank = never started onboarding.
+    #
+    # The three flags are a *cache* of the account's state at Stripe,
+    # refreshed by the `account.updated` webhook and by the dashboard's
+    # "refresh status" call on return from onboarding. They're never the
+    # last line of defence: a stale charges_enabled=True only means a
+    # PaymentIntent creation attempt that Stripe itself then rejects.
+    # charges_enabled is the one that gates "Pay now" at checkout.
+    stripe_account_id = models.CharField(
+        max_length=255, blank=True, default="",
+        help_text="Stripe Connect Express account id (acct_…). Created from the dashboard's Manage tab.",
+    )
+    stripe_charges_enabled = models.BooleanField(default=False, help_text="Cached from Stripe — gates 'Pay now' at checkout.")
+    stripe_payouts_enabled = models.BooleanField(default=False, help_text="Cached from Stripe.")
+    stripe_details_submitted = models.BooleanField(default=False, help_text="Cached from Stripe.")
+    stripe_status_updated_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def accepts_online_payment(self):
+        """Whether checkout may offer "Pay now" for this restaurant —
+        re-checked server-side when the PaymentIntent is created and again
+        when the order is placed, never trusted from the client."""
+        return bool(self.stripe_account_id) and self.stripe_charges_enabled
 
     # Not built on AbstractBaseUser (dashboard access is a bare token, no
     # account system — see CLAUDE.md's Auth section), so this doesn't come

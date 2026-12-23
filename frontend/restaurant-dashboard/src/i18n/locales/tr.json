@@ -99,7 +99,8 @@
   },
   "paymentMethod": {
     "cash": "nakit",
-    "card": "kart"
+    "card": "kart",
+    "online": "uygulamada ödendi"
   },
   "status": {
     "placed": "Yeni",
@@ -243,7 +244,9 @@
     "orders": "Siparişler",
     "method": {
       "cash": "Nakit",
-      "card": "Kapıda kart"
+      "card": "Kapıda kart",
+      "online": "Uygulamada ödendi",
+      "online_capture_failed": "Uygulamada — başarısız, kapıda tahsil edildi"
     },
     "driversTitle": "Kuryeler",
     "driversNote": "Her kuryenin kapanışta teslim etmesi gereken tutar (indirimler düşülmüş).",
@@ -252,7 +255,9 @@
     "deliveries": "Teslimatlar",
     "driverColumn": {
       "cash": "Toplanacak nakit",
-      "card": "Kapıda kart"
+      "card": "Kapıda kart",
+      "online": "Uygulamada ödendi (tahsil edilmez)",
+      "online_capture_failed": "Başarısız online ödeme — tahsil et"
     },
     "total": "Toplam",
     "noDriver": "Kurye yok",
@@ -263,7 +268,8 @@
     "max": "En uzun",
     "basedOn": "{{n}} siparişe göre",
     "durationMinSec": "{{min}} dk {{sec}} sn",
-    "durationSec": "{{sec}} sn"
+    "durationSec": "{{sec}} sn",
+    "notCollected": "Doğrudan Stripe hesabınıza online ödendi — kuryeler bunu tahsil etmez."
   },
   "shareLink": {
     "title": "Sipariş bağlantınızı paylaşın",
@@ -300,5 +306,29 @@
     "tag_one": "Grup siparişi · {{count}} kişi",
     "tag_other": "Grup siparişi · {{count}} kişi",
     "forPerson": "{{name}} için"
+  },
+  "payment": {
+    "paid": "ÖDENDİ",
+    "paidHint": "Uygulamada ödendi — para almayın",
+    "processing": "Online ödeme işleniyor…",
+    "captureFailed": "Online ödeme başarısız — kapıda €{{amount}} tahsil edin",
+    "source_wa": "WhatsApp bağlantısıyla"
+  },
+  "onlinePayments": {
+    "title": "Online ödemeler",
+    "intro": "Öğrencilerin tüm siparişi uygulamada ödemesine izin verin. Yemek parası Stripe üzerinden doğrudan banka hesabınıza gider — CUB Eats bu parayı asla tutmaz. Öğrencilerin ödediği hizmet bedeli aynı kalır.",
+    "setUp": "Online ödemeleri kur",
+    "continueSetup": "Kuruluma devam et",
+    "refresh": "Durumu yenile",
+    "incomplete": "Kurulum tamamlanmadı — öğrenciler online ödeme yapabilmeden önce Stripe'ın bazı bilgilere ihtiyacı var.",
+    "enabledNote": "Öğrenciler artık ödeme adımında “Şimdi öde”yi seçebilir. Stripe parayı otomatik olarak bankanıza aktarır.",
+    "payments": "Ödemeler",
+    "payouts": "Bankanıza aktarımlar",
+    "enabled": "Etkin",
+    "pending": "Beklemede",
+    "openDashboard": "Stripe panelini aç",
+    "redirecting": "Stripe açılıyor…",
+    "loadError": "Online ödeme durumu yüklenemedi.",
+    "actionError": "Stripe ile bir sorun oluştu. Tekrar deneyin."
   }
 }
