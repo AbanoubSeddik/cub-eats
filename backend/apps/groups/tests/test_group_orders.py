@@ -280,11 +280,13 @@ class GroupOrderApiTests(TestCase):
 
 @override_settings(CACHES=LOCMEM_CACHES, CHANNEL_LAYERS=IN_MEMORY_LAYERS)
 class GroupOrderWebSocketTests(TransactionTestCase):
-    """Real consumer over the in-memory channel layer. TransactionTestCase
-    because the consumer's DB lookups run on another thread/connection,
-    which can't see a TestCase's uncommitted rows."""
+    """Real consumer over the in-memory channel layer, authenticated with a
+    real single-use ticket from POST /api/ws-tickets/groups/<code>/.
+    TransactionTestCase because the consumer's DB lookups run on another
+    thread/connection, which can't see a TestCase's uncommitted rows."""
 
     def setUp(self):
+        cache.clear()
         self.restaurant = make_restaurant()
         make_menu_item(self.restaurant)
         self.host, self.host_token = make_student("Alex")
@@ -292,14 +294,18 @@ class GroupOrderWebSocketTests(TransactionTestCase):
         self.group = GroupOrder.objects.create(host=self.host, restaurant=self.restaurant, drop_point=make_drop_point())
         self.group.members.create(student=self.host, position=1)
 
-    def connect(self, code, token):
-        communicator = WebsocketCommunicator(URLRouter(websocket_urlpatterns), f"/ws/groups/{code}/{token}/")
-        connected, close_code = async_to_sync(communicator.connect)()
-        return communicator, connected, close_code
+    def ticket(self, code, token):
+        response = APIClient().post(reverse("ws-ticket-group", args=[code]), **auth(token))
+        return response.status_code, response.data.get("ticket") if response.status_code == 201 else None
+
+    def communicator(self, ticket):
+        return WebsocketCommunicator(URLRouter(websocket_urlpatterns), f"/ws/groups/?ticket={ticket}")
 
     def test_member_receives_live_state(self):
+        _, ticket = self.ticket(self.group.code, self.host_token)
+
         async def scenario():
-            communicator = WebsocketCommunicator(URLRouter(websocket_urlpatterns), f"/ws/groups/{self.group.code}/{self.host_token}/")
+            communicator = self.communicator(ticket)
             connected, _ = await communicator.connect()
             self.assertTrue(connected)
             await database_sync_to_async(broadcast_group_state)(self.group)
@@ -311,29 +317,32 @@ class GroupOrderWebSocketTests(TransactionTestCase):
 
         async_to_sync(scenario)()
 
-    def test_non_member_rejected(self):
-        communicator, connected, close_code = self.connect(self.group.code, self.stranger_token)
-        self.assertFalse(connected)
-        self.assertEqual(close_code, 4004)
+    def test_non_member_gets_no_ticket(self):
+        self.assertEqual(self.ticket(self.group.code, self.stranger_token), (404, None))
 
-    def test_bad_token_and_unknown_code_rejected(self):
-        for code, token in [
-            (self.group.code, "00000000-0000-0000-0000-000000000000"),
-            (self.group.code, "0000000000000000000000000000-0000000"),  # malformed UUID shape
-            ("unknownCode1", self.host_token),
-        ]:
-            _, connected, close_code = self.connect(code, token)
+    def test_bad_token_and_unknown_code_get_no_ticket(self):
+        self.assertEqual(self.ticket(self.group.code, "00000000-0000-0000-0000-000000000000")[0], 401)
+        self.assertEqual(self.ticket(self.group.code, "0000000000000000000000000000-0000000")[0], 401)
+        self.assertEqual(self.ticket("unknownCode1", self.host_token)[0], 404)
+
+    def test_missing_or_garbage_ticket_rejected(self):
+        for ticket in ["", "garbage"]:
+            communicator = self.communicator(ticket)
+            connected, close_code = async_to_sync(communicator.connect)()
             self.assertFalse(connected)
             self.assertEqual(close_code, 4004)
 
     def test_removed_member_stops_receiving(self):
+        _, ticket = self.ticket(self.group.code, self.host_token)
+
         async def scenario():
-            communicator = WebsocketCommunicator(URLRouter(websocket_urlpatterns), f"/ws/groups/{self.group.code}/{self.host_token}/")
+            communicator = self.communicator(ticket)
             connected, _ = await communicator.connect()
             self.assertTrue(connected)
             await database_sync_to_async(lambda: self.group.members.filter(student=self.host).delete())()
             await database_sync_to_async(broadcast_group_state)(self.group)
             output = await communicator.receive_output(timeout=2)
             self.assertEqual(output["type"], "websocket.close")
+            self.assertEqual(output["code"], 4004)
 
         async_to_sync(scenario)()

@@ -294,10 +294,11 @@ VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", default="")
 VAPID_PUBLIC_KEY = env("VAPID_PUBLIC_KEY", default="")
 VAPID_SUBJECT = env("VAPID_SUBJECT", default="mailto:admin@cubeats.app")
 
-# Redacts Restaurant.dashboard_token out of connection/request logs. It rides
-# in the WebSocket URL (browsers can't set custom headers on the WS
-# handshake) — HTTP endpoints instead take it via Authorization header,
-# which isn't logged by Daphne/Django's dev server by default.
+# Defence in depth for connection/request logs: no bearer token is ever put
+# in a URL any more (HTTP uses the Authorization header, WebSockets a
+# single-use ticket, magic links a #fragment), but RedactTokensFilter still
+# scrubs UUID-shaped tokens (e.g. legacy /login/<token> links), group codes
+# and ticket=/token= query values from msg, dict args and tuple args.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -315,3 +316,40 @@ LOGGING = {
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+# ===========================================================================
+# BEGIN security hardening: tokens & realtime (WebSocket tickets, origin
+# validation, link URLs). See CLAUDE.md "Security hardening: tokens &
+# realtime". Kept as one appended block so it merges cleanly.
+# ===========================================================================
+# Lifetime of a single-use WebSocket ticket (apps/realtime/tickets.py).
+# Hard-capped at 60 s in code whatever this says.
+WS_TICKET_MAX_AGE_SECONDS = env.int("WS_TICKET_MAX_AGE_SECONDS", default=30)
+# How often a connected consumer re-validates its principal (driver still
+# active, token not regenerated, student session still valid, still a group
+# member). Revocations are also pushed immediately; this is the backstop.
+WS_AUTH_RECHECK_SECONDS = env.int("WS_AUTH_RECHECK_SECONDS", default=30)
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["ws_ticket"] = env("WS_TICKET_RATE", default="60/min")
+
+# Origins allowed to open a WebSocket (config/asgi.py wraps the router in
+# channels' OriginValidator; a browser on any other site — or a request
+# with no Origin header — is refused at the handshake). The same origins as
+# CORS, plus the Capacitor WebView origins: capacitor://localhost (iOS),
+# https://localhost (Android, Capacitor >= 6 default androidScheme
+# "https"; the student app is on Capacitor 8) and http://localhost (Android
+# with the legacy androidScheme "http"). Override with WS_ALLOWED_ORIGINS
+# when deploying (scheme://host[:port] entries).
+_CAPACITOR_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost"]
+WS_ALLOWED_ORIGINS = env.list(
+    "WS_ALLOWED_ORIGINS",
+    default=list(dict.fromkeys([*CORS_ALLOWED_ORIGINS, *_CAPACITOR_ORIGINS])),
+)
+
+# Where the driver app lives — used to build the magic links returned when a
+# restaurant creates a driver or regenerates a driver's link
+# (<DRIVER_APP_BASE_URL>/login#t=<token>). The dashboard's own link uses
+# DASHBOARD_APP_BASE_URL above.
+DRIVER_APP_BASE_URL = env("DRIVER_APP_BASE_URL", default="http://localhost:5175").rstrip("/")
+# ===========================================================================
+# END security hardening: tokens & realtime
+# ===========================================================================

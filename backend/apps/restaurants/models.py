@@ -1,10 +1,10 @@
-import uuid
 from decimal import Decimal
 
 from django.core.validators import RegexValidator
 from django.db import models
 
 from .slugs import SLUG_MAX_LENGTH, unique_slug
+from .tokens import new_token
 
 # E.164: a leading "+", a non-zero country-code digit, then up to 14 more
 # digits (15 max total), no spaces/dashes. Twilio's Messages API rejects
@@ -46,11 +46,14 @@ class Restaurant(models.Model):
     image_url = models.URLField(max_length=500, null=True, blank=True, help_text="Legacy — use the Image upload field instead.")
 
     # Minimal dashboard access per CLAUDE.md Auth section (token link, no
-    # account system). Used both as the WebSocket URL token (browsers can't
-    # set custom headers on a WS handshake) and, for HTTP endpoints, as an
-    # Authorization header value — never put in a URL there, to keep it out
-    # of access logs. Regenerable via the admin if it leaks.
-    dashboard_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    # account system), sent only as `Authorization: Bearer` (WebSockets use
+    # short-lived tickets minted from it — see apps/realtime/). Only the
+    # SHA-256 of the token is stored (see apps/restaurants/tokens.py); the
+    # raw token is shown once, at creation (Django admin) or when the
+    # restaurant regenerates its own link (dashboard Manage tab /
+    # POST /api/dashboard/regenerate-link/). See CLAUDE.md "Security
+    # hardening: tokens & realtime".
+    dashboard_token_hash = models.CharField(max_length=64, unique=True, editable=False)
 
     # Missed-order escalation (see CLAUDE.md's "Missed-order escalation"
     # section and apps/orders/services.escalate_unaccepted_orders): one SMS
@@ -111,14 +114,29 @@ class Restaurant(models.Model):
     def __str__(self):
         return self.name
 
+    # The raw token of a freshly generated/regenerated link, held on the
+    # instance only (never persisted) so the code path that created it can
+    # show it exactly once. None on any instance loaded from the database.
+    dashboard_token = None
+
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = unique_slug(self.name, _TakenSlugs(exclude_pk=self.pk))
+        if not self.dashboard_token_hash:
+            self.dashboard_token, self.dashboard_token_hash = new_token()
         super().save(*args, **kwargs)
 
     def regenerate_dashboard_token(self):
-        self.dashboard_token = uuid.uuid4()
-        self.save(update_fields=["dashboard_token"])
+        """Issue a new dashboard link and invalidate the old one everywhere:
+        HTTP auth fails immediately (hash no longer matches), and every open
+        dashboard WebSocket is told to re-check and closes with 4401 after
+        commit. Returns the new raw token — the only time it is available."""
+        from apps.realtime.revocation import revoke_restaurant_sockets
+
+        self.dashboard_token, self.dashboard_token_hash = new_token()
+        self.save(update_fields=["dashboard_token_hash"])
+        revoke_restaurant_sockets(self.pk)
+        return self.dashboard_token
 
 
 class _TakenSlugs:
@@ -284,7 +302,10 @@ class Driver(models.Model):
 
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="drivers")
     name = models.CharField(max_length=150)
-    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    # SHA-256 of the driver's magic-link token (same scheme as
+    # Restaurant.dashboard_token_hash). The raw token is only returned when
+    # the driver is created or their link is regenerated.
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
     is_active = models.BooleanField(default=True, help_text="An inactive driver can't authenticate — use this to remove a driver without losing their delivery history.")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -310,9 +331,40 @@ class Driver(models.Model):
     def __str__(self):
         return f"{self.name} ({self.restaurant.name})"
 
+    # Raw token of a freshly generated/regenerated link — instance-only,
+    # never persisted (see Restaurant.dashboard_token).
+    token = None
+
+    def save(self, *args, **kwargs):
+        if not self.token_hash:
+            self.token, self.token_hash = new_token()
+        super().save(*args, **kwargs)
+        if not self.is_active and self.pk:
+            # Deactivation must cut off an already-open driver app too, not
+            # just future HTTP requests. Harmless if repeated: the consumer
+            # re-checks validity before closing.
+            from apps.realtime.revocation import revoke_driver_sockets
+
+            revoke_driver_sockets(self.pk)
+
+    def delete(self, *args, **kwargs):
+        from apps.realtime.revocation import revoke_driver_sockets
+
+        driver_id = self.pk
+        result = super().delete(*args, **kwargs)
+        revoke_driver_sockets(driver_id)
+        return result
+
     def regenerate_token(self):
-        self.token = uuid.uuid4()
-        self.save(update_fields=["token"])
+        """New link for this driver; the old one stops working for HTTP at
+        once and open driver sockets close (4401) after commit. Returns the
+        new raw token — the only time it is available."""
+        from apps.realtime.revocation import revoke_driver_sockets
+
+        self.token, self.token_hash = new_token()
+        self.save(update_fields=["token_hash"])
+        revoke_driver_sockets(self.pk)
+        return self.token
 
 
 class DeliverySlot(models.Model):
