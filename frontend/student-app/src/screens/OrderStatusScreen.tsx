@@ -42,6 +42,9 @@ function paymentLine(order: Order): string {
   if (order.payment_method === "online") {
     const amount = order.online_amount ? `€${order.online_amount}` : "your order";
     if (order.payment_status === "captured") return `Paid in the app (${amount}) — nothing to pay at the door.`;
+    if (order.payment_status === "capture_review") {
+      return "Your online payment went through late — please still pay at the door; CUB Eats will refund the online charge.";
+    }
     if (order.payment_status === "capture_failed") {
       // Honest: the restaurant will ask for the food money at the door.
       return "Your online payment didn't go through, so nothing was charged — please pay for the food at the door (cash or card).";

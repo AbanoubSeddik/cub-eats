@@ -150,6 +150,12 @@ REST_FRAMEWORK = {
         # it's worth a cap well above any real use).
         "group_create": "10/hour",
         "group_cart": "120/min",
+        # PaymentIntent creation (solo + group): per student and, as a
+        # backstop, per client IP — card-testing protection (see CLAUDE.md
+        # "Security hardening: payments & order input"). The IP rate is
+        # higher because campus Wi-Fi NATs many students behind one IP.
+        "payment_intent": env("PAYMENT_INTENT_RATE_STUDENT", default="10/hour"),
+        "payment_intent_ip": env("PAYMENT_INTENT_RATE_IP", default="60/hour"),
     },
 }
 
@@ -199,6 +205,14 @@ STRIPE_MINIMUM_CHARGE_CENTS = 50
 # (payments.services.release_abandoned_authorizations) instead of
 # holding money on the card for Stripe's 7-day authorization window.
 PAYMENT_ABANDONED_AUTH_MINUTES = env.int("PAYMENT_ABANDONED_AUTH_MINUTES", default=15)
+
+# Order input bounds (every order-creating path, incl. group carts and
+# "Pay now" intent creation) — validated before any payment is created or
+# used, so oversized input is a 400, never a 500 after authorization.
+ORDER_MAX_LINES = env.int("ORDER_MAX_LINES", default=50)
+ORDER_MAX_LINE_QUANTITY = env.int("ORDER_MAX_LINE_QUANTITY", default=20)
+ORDER_NOTES_MAX_LENGTH = 200
+ORDER_ADDRESS_MAX_LENGTH = 255  # = Order.custom_address max_length
 
 # Never let the test suite reach the real Stripe API, whatever .env holds:
 # with a placeholder key, stripe_client fails fast without a network call
@@ -253,8 +267,10 @@ DASHBOARD_APP_BASE_URL = env("DASHBOARD_APP_BASE_URL", default="http://localhost
 GROUP_MAX_MEMBERS = env.int("GROUP_MAX_MEMBERS", default=10)
 GROUP_IDLE_EXPIRY_MINUTES = env.int("GROUP_IDLE_EXPIRY_MINUTES", default=120)
 GROUP_MAX_OPEN_HOSTED = env.int("GROUP_MAX_OPEN_HOSTED", default=3)
-GROUP_MAX_CART_LINES = env.int("GROUP_MAX_CART_LINES", default=60)
-GROUP_MAX_LINE_QUANTITY = env.int("GROUP_MAX_LINE_QUANTITY", default=20)
+# Never above the order bounds: a locked cart must pass checkout's normal
+# order validation.
+GROUP_MAX_CART_LINES = min(env.int("GROUP_MAX_CART_LINES", default=ORDER_MAX_LINES), ORDER_MAX_LINES)
+GROUP_MAX_LINE_QUANTITY = min(env.int("GROUP_MAX_LINE_QUANTITY", default=ORDER_MAX_LINE_QUANTITY), ORDER_MAX_LINE_QUANTITY)
 
 # --- Custom student location (see CLAUDE.md's "Custom student location"
 # section) — un-defers the original "no free-text other address" MVP

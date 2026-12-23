@@ -312,6 +312,29 @@ timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`C
    transfer reversed and application fee refunded.
 10. `stripe trigger payment_intent.succeeded` etc. are acknowledged; a request with a wrong signature
     → 400.
+11. Security hardening checks (see `CLAUDE.md` → "Security hardening: payments & order input"):
+    the 11th intent within an hour for one student → 429 and a friendly checkout message; a PaymentIntent
+    in the Stripe dashboard carries `cubeats_student_id`/`cubeats_restaurant_id`/`cubeats_kind`
+    (+ `cubeats_cart` for Pay now) metadata; capture failure (step 8) followed by a late
+    `payment_intent.succeeded` → order shows `capture_review` (dashboard: "went through late — still
+    collect at the door"), refund it from admin.
+
+**Stripe console steps before launch (security):**
+- **Radar rules** (Dashboard → Radar → Rules; Radar for Fraud Teams for custom rules): keep the
+  default "block if CVC/postal check fails"; add `Block if :card_count_for_ip_address_daily: > 3`,
+  `Block if :declined_charges_per_ip_address_hourly: >= 3`,
+  `Review if :card_count_for_customer_email_daily: > 2` (or the metadata-based equivalent
+  `::cubeats_student_id::`), and `Block if :risk_level: = 'highest'`; enable 3-D Secure "request
+  when required". Turn on Radar's card-testing protection (on by default for most accounts).
+- Webhook endpoints: platform endpoint (events `payment_intent.succeeded`, `payment_intent.canceled`)
+  and a **Connect** endpoint (`account.updated`) → set `STRIPE_WEBHOOK_SECRET` /
+  `STRIPE_CONNECT_WEBHOOK_SECRET`. Subscribe only to those events.
+- Use a **restricted API key** for the backend (PaymentIntents write, Refunds write, Connect
+  Accounts/Account Links/Login Links write, everything else none) instead of the full secret key.
+- Behind a reverse proxy, set `REST_FRAMEWORK["NUM_PROXIES"]` so the per-IP intent throttle keys on
+  the real client IP (it deliberately ignores `X-Forwarded-For` otherwise).
+- Admin: the "Refund captured payment" action is superuser-only; "Retry capture" needs change
+  permission on orders. Filter `payment_status = capture_review` daily until volumes justify alerts.
 
 ⚠️ `DJANGO_SECRET_KEY` defaults to `dev-secret-key-change-me` and `DJANGO_DEBUG` to `True` in
 `.env.example` — both must be changed for any shared/production deployment.
@@ -383,7 +406,9 @@ logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announc
    duplicates by hand (report only — it never merges).
 
 ### Deliberate gaps / flagged decisions
-- A referral **credit is not restored** if the order it covered is later cancelled.
+- ~~A referral credit is not restored if the order it covered is later cancelled~~ — **closed**: a
+  consumed credit is restored when its order ends refused/cancelled/expired, and the referral reward
+  is now granted on the referee's first **delivered** order (not first placed — that was farmable).
 - **Reorder skips bundle lines** rather than reconstructing them.
 - Order history and analytics endpoints are **unpaginated** (fine at pilot scale).
 - Only **one active Deal per restaurant** at a time (overlaps rejected at creation).

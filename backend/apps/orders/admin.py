@@ -20,7 +20,11 @@ class OrderStatusEventInline(admin.TabularInline):
         return False
 
 
-@admin.action(description="Retry capturing the online payment (confirmed orders only)")
+# Money-moving actions are permission-gated (an action without
+# `permissions` is offered to — and runnable by — any staff user who can
+# merely *view* the changelist): retry capture needs change permission on
+# orders, a refund needs a superuser (has_refund_permission below).
+@admin.action(description="Retry capturing the online payment (confirmed orders only)", permissions=["change"])
 def retry_capture(modeladmin, request, queryset):
     for order in queryset:
         try:
@@ -31,7 +35,7 @@ def retry_capture(modeladmin, request, queryset):
             modeladmin.message_user(request, f"#{order.order_number}: payment {order.get_payment_status_display()}")
 
 
-@admin.action(description="Refund the captured online payment in full (reverses the restaurant transfer)")
+@admin.action(description="Refund the captured online payment in full (reverses the restaurant transfer)", permissions=["refund"])
 def refund_online_payment(modeladmin, request, queryset):
     for order in queryset:
         try:
@@ -65,6 +69,10 @@ class OrderAdmin(admin.ModelAdmin):
         # actions above, never hand edits.
         "payment_method", "stripe_payment_reference", "payment_status", "online_amount", "application_fee_amount",
         "stripe_connected_account_id", "payment_captured_at", "payment_failure_reason", "source",
+        "referral_credit_used",
     )
     inlines = [OrderItemInline, OrderStatusEventInline]
     actions = [retry_capture, refund_online_payment]
+
+    def has_refund_permission(self, request):
+        return request.user.is_active and request.user.is_superuser

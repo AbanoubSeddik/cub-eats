@@ -103,13 +103,20 @@ def is_paid_online(order) -> bool:
     return order.payment_method == PaymentMethod.ONLINE and order.payment_status == PaymentStatus.CAPTURED
 
 
+# "Paid in app" orders whose food money is nevertheless collected at the door.
+DOOR_COLLECTION_PAYMENT_STATUSES = (PaymentStatus.CAPTURE_FAILED, PaymentStatus.CAPTURE_REVIEW)
+
+
 def amount_to_collect(order) -> Decimal:
     """What the driver collects at the door: the food net for cash/card,
     nothing for "Paid in app" — except when its capture failed, where the
     restaurant collects the food net at the door instead (see
     services._attempt_capture). A capture still pending counts as paid:
-    it resolves within seconds of acceptance, long before dispatch."""
-    if order.payment_method == PaymentMethod.ONLINE and order.payment_status != PaymentStatus.CAPTURE_FAILED:
+    it resolves within seconds of acceptance, long before dispatch.
+    capture_review (captured late, after the door collection was
+    announced) keeps collecting at the door — the online charge is the one
+    that gets refunded."""
+    if order.payment_method == PaymentMethod.ONLINE and order.payment_status not in DOOR_COLLECTION_PAYMENT_STATUSES:
         return ZERO_DECIMAL
     return food_net(order)
 

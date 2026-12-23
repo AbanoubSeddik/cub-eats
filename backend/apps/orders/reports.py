@@ -124,7 +124,8 @@ def build_daily_report(restaurant, day: date) -> dict:
     # guaranteed to reconcile with each other to the cent. ---
     effective_method = Case(
         When(
-            Q(payment_method=PaymentMethod.ONLINE) & Q(payment_status=PaymentStatus.CAPTURE_FAILED),
+            Q(payment_method=PaymentMethod.ONLINE)
+            & Q(payment_status__in=[PaymentStatus.CAPTURE_FAILED, PaymentStatus.CAPTURE_REVIEW]),
             then=Value(ONLINE_CAPTURE_FAILED),
         ),
         default=F("payment_method"),

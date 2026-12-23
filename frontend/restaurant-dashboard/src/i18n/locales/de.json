@@ -319,6 +319,7 @@
     "paidHint": "In der App bezahlt — kein Geld kassieren",
     "processing": "Onlinezahlung wird verarbeitet…",
     "captureFailed": "Onlinezahlung fehlgeschlagen — €{{amount}} an der Tür kassieren",
+    "captureReview": "Onlinezahlung kam verspätet durch — trotzdem €{{amount}} an der Tür kassieren; CUB Eats erstattet die Onlinezahlung",
     "source_wa": "über WhatsApp-Link"
   },
   "onlinePayments": {

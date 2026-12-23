@@ -28,11 +28,25 @@ class FakeStripe:
         self.calls = []
         self.fail_capture = False
         self.fail_cancel = False
+        # An exception instance to raise from PaymentIntent.create /
+        # .retrieve / Account.create (provider-error tests).
+        self.fail_create = None
+        self.fail_retrieve = None
+        self.fail_account_create = None
+        # (call name, idempotency_key) for every call that passed one.
+        self.idempotency_keys = []
         self._ids = itertools.count(1)
 
     # --- PaymentIntent ---
+    def _key(self, name, params):
+        if params.get("idempotency_key"):
+            self.idempotency_keys.append((name, params["idempotency_key"]))
+
     def pi_create(self, **params):
         self.calls.append(("pi.create", params))
+        self._key("pi.create", params)
+        if self.fail_create is not None:
+            raise self.fail_create
         n = next(self._ids)
         intent = FakeIntent(
             # Same shape as real ids/secrets (Stripe.js validates the
@@ -60,10 +74,13 @@ class FakeStripe:
         return self.intents[intent_id]
 
     def pi_retrieve(self, intent_id, **params):
+        if self.fail_retrieve is not None:
+            raise self.fail_retrieve
         return self._get(intent_id)
 
     def pi_capture(self, intent_id, **params):
         self.calls.append(("pi.capture", intent_id))
+        self._key("pi.capture", params)
         intent = self._get(intent_id)
         if self.fail_capture or intent.status != "requires_capture":
             raise stripe.error.InvalidRequestError("This PaymentIntent could not be captured", param=None)
@@ -72,6 +89,7 @@ class FakeStripe:
 
     def pi_cancel(self, intent_id, **params):
         self.calls.append(("pi.cancel", intent_id))
+        self._key("pi.cancel", params)
         intent = self._get(intent_id)
         if self.fail_cancel or intent.status in {"succeeded", "canceled"}:
             raise stripe.error.InvalidRequestError("Cannot cancel", param=None)
@@ -80,6 +98,7 @@ class FakeStripe:
 
     def refund_create(self, **params):
         self.calls.append(("refund.create", params))
+        self._key("refund.create", params)
         refund = SimpleNamespace(id=f"re_fake_{next(self._ids)}", **{k: v for k, v in params.items() if k != "api_key"})
         self.refunds.append(refund)
         return refund
@@ -87,6 +106,8 @@ class FakeStripe:
     # --- Connect ---
     def account_create(self, **params):
         self.calls.append(("account.create", params))
+        if self.fail_account_create is not None:
+            raise self.fail_account_create
         account = FakeIntent(id=f"acct_fake_{next(self._ids)}", charges_enabled=False, payouts_enabled=False, details_submitted=False)
         self.accounts[account.id] = account
         return account

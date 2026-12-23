@@ -84,6 +84,10 @@ export type PaymentStatus =
   | "capture_pending"
   | "captured"
   | "capture_failed"
+  // Captured at Stripe *after* a recorded failure (the door collection had
+  // already been announced) — still collect at the door; CUB Eats refunds
+  // the online charge. Treated like capture_failed in every UI.
+  | "capture_review"
   | "cancel_pending"
   | "cancelled"
   | "cancel_failed";

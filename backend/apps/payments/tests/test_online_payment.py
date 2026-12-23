@@ -232,9 +232,12 @@ class VerificationTests(OnlinePaymentTestBase):
         self.assertEqual(self.fake.intents[intent_id].status, "requires_capture")  # not cancelled
 
     def test_replay_is_rejected_without_touching_the_used_intent(self):
+        # Same student re-submitting: idempotent — their existing order back
+        # (security hardening L6), never a second order, intent untouched.
         order = self.place_pay_now()
         replay = self.place("online", order.stripe_payment_reference)
-        self.assertEqual(replay.status_code, 400)
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.data["id"], order.id)
         self.assertEqual(self.fake.count("pi.cancel"), 0)
         self.assertEqual(Order.objects.count(), 1)
 

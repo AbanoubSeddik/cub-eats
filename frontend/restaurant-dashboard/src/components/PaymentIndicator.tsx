@@ -16,6 +16,13 @@ export function PaymentIndicator({ order, compact = false }: { order: Order; com
   const { t } = useTranslation();
   if (order.payment_method !== "online") return null;
 
+  if (order.payment_status === "capture_review") {
+    return (
+      <p role="alert" className={`rounded-md bg-diversity-red text-white font-bold ${compact ? "px-2 py-0.5 text-xs" : "px-3 py-2 text-sm"}`}>
+        {t("payment.captureReview", { amount: order.amount_to_collect })}
+      </p>
+    );
+  }
   if (order.payment_status === "capture_failed") {
     return (
       <p role="alert" className={`rounded-md bg-diversity-red text-white font-bold ${compact ? "px-2 py-0.5 text-xs" : "px-3 py-2 text-sm"}`}>
