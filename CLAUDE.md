@@ -1605,6 +1605,83 @@ food to a live shared cart.
   pre-existing "paid, no order" gap as solo checkout (mitigated: the cart is locked and validated
   before the Stripe step).
 
+## Security hardening: student auth/SMS/push
+
+**DONE** (security-audit follow-up; findings H2, L1, M9, H4, H1, L4, L3, M7). Tests:
+`apps/students/tests_security.py`, `apps/restaurants/tests_security.py` (Twilio + webpush always
+mocked). Settings live in one delimited block at the end of `config/settings.py`.
+
+- **SMS pumping / toll fraud (H2).** `apps/students/phones.py` (`phonenumbers` = libphonenumber) is
+  the one normalizer for every SMS destination: valid number → region in the allowlist → type
+  MOBILE/FIXED_LINE_OR_MOBILE (premium-rate, shared-cost, toll-free, landline, VoIP… rejected) →
+  canonical E.164. National input ("0151 …", "0049 …") is parsed as the first allowed region. An
+  empty allowlist fails closed. `OtpPhoneNumberField` runs it in both OTP serializers, so the
+  Twilio call **and** `Student.get_or_create` only ever see E.164 → format variants can't create
+  duplicate Students any more. Throttles (all keyed on the normalized number / client IP):
+  `otp_request` 3/h per phone, `otp_request_ip` 10/h (`OTP_IP_RATE`), then a **global daily cap**
+  (`OTP_DAILY_GLOBAL_CAP`, default 500/local day, Redis `add`+`incr`) that returns **503** "SMS
+  login is temporarily unavailable" once used up **or if Redis is down** (fail closed, logged at
+  ERROR). Rejected input never consumes the global budget. Settings: `OTP_ALLOWED_COUNTRY_CODES`
+  (default `DE`), `TRUSTED_PROXY_COUNT` → `REST_FRAMEWORK["NUM_PROXIES"]` (default 0 = REMOTE_ADDR;
+  without it DRF keyed "IP" on the whole client-supplied `X-Forwarded-For`, trivially spoofable).
+  **Must be set to the real proxy depth when deployed behind a load balancer**, or every student
+  shares the LB's IP bucket.
+- **Existing duplicates:** `python manage.py report_duplicate_students [--fail-on-findings]` lists
+  Students whose phones normalize to the same E.164, rows not stored canonically, and rows that no
+  longer validate (can't log in). **Report only, never merges** — choosing which row keeps
+  orders/referrals/credits is a per-case founder decision. After a manual merge, set the survivor's
+  `phone_number` to the printed canonical form.
+- **verify-otp throttle (L1):** `otp_verify` 10/h per normalized phone + `otp_verify_ip` 10/h per
+  IP (`OTP_VERIFY_RATE`, `OTP_VERIFY_IP_RATE`). Twilio 404 on a check (no pending verification —
+  expired/used up) is now "Invalid or expired code" (400) instead of a 502.
+- **Error leakage (M9):** OTP views log `OtpError` server-side and return fixed generic messages;
+  Twilio's text (API URL + Verify service SID) never reaches the client. `otp_client` now also
+  wraps the base `TwilioException` (missing credentials used to escape as a raw 500).
+- **Sessions (H4):** `StudentSession` stores only `token_hash` = SHA-256 of the canonical UUID
+  string (unsalted is right here: 122-bit random input, and lookup stays one indexed equality). The
+  raw token exists only as the transient `.token` on the instance `create()` returns (so
+  `StudentSession.objects.create(student=s).token` in test helpers still works). Wire format is
+  unchanged (UUID4), so the group WS URL and `RedactTokensFilter` are untouched. Sliding expiry:
+  `expires_at = last use + STUDENT_SESSION_TTL_DAYS` (30); `last_used_at`/`expires_at` written at
+  most once per `STUDENT_SESSION_TOUCH_INTERVAL_SECONDS` (3600) via `queryset.update()`.
+  `StudentSession.get_active(raw)` is the single lookup (malformed/unknown/expired → None; expired
+  rows deleted on sight; a student's expired rows also purged at each verify) used by
+  `StudentTokenAuthentication` **and** `apps/groups/consumers.py` (lookup adapted, WS protocol
+  unchanged). `StudentTokenAuthentication.authenticate_header` → bad/expired token (and no token on
+  student views) is now **401**, not 403. `POST /api/auth/logout/` deletes this device's session
+  (204; again → 401). Migration `students/0009_studentsession_hashed_token_and_expiry` hashes
+  existing tokens in place and gives them a fresh full TTL, so current logins survive; it's
+  irreversible by nature (rollback = everyone logs in again). Admin shows created/last-used/expiry
+  only — revoke a device by deleting its row. Frontend: `AuthContext.logout` clears local state
+  then calls the endpoint best-effort; `lib/api.ts` `setUnauthorizedHandler` drops the login on any
+  401 *for the token currently stored* (a late 401 for an old token can't log out a new session),
+  and `RequireAuth` bounces to `/login`. `OtpLogin`'s client check is now a loose shape check — the
+  server's normalization is authoritative and its 400 text is shown.
+- **Push SSRF (H1):** `apps/students/push_endpoints.py` — https only, no userinfo, port 443 only,
+  no IP literals, strict hostname charset, host must match `PUSH_ENDPOINT_ALLOWED_HOSTS` (exact, or
+  `*.suffix` = strict subdomains): FCM, `*.push.services.mozilla.com`, `*.notify.windows.com`,
+  `web.push.apple.com`, `*.push.apple.com`. Enforced at subscribe (400) **and** re-checked in
+  `push.py` right before each send — non-conforming stored rows are deleted, never contacted.
+  `webpush(timeout=10)`. `PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT` (5): newest kept, oldest evicted (not
+  rejected — reinstalling leaves stale rows through no fault of the student). Residual, flagged:
+  `requests` follows redirects from the (allowlisted) push service.
+- **Android backup (L4):** `allowBackup="false"` — the WebView's localStorage holds the bearer token.
+- **Restaurant `alert_phone` (L3):** `DashboardAlertSettingsSerializer` and `Restaurant.clean()`
+  (admin path) run `normalize_alert_phone` (same rules, international "+" format required,
+  `ALERT_PHONE_ALLOWED_COUNTRY_CODES`, default = OTP list). No model/migration change. **Not
+  re-checked at send time** in `apps/orders/sms_client.py` (outside this slice) — rows saved
+  before this change keep whatever they had; re-save suspicious ones.
+- **Happy Hour announcement limit (M7):** `apps/restaurants/announcements.py` — at most
+  `DEAL_ANNOUNCEMENTS_PER_DAY` (2) announcement pushes per restaurant per rolling 24h, timestamps
+  in the cache (no migration), fails closed. Over the limit the deal still saves; response has
+  `announced_to: 0`, `announcement_skipped: true`, `announcement_limit_per_day`,
+  `announcement_skipped_reason`; `DealForm` shows a localized alert (`dealForm.announceSkipped`,
+  EN/DE/TR/AR, machine-drafted). Supersedes the earlier "deliberately NOT throttled" decision.
+- **Open decisions:** per-IP 10/h vs campus NAT (raise `OTP_IP_RATE` if real students hit it);
+  global cap value (500/day ≫ pilot needs; lower it while the Twilio balance is small); national
+  numbers accepted for OTP but `+` required for `alert_phone`; no absolute session lifetime (only
+  sliding idle expiry); no "log out all devices" UI; duplicates are reported, not merged.
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only

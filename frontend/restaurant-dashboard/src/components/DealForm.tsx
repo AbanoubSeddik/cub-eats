@@ -40,6 +40,15 @@ export function DealForm({ token, deal, onSaved, onCancel }: Props) {
         ends_at: new Date(endsAt).toISOString(),
       };
       const saved = deal ? await api.updateDeal(token, deal.id, payload) : await api.createDeal(token, { ...payload, announce });
+      // The backend caps announcement pushes per restaurant per 24h
+      // (security hardening M7). The deal is still saved; tell staff the
+      // push didn't go out rather than letting them assume it did. A plain
+      // alert because this form unmounts on save — kept deliberately
+      // minimal instead of threading a notice through ManageScreen.
+      const result = saved as Deal & { announcement_skipped?: boolean; announcement_limit_per_day?: number };
+      if (result.announcement_skipped) {
+        window.alert(t("dealForm.announceSkipped", { n: result.announcement_limit_per_day ?? 2 }));
+      }
       onSaved(saved);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : t("dealForm.saveError"));

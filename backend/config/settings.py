@@ -279,3 +279,66 @@ LOGGING = {
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+# ============================================================================
+# --- Security hardening: student auth / SMS / push (BEGIN) ---
+# See CLAUDE.md "Security hardening: student auth/SMS/push". Kept as one
+# appended block (rather than edits scattered through this file) so it
+# merges cleanly alongside other concurrent settings changes.
+
+# SMS destinations (apps/students/phones.py). ISO 3166-1 alpha-2 region
+# codes, comma-separated. Students may only log in with a number from these
+# countries; anything else is a 400 before Twilio is ever called (SMS
+# pumping, audit H2). An empty value fails closed (no SMS anywhere).
+OTP_ALLOWED_COUNTRY_CODES = env.list("OTP_ALLOWED_COUNTRY_CODES", default=["DE"])
+# Restaurant missed-order escalation SMS (Restaurant.alert_phone, audit L3).
+# Defaults to the OTP list.
+ALERT_PHONE_ALLOWED_COUNTRY_CODES = env.list("ALERT_PHONE_ALLOWED_COUNTRY_CODES", default=OTP_ALLOWED_COUNTRY_CODES)
+
+# Global circuit breaker: max OTP SMS sends per local calendar day across
+# everyone. Fails closed (503) once reached or if Redis is unreachable.
+OTP_DAILY_GLOBAL_CAP = env.int("OTP_DAILY_GLOBAL_CAP", default=500)
+
+# How many reverse proxies sit in front of Django and append to
+# X-Forwarded-For. 0 (default) = trust only REMOTE_ADDR, which is correct
+# for direct exposure / local dev. Behind exactly one load balancer that
+# overwrites/appends XFF, set 1 — otherwise every client shares the LB's IP
+# for the per-IP OTP throttle. Without NUM_PROXIES DRF uses the *whole*
+# client-supplied X-Forwarded-For header as the identity, which an attacker
+# can vary per request to dodge any per-IP limit. setdefault: never
+# overrides a value configured elsewhere.
+REST_FRAMEWORK.setdefault("NUM_PROXIES", env.int("TRUSTED_PROXY_COUNT", default=0))
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update(
+    {
+        # otp_request (per normalized phone, 3/hour) is defined above.
+        # Per-IP: campus NAT means many students can share one public IP —
+        # raise OTP_IP_RATE if real students hit it during a rush.
+        "otp_request_ip": env("OTP_IP_RATE", default="10/hour"),
+        "otp_verify": env("OTP_VERIFY_RATE", default="10/hour"),
+        "otp_verify_ip": env("OTP_VERIFY_IP_RATE", default="10/hour"),
+    }
+)
+
+# Student sessions (apps/students/models.StudentSession, audit H4): sliding
+# expiry — a session dies after this many days *without use*. last_used_at/
+# expires_at are refreshed at most once per TOUCH_INTERVAL per session so
+# authenticated reads don't each cost a DB write.
+STUDENT_SESSION_TTL_DAYS = env.int("STUDENT_SESSION_TTL_DAYS", default=30)
+STUDENT_SESSION_TOUCH_INTERVAL_SECONDS = env.int("STUDENT_SESSION_TOUCH_INTERVAL_SECONDS", default=3600)
+
+# Web Push endpoint allowlist (apps/students/push_endpoints.py, audit H1
+# SSRF). Exact hostnames or "*.suffix" (strict subdomains). Default = the
+# real browser push services (FCM, Mozilla, WNS, Apple).
+PUSH_ENDPOINT_ALLOWED_HOSTS = env.list(
+    "PUSH_ENDPOINT_ALLOWED_HOSTS",
+    default=["fcm.googleapis.com", "*.push.services.mozilla.com", "*.notify.windows.com", "web.push.apple.com", "*.push.apple.com"],
+)
+PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT = env.int("PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT", default=5)
+
+# Happy Hour announcement pushes (DashboardDealsView, audit M7): at most
+# this many announcement broadcasts per restaurant per rolling 24h. The deal
+# itself always saves; over the limit the push is skipped and the response
+# says so (announcement_skipped).
+DEAL_ANNOUNCEMENTS_PER_DAY = env.int("DEAL_ANNOUNCEMENTS_PER_DAY", default=2)
+# --- Security hardening: student auth / SMS / push (END) ---
+# ============================================================================

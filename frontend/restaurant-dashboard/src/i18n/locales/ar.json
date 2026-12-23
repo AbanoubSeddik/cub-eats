@@ -150,6 +150,7 @@
     "starts": "يبدأ",
     "ends": "ينتهي",
     "announce": "الإعلان عن Happy Hour عبر الإشعارات",
+    "announceSkipped": "تم حفظ Happy Hour ولكن لم يتم الإعلان عنه: يمكنك إرسال {{n}} إشعارات كحد أقصى كل 24 ساعة.",
     "saveError": "تعذّر حفظ Happy Hour. حاول مرة أخرى."
   },
   "dealRow": {

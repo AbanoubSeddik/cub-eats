@@ -1,12 +1,36 @@
 from rest_framework import serializers
 
+from .phones import MAX_RAW_PHONE_LENGTH, InvalidPhoneNumber, normalize_otp_phone
+from .push_endpoints import InvalidPushEndpoint, validate_push_endpoint
+
+
+class OtpPhoneNumberField(serializers.CharField):
+    """Accepts any human formatting of a phone number and yields canonical
+    E.164 (see apps/students/phones.py) — or a 400 for anything invalid,
+    outside OTP_ALLOWED_COUNTRY_CODES, or not SMS-capable (premium-rate
+    etc.). Security audit H2: both OTP endpoints and the
+    Student.get_or_create() key must only ever see the normalized form, so
+    format variants can neither dodge the throttle nor create duplicate
+    Student rows for one human."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("max_length", MAX_RAW_PHONE_LENGTH)
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        raw = super().to_internal_value(data)
+        try:
+            return normalize_otp_phone(raw)
+        except InvalidPhoneNumber as exc:
+            raise serializers.ValidationError(str(exc))
+
 
 class RequestOtpSerializer(serializers.Serializer):
-    phone_number = serializers.CharField(max_length=20)
+    phone_number = OtpPhoneNumberField()
 
 
 class VerifyOtpSerializer(serializers.Serializer):
-    phone_number = serializers.CharField(max_length=20)
+    phone_number = OtpPhoneNumberField()
     code = serializers.CharField(max_length=10)
     # Only meaningful on first-ever login for this phone number — see
     # VerifyOtpView. Optional and never blocks verification either way.
@@ -37,7 +61,19 @@ class PushSubscriptionInputSerializer(serializers.Serializer):
     the object it gets from pushManager.subscribe() with no reshaping."""
 
     endpoint = serializers.URLField(max_length=500)
-    keys = serializers.DictField(child=serializers.CharField())
+    keys = serializers.DictField(child=serializers.CharField(max_length=255))
+
+    def validate_endpoint(self, value):
+        # Security audit H1 (SSRF): push.py POSTs to whatever endpoint is
+        # stored, so an arbitrary URL here let any logged-in student make
+        # our server send requests to internal hosts (proven against
+        # http://127.0.0.1). Only real browser push services are accepted —
+        # see push_endpoints.py for the exact rules.
+        try:
+            validate_push_endpoint(value)
+        except InvalidPushEndpoint as exc:
+            raise serializers.ValidationError(str(exc))
+        return value
 
     def validate_keys(self, value):
         missing = {"p256dh", "auth"} - value.keys()

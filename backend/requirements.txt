@@ -30,3 +30,9 @@ twilio>=9.0
 # Deals/Offers section). Free, no Apple Developer account needed, distinct
 # from the paused native-push Capacitor track.
 pywebpush>=2.0
+
+# Server-side phone-number normalization/validation (E.164, country
+# allowlist, number type) for every SMS destination — student OTP and
+# restaurant alert_phone. See apps/students/phones.py (SMS pumping / toll
+# fraud hardening). Google's libphonenumber metadata, pure Python.
+phonenumbers>=8.13

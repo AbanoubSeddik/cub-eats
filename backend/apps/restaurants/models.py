@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 
@@ -81,6 +82,21 @@ class Restaurant(models.Model):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        # Django admin path (ModelForm → full_clean → clean) for security
+        # audit L3: the same phone normalization + country allowlist +
+        # mobile-only rule as the dashboard serializer, so an admin can't
+        # save a premium-rate/foreign escalation number either. Field
+        # validators (the E.164 regex) run before this; we then canonicalize.
+        super().clean()
+        if self.alert_phone:
+            from apps.students.phones import InvalidPhoneNumber, normalize_alert_phone
+
+            try:
+                self.alert_phone = normalize_alert_phone(self.alert_phone)
+            except InvalidPhoneNumber as exc:
+                raise ValidationError({"alert_phone": str(exc)})
 
     def save(self, *args, **kwargs):
         if not self.slug:
