@@ -19,6 +19,7 @@ import type {
   StudentProfileUpdate,
   StudentStats,
 } from "./types";
+import type { MyFeedbackIndex, MyRating, OrderFeedback, ProblemReportView, RatingValue } from "./feedback";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -94,7 +95,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      // FormData (problem-report photo upload) needs the browser's own
+      // multipart boundary, so no JSON Content-Type for it.
+      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...init?.headers,
     },
   });
@@ -275,6 +278,24 @@ export const api = {
 
   cancelOrder: (token: string, orderId: number) =>
     request<Order>(`/api/orders/${orderId}/cancel/`, { method: "POST", headers: authHeader(token) }),
+
+  // ---- Ratings + "Problem with my order" (apps/feedback). 404 unless the
+  // caller placed the order or is a member of its group order. ----
+  getOrderFeedback: (token: string, orderId: number) =>
+    request<OrderFeedback>(`/api/orders/${orderId}/feedback/`, { headers: authHeader(token) }),
+  rateOrder: (token: string, orderId: number, payload: { value: RatingValue; tags: string[]; comment: string }) =>
+    request<MyRating>(`/api/orders/${orderId}/rating/`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+      headers: authHeader(token),
+    }),
+  reportProblem: (token: string, orderId: number, form: FormData) =>
+    request<ProblemReportView>(`/api/orders/${orderId}/problem-reports/`, {
+      method: "POST",
+      body: form,
+      headers: authHeader(token),
+    }),
+  getMyFeedback: (token: string) => request<MyFeedbackIndex>("/api/feedback/mine/", { headers: authHeader(token) }),
 
   getOrderHistory: (token: string) => request<OrderHistoryEntry[]>("/api/orders/mine/", { headers: authHeader(token) }),
 

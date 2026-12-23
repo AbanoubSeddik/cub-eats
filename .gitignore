@@ -14,6 +14,8 @@ venv/
 # Django
 backend/staticfiles/
 backend/media/
+# Private uploads (problem-report photos) — served only via Django admin
+backend/private_media/
 db.sqlite3
 
 # Node / frontend

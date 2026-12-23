@@ -358,5 +358,42 @@
     "generating": "Wird erstellt…",
     "error": "Neuer Link konnte nicht erstellt werden. Bitte erneut versuchen.",
     "newLinkLabel": "Ihr neuer Dashboard-Link"
+  },
+  "feedback": {
+    "thumbsUp": "Daumen hoch",
+    "thumbsDown": "Daumen runter",
+    "problemReported": "Problem: {{category}}",
+    "problemStatus": {
+      "open": "offen",
+      "resolved": "gelöst",
+      "rejected": "abgelehnt"
+    },
+    "tags": {
+      "fast": "Schnell",
+      "tasty": "Lecker",
+      "friendly_driver": "Freundlicher Fahrer",
+      "late": "Spät",
+      "cold": "Kalt",
+      "wrong_item": "Falscher Artikel",
+      "missing_item": "Artikel fehlte",
+      "rude": "Unhöflich"
+    },
+    "categories": {
+      "missing_items": "Fehlende Artikel",
+      "wrong_item": "Falscher Artikel",
+      "cold_damaged": "Kalt oder beschädigt",
+      "never_arrived": "Nie angekommen",
+      "charged_incorrectly": "Falsch berechnet",
+      "other": "Sonstiges"
+    },
+    "analyticsTitle": "Zufriedenheit der Studierenden",
+    "thumbsUpRate": "Daumen hoch",
+    "ratedOf": "{{rated}} von {{delivered}} gelieferten Bestellungen bewertet",
+    "noRatings": "In diesem Zeitraum noch keine Bewertungen.",
+    "topComplaints": "Häufigste Beschwerden",
+    "noComplaints": "In diesem Zeitraum wurden keine Probleme gemeldet.",
+    "complaintCount": "{{n}}×",
+    "downTags": "Am häufigsten bei 👎-Bewertungen",
+    "loadError": "Zufriedenheitsdaten konnten nicht geladen werden."
   }
 }

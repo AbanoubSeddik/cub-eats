@@ -4,6 +4,7 @@ import { api, ApiError } from "../lib/api";
 import type { TopItem } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { Card } from "../components/ui";
+import { FeedbackAnalyticsCard } from "../components/FeedbackAnalyticsCard";
 
 // Restaurant self-service analytics — deliberately scoped to this one
 // restaurant's own data only, same "restaurant looking at itself" boundary
@@ -36,6 +37,7 @@ export function AnalyticsScreen() {
 
   return (
     <div className="space-y-4">
+      <FeedbackAnalyticsCard token={auth.token} />
       <Card>
         <h2 className="text-label text-navy/50 mb-1">{t("analytics.topItems")}</h2>
         {windowDays !== null && <p className="text-sm text-navy/40 mb-4">{t("analytics.windowNote", { days: windowDays })}</p>}

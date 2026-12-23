@@ -386,5 +386,42 @@
     "generating": "جارٍ الإنشاء…",
     "error": "تعذّر إنشاء رابط جديد. حاول مرة أخرى.",
     "newLinkLabel": "رابط لوحة التحكم الجديد"
+  },
+  "feedback": {
+    "thumbsUp": "إعجاب",
+    "thumbsDown": "عدم إعجاب",
+    "problemReported": "مشكلة: {{category}}",
+    "problemStatus": {
+      "open": "مفتوحة",
+      "resolved": "تم الحل",
+      "rejected": "مرفوضة"
+    },
+    "tags": {
+      "fast": "سريع",
+      "tasty": "لذيذ",
+      "friendly_driver": "سائق ودود",
+      "late": "متأخر",
+      "cold": "بارد",
+      "wrong_item": "صنف خاطئ",
+      "missing_item": "صنف ناقص",
+      "rude": "غير مهذب"
+    },
+    "categories": {
+      "missing_items": "أصناف ناقصة",
+      "wrong_item": "صنف خاطئ",
+      "cold_damaged": "بارد أو تالف",
+      "never_arrived": "لم يصل أبدًا",
+      "charged_incorrectly": "مبلغ غير صحيح",
+      "other": "أخرى"
+    },
+    "analyticsTitle": "رضا الطلاب",
+    "thumbsUpRate": "الإعجاب",
+    "ratedOf": "تم تقييم {{rated}} من أصل {{delivered}} طلبات مُسلَّمة",
+    "noRatings": "لا توجد تقييمات بعد في هذه الفترة.",
+    "topComplaints": "أكثر الشكاوى",
+    "noComplaints": "لم يتم الإبلاغ عن أي مشكلة في هذه الفترة.",
+    "complaintCount": "{{n}}×",
+    "downTags": "الأكثر شيوعًا في تقييمات 👎",
+    "loadError": "تعذّر تحميل بيانات الرضا."
   }
 }

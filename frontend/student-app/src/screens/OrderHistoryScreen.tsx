@@ -7,6 +7,8 @@ import { Button, Card, StatusChip } from "../components/ui";
 import { RestaurantAvatar } from "../components/RestaurantAvatar";
 import { ReorderPreviewSheet } from "../components/ReorderPreviewSheet";
 import { useReorder, type ReorderTarget } from "../hooks/useReorder";
+import { HistoryFeedbackLine } from "../components/HistoryFeedbackLine";
+import type { MyFeedbackIndex } from "../lib/feedback";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -33,6 +35,7 @@ export function OrderHistoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [preparingId, setPreparingId] = useState<number | null>(null);
   const [rowError, setRowError] = useState<{ id: number; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<MyFeedbackIndex>({});
 
   useEffect(() => {
     if (!auth) return;
@@ -40,6 +43,8 @@ export function OrderHistoryScreen() {
       .getOrderHistory(auth.token)
       .then(setOrders)
       .catch((err) => setError(err instanceof ApiError ? err.detail : "Couldn't load your order history."));
+    // Best-effort: the list still works without rating/report state.
+    api.getMyFeedback(auth.token).then(setFeedback).catch(() => {});
   }, [auth]);
 
   // RequireAuth guarantees `auth` is set for every route this screen is
@@ -102,6 +107,20 @@ export function OrderHistoryScreen() {
                 </li>
               ))}
             </ul>
+
+            <HistoryFeedbackLine
+              token={auth.token}
+              orderId={order.id}
+              status={order.status}
+              placedAt={order.placed_at}
+              entry={feedback[String(order.id)]}
+              onRated={(value) =>
+                setFeedback((prev) => ({
+                  ...prev,
+                  [String(order.id)]: { report: prev[String(order.id)]?.report ?? null, rating: { value, tags: [] } },
+                }))
+              }
+            />
 
             {rowError?.id === order.id && <p className="text-sm text-diversity-red mb-2">{rowError.message}</p>}
 

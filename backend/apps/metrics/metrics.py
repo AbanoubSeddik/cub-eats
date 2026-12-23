@@ -566,6 +566,27 @@ def health(now: datetime | None = None) -> dict:
     }
 
 
+def satisfaction_metrics(period: Period) -> dict:
+    """Ratings & problem reports per restaurant (apps.feedback): % 👍 of
+    payer ratings, rating coverage of delivered orders, report rate and top
+    categories — over orders placed in the period. Definitions live in
+    apps.feedback.analytics so the restaurant dashboard agrees."""
+    from apps.feedback.analytics import founder_satisfaction
+    from apps.feedback.models import ProblemCategory
+
+    labels = dict(ProblemCategory.choices)
+    per, totals = founder_satisfaction(period_orders(period))
+    empty = {"delivered": 0, "rated": 0, "up": 0, "reports": 0, "thumbs_up_rate": None, "coverage": None,
+             "report_rate": None, "top_categories": []}
+    rows = []
+    for restaurant in Restaurant.objects.order_by("name").only("id", "name"):
+        data = {**empty, **per.get(restaurant.id, {})}
+        data["top_categories"] = [(labels.get(c, c), n) for c, n in data["top_categories"]]
+        rows.append({"name": restaurant.name, **data})
+    totals["top_categories"] = [(labels.get(c, c), n) for c, n in totals["top_categories"]]
+    return {"rows": rows, "totals": totals}
+
+
 def build_dashboard(period: Period, now: datetime | None = None) -> dict:
     now = now or timezone.now()
     table = restaurant_table(period)
@@ -579,6 +600,7 @@ def build_dashboard(period: Period, now: datetime | None = None) -> dict:
         "groups": group_metrics(period),
         "slots": slot_metrics(period),
         "money": money_metrics(period),
+        "satisfaction": satisfaction_metrics(period),
         "health": health(now=now),
         "generated_at": now,
     }

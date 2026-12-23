@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Order } from "../lib/types";
 import { Card, StatusChip } from "./ui";
 import { PaymentIndicator } from "./PaymentIndicator";
+import type { OrderFeedbackSummary } from "../lib/feedback";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -23,7 +24,7 @@ function itemsSummary(order: Order): string {
 // modal/sheet component needed — an inline expand matches this dashboard's
 // existing density-first forms (DealForm/BundleForm also render inline,
 // never in an overlay).
-export function HistoryOrderRow({ order }: { order: Order }) {
+export function HistoryOrderRow({ order, feedback }: { order: Order; feedback?: OrderFeedbackSummary }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
 
@@ -51,6 +52,7 @@ export function HistoryOrderRow({ order }: { order: Order }) {
           </div>
           <p className="text-sm text-navy/70 truncate">{studentLabel}</p>
           <p className="text-sm text-navy/50 truncate">{itemsSummary(order)}</p>
+          {feedback && (feedback.rating || feedback.problem) && <FeedbackLine feedback={feedback} />}
         </div>
         <div className="text-end shrink-0">
           <p className="text-xs text-navy/40">{dateFormatter.format(new Date(order.placed_at))}</p>
@@ -88,5 +90,29 @@ export function HistoryOrderRow({ order }: { order: Order }) {
         </div>
       )}
     </Card>
+  );
+}
+
+// Order rating (👍/👎 + tags) and reported-problem category. Neutral Navy
+// styling on purpose — red/green stay reserved for order states.
+function FeedbackLine({ feedback }: { feedback: OrderFeedbackSummary }) {
+  const { t } = useTranslation();
+  const { rating, problem } = feedback;
+  return (
+    <p className="text-sm text-navy/70 flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
+      {rating && (
+        <span>
+          <span role="img" aria-label={t(rating.value === "up" ? "feedback.thumbsUp" : "feedback.thumbsDown")}>
+            {rating.value === "up" ? "👍" : "👎"}
+          </span>
+          {rating.tags.length > 0 && <span className="text-navy/50"> {rating.tags.map((tag) => t(`feedback.tags.${tag}`)).join(", ")}</span>}
+        </span>
+      )}
+      {problem && (
+        <span className="rounded-full border border-navy/20 px-2 py-0.5 text-xs font-medium text-navy">
+          {t("feedback.problemReported", { category: t(`feedback.categories.${problem.category}`) })} · {t(`feedback.problemStatus.${problem.status}`)}
+        </span>
+      )}
+    </p>
   );
 }

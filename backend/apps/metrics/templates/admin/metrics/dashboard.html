@@ -174,6 +174,21 @@
   </div>
 </section>
 
+<section aria-labelledby="fm-h-satisfaction">
+  <h2 id="fm-h-satisfaction">Satisfaction &amp; problem reports</h2>
+  <p class="fm-note">Orders placed in the period. 👍 share and coverage use the payer's rating of delivered orders; reports exclude rejected ones; report rate = reports / delivered orders.</p>
+  <table>
+    <thead><tr><th scope="col">Restaurant</th><th scope="col" class="num">Delivered</th><th scope="col" class="num">Rated</th><th scope="col" class="num">Coverage</th><th scope="col" class="num">👍 share</th><th scope="col" class="num">Reports</th><th scope="col" class="num">Report rate</th><th scope="col">Top categories</th></tr></thead>
+    <tbody>
+    {% for r in satisfaction.rows %}
+      <tr><th scope="row">{{ r.name }}</th><td class="num">{{ r.delivered }}</td><td class="num">{{ r.rated }}</td><td class="num">{{ r.coverage|pct }}</td><td class="num">{{ r.thumbs_up_rate|pct }}</td><td class="num">{{ r.reports }}</td><td class="num">{{ r.report_rate|pct }}</td><td>{% for label, n in r.top_categories %}{{ label }} ({{ n }}){% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td></tr>
+    {% empty %}<tr><td colspan="8">No restaurants yet.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">All</th><td class="num">{{ satisfaction.totals.delivered }}</td><td class="num">{{ satisfaction.totals.rated }}</td><td class="num">{{ satisfaction.totals.coverage|pct }}</td><td class="num">{{ satisfaction.totals.thumbs_up_rate|pct }}</td><td class="num">{{ satisfaction.totals.reports }}</td><td class="num">{{ satisfaction.totals.report_rate|pct }}</td><td>{% for label, n in satisfaction.totals.top_categories %}{{ label }} ({{ n }}){% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td></tr></tfoot>
+  </table>
+</section>
+
 <section aria-labelledby="fm-h-money">
   <h2 id="fm-h-money">Money</h2>
   <p class="fm-note">Stripe fees are an <strong>estimate</strong> ({{ money.fee_formula }} — Stripe's standard EEA-card price; the platform pays it on fee-only charges and on Pay-now destination charges). Real fees are on the Stripe dashboard; Connect account/payout fees are not included.</p>

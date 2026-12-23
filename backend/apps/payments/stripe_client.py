@@ -268,8 +268,10 @@ def cancel_payment_intent(payment_intent_id):
         raise _wrap(PaymentCancelError, "Could not release the authorization", exc) from exc
 
 
-def refund_payment(payment_intent_id, *, connected=False, idempotency_key=None):
-    """Full refund of a *captured* intent. For a destination charge
+def refund_payment(payment_intent_id, *, connected=False, idempotency_key=None, amount_cents=None):
+    """Refund of a *captured* intent — in full, or `amount_cents` of it (a
+    partial refund, used by apps.feedback's problem-report resolution; the
+    caller bounds it by what is still refundable). For a destination charge
     (connected=True) the transfer to the restaurant is reversed and the
     application fee refunded, so the restaurant gives back the food money
     and the platform gives back its fee — the student gets everything back.
@@ -281,6 +283,11 @@ def refund_payment(payment_intent_id, *, connected=False, idempotency_key=None):
         # makes a network-level retry return the same Refund.
         "idempotency_key": idempotency_key or f"refund-{payment_intent_id}",
     }
+    if amount_cents is not None:
+        # Partial refund. With reverse_transfer/refund_application_fee
+        # Stripe reverses the transfer and refunds the application fee
+        # *proportionally* to amount / charge amount.
+        params["amount"] = int(amount_cents)
     if connected:
         params.update(reverse_transfer=True, refund_application_fee=True)
     try:
