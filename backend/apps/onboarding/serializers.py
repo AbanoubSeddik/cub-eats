@@ -1,42 +1,20 @@
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from PIL import Image
 from rest_framework import serializers
 
-from apps.restaurants.models import Restaurant
+from apps.core.images import sanitize_image_upload
 from apps.restaurants.serializers import resolve_image_url
 from apps.students.phones import InvalidPhoneNumber, normalize_alert_phone
 
 from .services import name_is_taken
 
-ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
-
-
 def validate_restaurant_image(image):
-    """Restaurant photo upload rules for the wizard. Runs whatever validators
-    the model's `Restaurant.image` field declares (so a project-wide upload
-    rule added there applies here automatically), plus a size cap and a
-    format allowlist. DRF's ImageField has already made Pillow open the
-    file, so a non-image is rejected before this."""
+    """Same upload rules as every other dashboard image (apps/core/images.py:
+    size cap, real JPEG/PNG/WebP decided from content, re-encoded without
+    EXIF/GPS, random filename). Returns the sanitized file to store."""
     try:
-        Restaurant._meta.get_field("image").run_validators(image)
+        return sanitize_image_upload(image)
     except DjangoValidationError as exc:
         raise serializers.ValidationError(exc.messages)
-    if image.size > settings.ONBOARDING_MAX_IMAGE_BYTES:
-        raise serializers.ValidationError(
-            f"Photo is too large (max {settings.ONBOARDING_MAX_IMAGE_BYTES // (1024 * 1024)} MB)."
-        )
-    try:
-        image.seek(0)
-        with Image.open(image) as img:
-            fmt = img.format
-    except Exception:
-        raise serializers.ValidationError("Upload a JPEG, PNG or WebP photo.")
-    finally:
-        image.seek(0)
-    if fmt not in ALLOWED_IMAGE_FORMATS:
-        raise serializers.ValidationError("Upload a JPEG, PNG or WebP photo.")
-    return image
 
 
 def clean_alert_phone(value):

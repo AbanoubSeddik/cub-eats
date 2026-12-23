@@ -39,6 +39,14 @@ from .serializers import (
 from .slots import upcoming_slot_occurrences
 
 
+def _listed():
+    """Restaurants students may see: hides self-service restaurants that
+    haven't gone live yet (apps/onboarding/visibility.py)."""
+    from apps.onboarding.visibility import listed_restaurants
+
+    return listed_restaurants()
+
+
 def _format_happy_hour_window(starts_at, ends_at):
     """Human-readable local time window for the Happy Hour announcement
     push, e.g. "18:00–20:00" for the normal same-day case, or
@@ -66,7 +74,9 @@ class RestaurantListView(ListAPIView):
 
     permission_classes = [AllowAny]
     serializer_class = RestaurantListSerializer
-    queryset = Restaurant.objects.all().order_by("-is_active", "name")
+
+    def get_queryset(self):
+        return _listed().order_by("-is_active", "name")
 
 
 class RestaurantMenuView(RetrieveAPIView):
@@ -77,7 +87,9 @@ class RestaurantMenuView(RetrieveAPIView):
 
     permission_classes = [AllowAny]
     serializer_class = RestaurantMenuSerializer
-    queryset = Restaurant.objects.all().prefetch_related("menu_items")
+
+    def get_queryset(self):
+        return _listed().prefetch_related("menu_items")
 
 
 class RestaurantBySlugView(RetrieveAPIView):
@@ -93,8 +105,10 @@ class RestaurantBySlugView(RetrieveAPIView):
 
     permission_classes = [AllowAny]
     serializer_class = RestaurantBySlugSerializer
-    queryset = Restaurant.objects.all()
     lookup_field = "slug"
+
+    def get_queryset(self):
+        return _listed()
 
     def get_object(self):
         self.kwargs["slug"] = self.kwargs["slug"].lower()
@@ -298,7 +312,7 @@ class RestaurantActiveDealView(APIView):
 
     def get(self, request, pk):
         try:
-            restaurant = Restaurant.objects.get(pk=pk)
+            restaurant = _listed().get(pk=pk)
         except Restaurant.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
         deal = get_active_deal(restaurant)
@@ -531,7 +545,7 @@ class RestaurantSlotsView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, pk):
-        if not Restaurant.objects.filter(pk=pk).exists():
+        if not _listed().filter(pk=pk).exists():
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(SlotOccurrenceSerializer(upcoming_slot_occurrences(pk), many=True).data)
 

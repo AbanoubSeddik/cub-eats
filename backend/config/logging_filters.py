@@ -11,8 +11,10 @@ _GROUP_CODE_RE = re.compile(r"(/groups/)[A-Za-z0-9_-]{8,16}")
 # defence in depth — plus a legacy magic-link token in a query string.
 # Restaurant invite links (`/join#i=<token>`, apps/onboarding) — the
 # fragment never reaches a server, but a pasted link can end up in a log
-# line; `i=` / `invite=` are scrubbed like `t=`.
-_QUERY_SECRET_RE = re.compile(r"((?:[?&#]|\b)(?:ticket|token|t|invite|i)=)[^&\s\"']+")
+# line; `i=` / `invite=` are scrubbed like `t=`. A value starting with `%`
+# is a format placeholder (`"invite=%s"`), left alone so the record still
+# formats — its argument is redacted separately.
+_QUERY_SECRET_RE = re.compile(r"((?:[?&#]|\b)(?:ticket|token|t|invite|i)=)(?!%)[^&\s\"']+")
 
 
 def _redact(value):

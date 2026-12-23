@@ -555,8 +555,6 @@ RESTAURANT_INVITE_DEFAULT_DAYS = env.int("RESTAURANT_INVITE_DEFAULT_DAYS", defau
 RESTAURANT_INVITE_MAX_DAYS = env.int("RESTAURANT_INVITE_MAX_DAYS", default=30)
 # Per-IP limit shared by the two public invite endpoints (check + redeem).
 REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["onboarding_invite_ip"] = env("ONBOARDING_INVITE_RATE_IP", default="20/hour")
-# Restaurant photo upload cap in the join wizard.
-ONBOARDING_MAX_IMAGE_BYTES = env.int("ONBOARDING_MAX_IMAGE_BYTES", default=5 * 1024 * 1024)
 # ===========================================================================
 # END restaurant self-service onboarding
 # ===========================================================================

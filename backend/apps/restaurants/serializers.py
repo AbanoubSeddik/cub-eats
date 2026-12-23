@@ -84,7 +84,7 @@ class RestaurantListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "is_active", "accepts_online_payment"]
+        fields = ["id", "name", "description", "image_url", "is_active", "accepts_online_payment"]
 
     def get_image_url(self, restaurant):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)
@@ -133,7 +133,7 @@ class RestaurantMenuSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "is_active", "accepts_online_payment", "menu_items", "bundles", "active_deal"]
+        fields = ["id", "name", "description", "image_url", "is_active", "accepts_online_payment", "menu_items", "bundles", "active_deal"]
 
     def get_image_url(self, restaurant):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)

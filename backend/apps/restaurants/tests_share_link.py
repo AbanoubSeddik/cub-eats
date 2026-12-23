@@ -68,7 +68,7 @@ class RestaurantBySlugApiTests(TestCase):
         res = self.client.get("/api/restaurants/by-slug/wok-this-way/")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(
-            res.json(), {"id": self.open.id, "name": "Wok This Way", "image_url": None, "is_active": True, "accepts_online_payment": False, "slug": "wok-this-way"}
+            res.json(), {"id": self.open.id, "name": "Wok This Way", "description": "", "image_url": None, "is_active": True, "accepts_online_payment": False, "slug": "wok-this-way"}
         )
         self.assertNotIn("dashboard_token", res.json())
         self.assertNotIn("stripe_account_id", res.json())

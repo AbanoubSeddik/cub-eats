@@ -24,11 +24,7 @@ from .services import create_invite, invite_link, revoke_invites
 
 
 class InviteCreateForm(forms.ModelForm):
-    valid_days = forms.IntegerField(
-        min_value=1,
-        label="Valid for (days)",
-        help_text="The link stops working after this many days, or once used.",
-    )
+    valid_days = forms.IntegerField(min_value=1)  # replaced in __init__ with settings-driven bounds
 
     class Meta:
         model = RestaurantInvite
@@ -36,9 +32,14 @@ class InviteCreateForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["valid_days"].initial = settings.RESTAURANT_INVITE_DEFAULT_DAYS
-        self.fields["valid_days"].max_value = settings.RESTAURANT_INVITE_MAX_DAYS
-        self.fields["valid_days"].validators.append(forms.validators.MaxValueValidator(settings.RESTAURANT_INVITE_MAX_DAYS))
+        # Built here (not as a class attribute) so the bounds follow settings.
+        self.fields["valid_days"] = forms.IntegerField(
+            min_value=1,
+            max_value=settings.RESTAURANT_INVITE_MAX_DAYS,
+            initial=settings.RESTAURANT_INVITE_DEFAULT_DAYS,
+            label="Valid for (days)",
+            help_text="The link stops working after this many days, or once used.",
+        )
 
 
 class InviteStatusFilter(admin.SimpleListFilter):
