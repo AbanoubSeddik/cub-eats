@@ -212,7 +212,7 @@ python manage.py migrate
 python manage.py seed_locations          # the 4 colleges + real drop-point coordinates/colours
 python manage.py seed_dev_restaurants    # extra dev restaurants (combine with your own via admin)
 python manage.py createsuperuser
-python manage.py runserver 0.0.0.0:8000  # Daphne serves HTTP + WebSocket
+python manage.py runserver 127.0.0.1:8000  # Daphne serves HTTP + WebSocket
 
 # 3. Frontends (each in its own terminal)
 cd frontend/student-app          && npm install && npm run dev   # :5173
