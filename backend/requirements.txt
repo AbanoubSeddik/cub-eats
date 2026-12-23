@@ -12,6 +12,9 @@ django-environ>=0.14,<1
 psycopg[binary]>=3.3.11,<4
 djangorestframework>=3.18.2,<3.19
 django-cors-headers>=4.9,<5
+# Admin login brute-force protection (lockout after repeated failures —
+# see settings AXES_* and CLAUDE.md's "Security hardening" section).
+django-axes>=8.3,<9
 
 # Real file uploads for Restaurant/MenuItem images (ImageField) — required
 # by Django's ImageField for validation/processing, not optional
