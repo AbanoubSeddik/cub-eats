@@ -1587,7 +1587,7 @@ food to a live shared cart.
   `display_name` = name or "Friend N"). Non-members get 404 on every member action.
   `GROUP_MAX_MEMBERS=10`, `GROUP_IDLE_EXPIRY_MINUTES=120` (swept in the existing scheduler thread +
   lazily on access; `expire_idle_groups` management command for cron), `GROUP_MAX_OPEN_HOSTED=3`,
-  `GROUP_MAX_CART_LINES=60`, `GROUP_MAX_LINE_QUANTITY=20`; throttles `group_create` 10/h,
+  `GROUP_MAX_CART_LINES=50` (was 60; clamped to `ORDER_MAX_LINES`), `GROUP_MAX_LINE_QUANTITY=20`; throttles `group_create` 10/h,
   `group_cart` 120/min; checkout uses the normal order-placement throttle on the host. No joins
   after lock/checkout.
 - **Dashboard/driver:** `OrderDashboardSerializer`/`DriverOrderSerializer` add
@@ -1665,7 +1665,7 @@ food to a live shared cart.
   `STRIPE_WEBHOOK_SECRET` and/or `STRIPE_CONNECT_WEBHOOK_SECRET`; **fails closed** (no usable secret,
   placeholder, missing/wrong/stale signature, malformed → 400). Idempotent via
   `ProcessedStripeEvent` (recorded in the handler's transaction). Handles `account.updated` (flags),
-  `payment_intent.succeeded` (reconcile stuck/failed capture → captured), `payment_intent.canceled`
+  `payment_intent.succeeded` (reconcile a stuck capture → captured; after a recorded failure → `capture_review`, see "Security hardening: payments & order input"), `payment_intent.canceled`
   (stuck release → cancelled; an authorization cancelled at Stripe while capture was expected →
   `capture_failed`).
 - **Report:** `online` is its own row with `collected_on_delivery=false`; an online order whose
@@ -1688,6 +1688,82 @@ food to a live shared cart.
 - **Open decisions:** default payment choice is still cash (Pay now listed first); platform absorbs
   Stripe's fee on credit-covered Pay-now orders; capture failure loses the fee; per-member split
   payment for groups not built; ESP32/printer stays in the backlog.
+
+## Security hardening: payments & order input
+
+**DONE** (audit findings H3, L6, M1, M3, M9 + an adversarial review of the Connect code). Base:
+`4fc02b0`.
+
+- **PaymentIntent creation (H3, card testing):** both intent endpoints (`payments/create-intent/`,
+  `groups/<code>/payment-intent/`) are student-token only and throttled per student
+  (`payment_intent`, `PAYMENT_INTENT_RATE_STUDENT`, default 10/h) **and** per IP
+  (`payment_intent_ip`, `PAYMENT_INTENT_RATE_IP`, 60/h — campus NAT; `apps/payments/throttling.py`,
+  keyed on `REMOTE_ADDR` unless `NUM_PROXIES` is set, so a spoofed `X-Forwarded-For` can't dodge it).
+  Metadata: `cubeats_student_id`, `cubeats_restaurant_id`, `cubeats_kind`, `cubeats_group_id`, and for
+  Pay now `cubeats_cart` (16-hex order-independent fingerprint of the priced lines). Placement
+  checks the PaymentAttempt (this student, kind, restaurant, group, server-recomputed amount) **and**
+  Stripe's copy, now including `metadata.cubeats_student_id == request.user`. Radar rules → HANDOFF §7.
+- **Double submit (L6):** a resubmit of a PaymentIntent that already became *this student's* order
+  returns that order (200, idempotent); a lost race (attempt already claimed / unique
+  `stripe_payment_reference`) → the winning order for the same student, else a clean 409
+  `payment_not_open`; someone else's used intent → 409. Idempotency keys on every mutating Stripe
+  call: create (`cubeats-pi-<student>-<uuid>` per checkout attempt), capture (`capture-<pi>`; admin
+  retry gets a fresh key since Stripe replays a key's first result incl. errors for 24 h), cancel
+  (`cancel-<pi>`), refund (`refund-<pi>`; admin refund a fresh key).
+- **Order input bounds (M1):** settings `ORDER_MAX_LINES=50`, `ORDER_MAX_LINE_QUANTITY=20`, notes
+  ≤ 200, `custom_address` ≤ 255, `payment_intent_id` ≤ 255, ids 1…2⁶³−1, lat/lng finite and within
+  ±90/±180 (`serializers.validate_coordinates` — `"NaN"` used to slip past the geofence). Applied to
+  `OrderItemInputSerializer` (solo orders, Pay-now intent carts, group create/add), the group line
+  PATCH and checkout serializers. `GROUP_MAX_CART_LINES`/`GROUP_MAX_LINE_QUANTITY` are clamped to the
+  order bounds (default 50/20, was 60) so a locked cart always passes checkout. All validation runs
+  before the Pay-now intent is created; at placement every failure releases the authorization, and
+  `orders.views.releasing_on_error` wraps solo + group placement so **any unexpected exception**
+  (pricing, verification, DB) also releases the hold before the 500.
+- **Referral farming (M3):** the reward (+1 credit each) is granted when the referee's first order
+  reaches `delivered` (in `_apply_transition`, `Referral` row-locked, `reward_granted` once), not at
+  placement. New `Order.referral_credit_used`; a consumed credit is restored (+1, exactly once — a
+  terminal status is reached once) when that order ends refused/cancelled/expired. Pay now + credit:
+  no application fee; cancel → hold released **and** credit restored. Migration `orders/0016`
+  (field + `capture_review` choice + backfill of still-`placed` 0-fee orders).
+- **No provider text in responses (M9):** every `stripe_client` exception message is our own fixed
+  text; Stripe's message is on `.provider_message` (logged at WARNING, stored in the admin-only
+  `payment_failure_reason`). Checkout errors carry a stable `code` (`payment_provider_error`,
+  `payment_not_found`, `payment_not_open`, `payment_mismatch`, `total_changed`,
+  `payment_not_confirmed`, `payment_already_used`, `online_payment_unavailable`, `amount_too_small`,
+  `credit_covers_fee`, `credit_race`, `payment_required`); dashboard Connect errors →
+  `payment_provider_error`/`not_connected`.
+- **Connect review fixes:** late `payment_intent.succeeded` after a recorded `capture_failed` no
+  longer flips to `captured` (the restaurant was told to collect at the door → possible double
+  collection) — it becomes **`capture_review`**: door collection stands (`amount_to_collect` = food
+  net, report row `online_capture_failed`), ERROR log, dashboard red "went through late — still
+  collect; CUB Eats will refund", driver "Payment failed — collect", student copy; admin refunds via
+  "Refund captured payment" (now allowed for `capture_review`). `payment_intent.*` events delivered in
+  a connected account's context are ignored; `account.updated` only for a known restaurant account,
+  ignored if `event.account` ≠ the object's id, and flags are **re-read from Stripe** (when a real key
+  is configured) so an out-of-order event can't resurrect stale flags. A crashing handler → bare 500
+  (no error text; idempotency row rolled back, so Stripe's retry reprocesses). Admin money actions
+  are permission-gated (retry capture: `change_order`; refund: superuser only — previously any
+  view-only staff could run them).
+- **Reviewed, no change needed:** signature verification fails closed and is constant-time (SDK),
+  300 s tolerance, replay → `ProcessedStripeEvent`; connected-account id is never taken from the
+  client; onboarding/login links act on `request.user` only; return/refresh URLs come from
+  `DASHBOARD_APP_BASE_URL` (no open redirect); price changes between intent and placement →
+  re-priced, mismatch → released + 402 `total_changed`; client secrets are only returned, never
+  logged.
+- **Frontends:** student `ApiError.code` + `friendlyCheckoutError` (429/502/400/409/`total_changed`
+  copy, nested DRF errors flattened); `capture_review` handled in all three apps (dashboard string
+  EN/DE/TR/AR, machine-drafted).
+- **Tests:** `apps/payments/tests/test_security_hardening.py` (42): anon → 401/403, per-student and
+  per-IP 429 (XFF spoof), group throttle, metadata/fingerprint, Stripe-side student binding, other
+  student's intent untouched, idempotency keys, double submit (IntegrityError race → 200 same order,
+  claimed attempt → 409), every M1 bound → 400 on solo/intent/group paths with the hold released,
+  raw `NaN` JSON, crashes in pricing/verification/order creation release the hold, referral
+  cancel/refuse/expire → no credits, delivered → +1/+1 once, credit restored ×3 + Pay-now credit,
+  no provider text (create/verify/Connect/capture), webhook capture_review / connected-context /
+  account.updated re-read + mismatch / crash-retry / malformed, admin action permissions.
+- **Open decisions:** per-IP rate 60/h is a guess for campus NAT; `capture_review` is resolved by a
+  manual admin refund (no automatic refund); other student's intent stays 402 (not 400) for
+  consistency with the existing payment errors; an idempotent resubmit returns 200 (not 201).
 
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
@@ -1727,7 +1803,8 @@ items). See "Group orders (shared cart)" above.
    zero history).
 3. **Referral mechanic, committed `19d2147`.** Unique auto-generated referral codes, applied at
    signup only (flagged UX decision — not retroactively appliable later), service-fee credit granted
-   to both sides on the referee's *first paid* order (not signup alone, avoiding free-signup abuse),
+   to both sides on the referee's *first paid* order (**now: first *delivered* order, and a consumed
+   credit is restored on refuse/cancel/expire — see "Security hardening: payments & order input"**) (not signup alone, avoiding free-signup abuse),
    self-referral blocked. New minimal `ProfileScreen` (referral code + share + credit balance),
    reachable from Layout's header. Checkout skips Stripe entirely when a credit covers the fee
    (struck-through price, bold "FREE", clear "Covered by your referral credit" copy — not silent).
