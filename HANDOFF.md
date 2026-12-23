@@ -262,7 +262,7 @@ were kept out of the committed code — they exist only as uncommitted local cha
 ## 7. Configuration and external accounts
 
 Keys in `.env.example`: Postgres/Redis, `DJANGO_*`, `STRIPE_*`, `TWILIO_*`, `VAPID_*`, order-expiry
-timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
+timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, `ANTHROPIC_API_KEY` + `MENU_IMPORT_*` (menu import), and the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
 `MAX_CUSTOM_LOCATION_DISTANCE_KM`). `.env` is gitignored and was **never committed**
 (verified against full git history before publishing).
 
@@ -272,6 +272,7 @@ timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`C
 | **Twilio Verify** | Integration is real and was verified against the live API, **but sending SMS requires paid account credit** — real OTP delivery has not been exercised. Until topped up, OTP-gated flows were tested by creating student sessions directly or by stubbing only the two Twilio-dependent calls. |
 | **VAPID (Web Push)** | Keys are generated locally (regenerate command in `.env.example`). Real browser-to-device delivery was not observable in the dev sandbox; the send pipeline was verified against the real FCM endpoint. |
 | **Photon / OSM tiles** | Free public services, fine at pilot scale. Both are one-line swaps to a dedicated/self-hosted provider if usage grows. |
+| **Anthropic API (Claude — menu import)** | `ANTHROPIC_API_KEY` (server-side secret, `.env` only; placeholder = the "Import menu from photo/PDF" feature is hidden). Never called for real yet — all 45 tests mock the client and the UI was live-verified with only the SDK client stubbed. Before onboarding restaurants: create a key at platform.claude.com, set a monthly spend limit there, run `python manage.py try_menu_import <photo/pdf>` on a real menu. ≈ $0.15–0.25 per typical import (Opus 5.5), capped at `MENU_IMPORT_DAILY_LIMIT` (10) per restaurant/day. Uploaded menu images are sent to Anthropic (not stored by us) — mention in the privacy policy. See `CLAUDE.md` → "Menu import from photo/PDF". |
 | **Apple Developer ($99/yr) / Google Play ($25)** | Not purchased. Needed for store distribution, native push and Live Activities. |
 
 **Stripe Connect manual test plan (test mode, Connect enabled):**
