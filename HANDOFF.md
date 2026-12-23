@@ -59,7 +59,7 @@ reversed.
 | **Auth (WebSockets)** | No credential in any WS URL: clients POST `/api/ws-tickets/…` with their bearer token for a single-use ≤60 s signed ticket, then connect with `?ticket=`. Origins checked (`WS_ALLOWED_ORIGINS`). Order detail + order socket only for the order's student or group members. See `CLAUDE.md` "Security hardening: tokens & realtime". |
 | **Hardware** | An ESP32 order-acceptance device (OLED, buttons, thermal printer) was designed, then **paused**. Not in this repo's scope. |
 | **Driver app** | Originally deferred → **later fully built** (4 stages). |
-| **Admin panel** | Founder-facing cross-restaurant admin/analytics **still deferred**. Only the *restaurant-manages-its-own-data* slice was built (Manage, History, Analytics tabs). Restaurant onboarding (creating a `Restaurant` row, issuing its token) still happens in Django admin. |
+| **Admin panel** | Restaurants manage their own data in the dashboard (Manage, History, Analytics, Report tabs). The founder-facing cross-restaurant view is now **built inside Django admin**: the **Founder metrics dashboard** (admin index → "Founder metrics"; staff login + `metrics.view_foundermetrics` permission, no public/DRF endpoint) — orders/day chart, new vs returning students, retention, per-restaurant table + CSV, WhatsApp-link funnel, group orders, slots, money incl. estimated Stripe fees, live health alerts. See `CLAUDE.md` → "Founder metrics dashboard". Restaurant onboarding still happens in Django admin. |
 | **PWA vs native** | Started as PWA ("zero install"). Later decided the **student app should be a real downloadable app** via **Capacitor** (needed for proper push + eventually iOS Live Activities). The restaurant dashboard stays web-only. Native push is **on hold** pending the paid Apple Developer account. |
 | **Push notifications** | Built real **Web Push (VAPID)** — free, no Apple account — which also fixed a gap: the old "out for delivery" notification only worked while the app was open. |
 | **Imagery** | Originally "no AI/stock photos". **Reversed by the founder:** AI-generated and Google-sourced images are allowed. The copyright risk of Google-sourced images was raised and **knowingly accepted**. |
@@ -416,7 +416,7 @@ logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announc
 - Driver GPS is **foreground-only** (a locked/backgrounded browser stops sharing); the Capacitor wrap
   of the driver app is the possible later upgrade. ETA is straight-line Haversine at an assumed
   12 km/h, not routed.
-- Restaurant onboarding and founder-facing metrics remain **Django-admin-only**.
+- Restaurant onboarding and the founder metrics dashboard are **Django-admin-only** (by design — reuses admin staff auth). Stripe fees on that page are an **estimate** (1.5 % + €0.25 per captured charge); the real figure is on the Stripe dashboard.
 - The legacy `image_url` text fields on `Restaurant`/`MenuItem`/`Bundle` still exist alongside the
   real `ImageField`s (kept for backward compatibility; the upload wins when both are set).
 - A few stale docstrings in `RestaurantAvatar.tsx` / `lib/identity.ts` still reference the old
@@ -433,7 +433,7 @@ logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announc
   Activities additionally needs a Swift Widget Extension + custom Capacitor plugin + APNs
   Live-Activity payloads — treat as its own multi-session effort.
 - **Group ordering / shared cart** (scoped design in `CLAUDE.md`).
-- Contact/support channel, lightweight ratings, founder-facing metrics view.
+- Contact/support channel, lightweight ratings. (Founder metrics view: **built** — see `CLAUDE.md` → "Founder metrics dashboard".)
 - **Custom location Stage 2:** richer downstream display. Custom pins work end-to-end today, but the
   dashboard card just shows the address and the driver app puts them in a synthetic "Custom
   locations" group (no per-pin colour/sorting like the fixed colleges get).
