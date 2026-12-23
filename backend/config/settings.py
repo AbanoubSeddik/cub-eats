@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
 ROOT_DIR = BASE_DIR.parent  # repo root
@@ -11,8 +12,22 @@ env_file = ROOT_DIR / ".env"
 if env_file.exists():
     environ.Env.read_env(str(env_file))
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-secret-key-change-me")
-DEBUG = env.bool("DJANGO_DEBUG", default=True)
+# Security / production hardening (H5): DEBUG is OFF unless explicitly
+# enabled (local dev sets DJANGO_DEBUG=True in .env — see .env.example),
+# and there is no fallback SECRET_KEY at all. The production-config system
+# check (apps/core/checks.py) additionally rejects weak/example keys,
+# placeholder credentials etc. whenever DEBUG is off.
+DEBUG = env.bool("DJANGO_DEBUG", default=False)
+# The env-configured value, kept separately because Django's test runner
+# forces settings.DEBUG = False at runtime — see apps/core/checks.py.
+DEBUG_CONFIGURED = DEBUG
+SECRET_KEY = env("DJANGO_SECRET_KEY", default="")
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY is not set. For local development copy .env.example to .env "
+        "(it contains a dev-only key); in production set a real random key "
+        "(python -c \"import secrets; print(secrets.token_urlsafe(64))\")."
+    )
 # 10.0.2.2 is the Android emulator's alias for the host machine's localhost
 # (its own loopback address maps to the emulator itself, not the host) — the
 # student app running inside the Capacitor Android emulator hits the backend
@@ -35,6 +50,9 @@ INSTALLED_APPS = [
     "channels",
     "rest_framework",
     "corsheaders",
+    # Admin login brute-force protection (lockout after repeated failures).
+    "axes",
+    "apps.core",
     "apps.locations",
     "apps.restaurants",
     "apps.students",
@@ -53,6 +71,15 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Must be last (django-axes docs): turns a locked-out login into a 429.
+    "axes.middleware.AxesMiddleware",
+]
+
+# django-axes: AxesStandaloneBackend must come first so a locked-out
+# username/IP pair is rejected before the password is even checked.
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -125,6 +152,9 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+# `manage.py collectstatic` target (admin CSS/JS) — served by the reverse
+# proxy/CDN in production, never by Django. Gitignored.
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Restaurant/MenuItem image uploads (see apps/restaurants/models.py). Served
 # via Django itself in dev (config/urls.py adds the static() helper only
@@ -133,17 +163,44 @@ STATIC_URL = "static/"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Upload limits (M4). Image uploads are validated + re-encoded in
+# apps/core/images.py (<= MAX_IMAGE_UPLOAD_BYTES, JPEG/PNG/WebP only, EXIF
+# stripped). DATA_UPLOAD_MAX_MEMORY_SIZE caps non-file request bodies
+# (JSON, form fields) — every real payload here is a few KB. Files larger
+# than FILE_UPLOAD_MAX_MEMORY_SIZE are spooled to a temp file instead of
+# RAM (Django's default 2.5 MB; kept explicit because that's exactly the
+# path that used to 500 — see the "M4" note in CLAUDE.md). The reverse
+# proxy should also cap the whole request (e.g. nginx client_max_body_size
+# 8m) so oversized bodies are rejected before reaching Django at all.
+MAX_IMAGE_UPLOAD_BYTES = env.int("MAX_IMAGE_UPLOAD_BYTES", default=5 * 1024 * 1024)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = int(2.5 * 1024 * 1024)
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
-    # No DEFAULT_THROTTLE_CLASSES here deliberately — throttling is opted
-    # into per-view (RequestOtpView, PlaceOrderView) via throttle_classes,
-    # not applied blanket-wide to every endpoint (colleges/restaurants/menu
-    # reads, dashboard actions, ... don't need it). Rates below are just the
-    # scope->rate lookup table those per-view throttle classes read from.
+    # Deny by default: a view that doesn't declare permission_classes is
+    # unreachable. Intentionally public views say AllowAny explicitly, and
+    # apps/core/tests/test_route_walk.py fails for any route that is
+    # reachable unauthenticated without being on its public allowlist.
+    "DEFAULT_PERMISSION_CLASSES": ["apps.core.permissions.DenyByDefault"],
+    # Coarse backstop on every endpoint (apps/core/throttling.py); views with
+    # their own throttle_classes (OTP, order placement, groups) replace it
+    # with their stricter scoped limit.
+    "DEFAULT_THROTTLE_CLASSES": [
+        "apps.core.throttling.AnonBurstThrottle",
+        "apps.core.throttling.PrincipalBurstThrottle",
+    ],
+    # How many reverse proxies sit in front of Django — DRF then takes the
+    # client IP from X-Forwarded-For accordingly. 0 = use REMOTE_ADDR only
+    # (a client-supplied X-Forwarded-For can't dodge throttles).
+    "NUM_PROXIES": env.int("TRUSTED_PROXY_COUNT", default=0),
     "DEFAULT_THROTTLE_RATES": {
+        # Generous: campus Wi-Fi puts many students behind few IPs, and the
+        # public menu endpoints are fetched unauthenticated.
+        "anon_burst": env("DRF_THROTTLE_ANON_RATE", default="600/min"),
+        "principal_burst": env("DRF_THROTTLE_PRINCIPAL_RATE", default="1200/min"),
         "otp_request": "3/hour",
         "order_placement": "10/hour",
         # Group orders (apps.groups): creating a group, and editing its
@@ -174,7 +231,9 @@ CORS_ALLOWED_ORIGINS = env.list(
         # frontend/driver-app (Driver flow Stage 3) — same reasoning as the
         # restaurant dashboard's own origin above, just a third dev server.
         "http://localhost:5175", "http://127.0.0.1:5175",
-        "capacitor://localhost", "http://localhost",
+        # Capacitor 8 serves the Android shell from https://localhost
+        # (older Capacitor: http://localhost) — both kept for dev.
+        "capacitor://localhost", "https://localhost", "http://localhost",
     ],
 )
 
@@ -432,6 +491,57 @@ DRIVER_APP_BASE_URL = env("DRIVER_APP_BASE_URL", default="http://localhost:5175"
 # ===========================================================================
 # END security hardening: tokens & realtime
 # ===========================================================================
+
+# =============================================================================
+# Security / production hardening (H5, M8) — see CLAUDE.md's "Security
+# hardening: settings, uploads, privacy" and HANDOFF §9's production
+# checklist. Everything below is either env-driven or only applies with
+# DEBUG off; apps/core/checks.py refuses to start a DEBUG=False process
+# whose config is still dev/placeholder.
+# =============================================================================
+
+# Django admin lives at this path (no leading slash, trailing slash
+# required). "admin/" is fine for dev; production must pick a non-default
+# path (cubeats.E011). Not a security boundary on its own — see HANDOFF §9
+# for IP allowlisting / 2FA.
+ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/").strip("/") + "/"
+
+# Same value DRF uses (REST_FRAMEWORK["NUM_PROXIES"]); axes needs it too so
+# admin lockouts key on the real client IP, not the proxy's.
+TRUSTED_PROXY_COUNT = REST_FRAMEWORK["NUM_PROXIES"]
+
+# django-axes: 5 failed admin logins for the same username *from the same
+# IP* lock that pair out for an hour (keying on the pair, not username
+# alone, so a stranger can't lock the founder out from elsewhere). Locked
+# requests get HTTP 429. Unlock early: `manage.py axes_reset_username <u>`.
+AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=5)
+AXES_COOLOFF_TIME = env.float("AXES_COOLOFF_HOURS", default=1.0)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_RESET_ON_SUCCESS = True
+AXES_IPWARE_PROXY_COUNT = TRUSTED_PROXY_COUNT or None
+AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"] if TRUSTED_PROXY_COUNT else ["REMOTE_ADDR"]
+
+# Privacy / retention (M8).
+# Restaurant History tab: student phone numbers on orders older than this
+# are masked and not searchable (active orders always show them in full).
+DASHBOARD_PHONE_VISIBLE_DAYS = env.int("DASHBOARD_PHONE_VISIBLE_DAYS", default=7)
+# purge_old_personal_data (run daily from cron): free-text personal data
+# (custom addresses/coordinates, item notes, decline messages, group-cart
+# notes) is wiped from orders older than this many months...
+PERSONAL_DATA_RETENTION_MONTHS = env.int("PERSONAL_DATA_RETENTION_MONTHS", default=6)
+# ...and it deletes every student session past its sliding expiry
+# (STUDENT_SESSION_TTL_DAYS above). Optional absolute cap on top: sessions
+# created more than this many days ago are deleted even if still in use
+# (forces a fresh OTP login). 0 = off (default).
+STUDENT_SESSION_MAX_AGE_DAYS = env.int("STUDENT_SESSION_MAX_AGE_DAYS", default=0)
+
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+if not DEBUG:
+    from config.security import production_security_settings
+
+    globals().update(production_security_settings(env))
 
 # ===========================================================================
 # BEGIN restaurant self-service onboarding (apps/onboarding). See CLAUDE.md

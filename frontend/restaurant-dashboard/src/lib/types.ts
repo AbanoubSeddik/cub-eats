@@ -37,6 +37,16 @@ export interface OrderDropPoint {
   block_label: string | null;
 }
 
+// DRF page-number pagination envelope (GET /api/dashboard/orders/ — see
+// apps/core/pagination.HistoryPagination). Pages are requested by number;
+// `next` is only an "is there more" flag.
+export interface Paginated<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
 export interface Order {
   id: number;
   order_number: string;
@@ -75,6 +85,10 @@ export interface Order {
   cancelled_at: string | null;
   expired_at: string | null;
   student_phone_number: string;
+  // Only on history rows (GET /api/dashboard/orders/): true when the order
+  // is older than DASHBOARD_PHONE_VISIBLE_DAYS and the number above has
+  // been masked server-side (privacy — see PRIVACY_NOTES.md).
+  student_phone_masked?: boolean;
   // Null for a student who hasn't set one yet (existing students from
   // before this field existed, or one who skipped/hasn't reached the
   // signup name step) — see the backend's Student.name docstring.

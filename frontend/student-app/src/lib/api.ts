@@ -6,6 +6,7 @@ import type {
   CreatePaymentIntentResponse,
   Order,
   OrderHistoryEntry,
+  Paginated,
   OtpVerifyResponse,
   PaymentConfigResponse,
   PaymentMethod,
@@ -276,7 +277,12 @@ export const api = {
   cancelOrder: (token: string, orderId: number) =>
     request<Order>(`/api/orders/${orderId}/cancel/`, { method: "POST", headers: authHeader(token) }),
 
-  getOrderHistory: (token: string) => request<OrderHistoryEntry[]>("/api/orders/mine/", { headers: authHeader(token) }),
+  // Paginated, most recent first (20 per page by default, max 100).
+  getOrderHistory: (token: string, page = 1, pageSize?: number) =>
+    request<Paginated<OrderHistoryEntry>>(
+      `/api/orders/mine/?page=${page}${pageSize ? `&page_size=${pageSize}` : ""}`,
+      { headers: authHeader(token) },
+    ),
 
   getPushConfig: () => request<PushConfigResponse>("/api/push/config/"),
 

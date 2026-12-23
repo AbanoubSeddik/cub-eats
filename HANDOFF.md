@@ -257,9 +257,19 @@ Known residual: 4 moderate npm findings in student-app (`glob`/`minimatch` via
 `vite-plugin-pwa → workbox-build`, build-time only; npm's only "fix" is a downgrade of
 vite-plugin-pwa to 1.1.0).
 
-**Important:** `runserver` also starts the order-expiry background thread. If Daphne is ever run
-directly instead, expiry will not run — use the `expire_stale_orders` management command from a
-cron/scheduler (see §9).
+**Important:** `runserver` also starts the background sweep thread (escalation SMS, order expiry,
+idle-group expiry, abandoned-authorization release). If Daphne is ever run directly instead, none
+of those run — schedule the management commands instead (cron table in §9, "Production checklist").
+
+**Settings are fail-closed (security hardening):** `DJANGO_DEBUG` defaults to **False** and there is
+**no default `DJANGO_SECRET_KEY`** — `.env.example` carries explicit dev-only values for both, so a
+fresh `cp .env.example .env` keeps working. With `DJANGO_DEBUG=False`, a system check refuses to
+start the process while the config still looks like dev (weak key, placeholders, localhost CORS,
+default admin path — see §9). Admin is at `DJANGO_ADMIN_URL` (default `admin/` locally); 5 failed
+admin logins for one username from one IP lock that pair out for an hour (`python manage.py
+axes_reset` to clear). Test suite: `python manage.py test` (364 tests incl. a route walk that fails if
+any endpoint is reachable unauthenticated without being on its public allowlist —
+`apps/core/tests/test_route_walk.py`).
 
 ### Testing on real phones / with friends (tunnels)
 Cloudflare quick tunnels worked well (`brew install cloudflared`,
@@ -276,8 +286,12 @@ were kept out of the committed code — they exist only as uncommitted local cha
 ## 7. Configuration and external accounts
 
 Keys in `.env.example`: Postgres/Redis, `DJANGO_*`, `STRIPE_*`, `TWILIO_*`, `VAPID_*`, order-expiry
-timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
-`MAX_CUSTOM_LOCATION_DISTANCE_KM`). `.env` is gitignored and was **never committed**
+timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
+`MAX_CUSTOM_LOCATION_DISTANCE_KM`), and the security/privacy block: `DJANGO_ADMIN_URL`,
+`TRUSTED_PROXY_COUNT`, `DJANGO_SECURE_*` (proxy SSL header, SSL redirect, HSTS ramp),
+`DJANGO_CSRF_TRUSTED_ORIGINS`, `DRF_THROTTLE_*_RATE`, `AXES_*`, `MAX_IMAGE_UPLOAD_BYTES`,
+`DASHBOARD_PHONE_VISIBLE_DAYS`, `PERSONAL_DATA_RETENTION_MONTHS`, `STUDENT_SESSION_MAX_AGE_DAYS`
+(production values: §9 checklist). `.env` is gitignored and was **never committed**
 (verified against full git history before publishing).
 
 | Service | Status |
@@ -336,8 +350,9 @@ timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`C
 - Admin: the "Refund captured payment" action is superuser-only; "Retry capture" needs change
   permission on orders. Filter `payment_status = capture_review` daily until volumes justify alerts.
 
-⚠️ `DJANGO_SECRET_KEY` defaults to `dev-secret-key-change-me` and `DJANGO_DEBUG` to `True` in
-`.env.example` — both must be changed for any shared/production deployment.
+⚠️ `.env.example`'s `DJANGO_SECRET_KEY`/`DJANGO_DEBUG=True` are **dev-only**. There is no longer a
+code default for either; a `DJANGO_DEBUG=False` process with the example key (or any other dev
+leftover) refuses to start — see §9's production checklist.
 
 ---
 
@@ -366,15 +381,12 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
 ## 9. Known gaps, risks and open items
 
 ### Must-do before a real launch
-1. **There is no automated test suite** (zero tracked test files). All confidence is from manual /
-   scripted live verification. Adding tests — at least around the state machine, order placement
-   validation, refund flow, and serializers' scoping — is the highest-value engineering task.
+1. **Test suite exists now** (`python manage.py test`, 364 tests) — keep it green; the route walk
+   (`apps/core/tests/test_route_walk.py`) must be updated consciously for every new public endpoint.
 2. **GDPR privacy policy** — real phone numbers + payments from EU students; needed before pilot.
+   `PRIVACY_NOTES.md` lists processors, data flows and retention as input (not legal advice).
 3. **Top up Twilio**, verify a real OTP end-to-end; do the manual Stripe click-through.
-4. **Production deployment** — none exists. Decide hosting; run Daphne/ASGI properly, and move the
-   order-expiry sweep to a scheduler (the in-process thread only starts under `runserver`). Set
-   real `SECRET_KEY`, `DEBUG=False`, tighten `ALLOWED_HOSTS`/CORS, serve media from real storage
-   (uploads currently go to local `backend/media/`, which is gitignored).
+4. **Production deployment** — none exists yet. Follow the **Production checklist** below.
 5. **Stripe business verification** (German legal entity) before real payouts/charges.
 6. **Orphaned charges (historical):** the new authorize-then-capture flow closes this class of bug
    (unused authorizations are released and swept). Before the custom-location payment fix, a charge could succeed while order
@@ -405,12 +417,86 @@ logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announc
 6. After deploy, run `python manage.py report_duplicate_students` and merge any reported
    duplicates by hand (report only — it never merges).
 
+### Production checklist (do all of this before the first real user)
+
+**Environment** (the `cubeats.E0xx` system check enforces the starred items whenever
+`DJANGO_DEBUG=False` — the process won't start until they're right; `python manage.py check --deploy`
+shows the full list from a dev machine):
+- ★ `DJANGO_DEBUG=False`; ★ `DJANGO_SECRET_KEY` = `python -c "import secrets; print(secrets.token_urlsafe(64))"`,
+  stored in the host's secret store, never in git.
+- ★ `DJANGO_ALLOWED_HOSTS` = the API hostname only (no `*`).
+- ★ `CORS_ALLOWED_ORIGINS` = the deployed `https://` student/dashboard/driver origins +
+  `capacitor://localhost,https://localhost` (native student app). No `http://`/localhost dev origins.
+- ★ `STUDENT_APP_BASE_URL`, `DASHBOARD_APP_BASE_URL` = real `https://` origins.
+- ★ Real Stripe/Twilio/VAPID values (no placeholders). `sk_test_` only warns (W006) — fine for a
+  closed test-mode pilot.
+- ★ `DJANGO_ADMIN_URL` = a non-guessable path, e.g. `ops-<random>/`.
+- Behind a TLS-terminating proxy: `DJANGO_SECURE_PROXY_SSL_HEADER=True` (only if the proxy
+  overwrites `X-Forwarded-Proto`) and `TRUSTED_PROXY_COUNT=1` (else rate limits and admin
+  lockouts all key on the proxy's IP; W012 warns).
+- HSTS: starts at `DJANGO_SECURE_HSTS_SECONDS=3600`. After a week of clean HTTPS raise to 86400, then
+  604800, then 31536000; only then, if every subdomain is HTTPS, `..._INCLUDE_SUBDOMAINS=True`
+  and finally `..._PRELOAD=True` + hstspreload.org submission (hard to undo). Until then
+  `check --deploy` reports exactly two accepted warnings: security.W005 and W021.
+- `DJANGO_CSRF_TRUSTED_ORIGINS` only if the admin is served from another origin.
+
+**Process layout**
+- ASGI server: `daphne -b 127.0.0.1 -p 8000 config.asgi:application` (or bound to the private
+  container network) behind nginx/Caddy/a managed LB doing TLS. Never publish Daphne/Postgres/Redis
+  ports publicly.
+- Proxy: cap request bodies (`client_max_body_size 8m;` in nginx — uploads are validated at 5 MB
+  in Django, this stops bigger bodies earlier), pass `X-Forwarded-For`/`X-Forwarded-Proto`, forward
+  WebSocket upgrades for `/ws/`.
+- `python manage.py migrate` on deploy (`restaurants/0016` refuses to run if any menu item/bundle
+  has a price ≤ 0 or a deal an invalid discount — it lists the rows; fix them in admin first).
+- `python manage.py collectstatic` and serve `STATIC_ROOT` from the proxy/CDN (admin CSS).
+- **Scheduled jobs** — the in-process sweep thread only runs under `runserver`. With Daphne, run
+  these from cron / a systemd timer / a k8s CronJob (all idempotent, safe to overlap):
+  ```
+  * * * * *  python manage.py escalate_unaccepted_orders     # missed-order SMS (needs <= 1 min cadence)
+  * * * * *  python manage.py expire_stale_orders            # placed > ORDER_EXPIRY_MINUTES -> expired
+  */5 * * * * python manage.py expire_idle_groups            # idle group carts
+  */5 * * * * python manage.py release_abandoned_authorizations  # card holds that never became orders
+  17 3 * * *  python manage.py purge_old_personal_data       # retention (see PRIVACY_NOTES.md)
+  ```
+  (cron's 1-minute floor makes expiry/escalation up to ~60 s later than the thread's 30 s; if that
+  matters, run one small worker process that loops `run_sweeps_once()` instead.) Alert on non-zero
+  exits.
+
+**Media serving** (restaurant/menu photos): don't serve `MEDIA_ROOT` through Django (it only does so
+under DEBUG). Use object storage (S3-compatible bucket via `django-storages`, or the proxy serving
+the directory) on a **separate cookie-less hostname** (e.g. `media.eats.example`), with
+`X-Content-Type-Options: nosniff`, the stored `Content-Type` (`image/jpeg|png|webp` — uploads are
+re-encoded server-side so the content always matches), and `Content-Disposition: inline` for images
+(`attachment` for anything else). Bucket stays private with public read only on that prefix, or
+signed URLs — never a world-writable bucket. Back the directory/bucket up.
+
+**Admin access** — the admin is the most powerful surface (refunds, tokens, all PII):
+- Restrict it at the proxy to known IPs/VPN (e.g. nginx `location /ops-xxxx/ { allow <ip>; deny all; }`),
+  or put it behind an access proxy (Cloudflare Access / Tailscale) — strongly recommended.
+- Strong unique superuser password; only the founder gets `is_superuser`.
+- 2FA: not built in (decision: `django-otp` needs device enrollment + an admin-site swap, and
+  getting it wrong locks the only admin out — IP allowlisting/an access proxy gives more for less
+  at pilot scale). If the admin must be internet-reachable, add `django-otp` + TOTP first.
+- django-axes lockout is on (5 failures per username+IP → 1 h, `manage.py axes_reset_username <u>`).
+
+**After deploy, verify**: `curl -I https://api…/api/health/` → 200; `curl -I http://api…/api/colleges/`
+→ 301 to https; response has `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`; `/admin/` → 404; an anonymous `GET /api/dashboard/queue/` → 401/403; a 404
+page shows no URL list.
+
 ### Deliberate gaps / flagged decisions
 - ~~A referral credit is not restored if the order it covered is later cancelled~~ — **closed**: a
   consumed credit is restored when its order ends refused/cancelled/expired, and the referral reward
   is now granted on the referee's first **delivered** order (not first placed — that was farmable).
 - **Reorder skips bundle lines** rather than reconstructing them.
-- Order history and analytics endpoints are **unpaginated** (fine at pilot scale).
+- Order histories (student + dashboard) are **paginated** (20/page, "Show older orders"); the
+  analytics/report endpoints are bounded by their time window and stay unpaginated.
+- Restaurant History masks a student's phone on orders older than `DASHBOARD_PHONE_VISIBLE_DAYS`
+  (7) and stops matching phone searches beyond that; names stay visible. Admin is unaffected.
+- Image uploads via **Django admin** are size/format-validated but **not re-encoded** (EXIF is only
+  stripped on the dashboard API path) — founder-only path; re-upload through the dashboard if a
+  photo might carry GPS.
 - Only **one active Deal per restaurant** at a time (overlaps rejected at creation).
 - Bundle windows are a **one-time manual window**, not recurring.
 - Driver GPS is **foreground-only** (a locked/backgrounded browser stops sharing); the Capacitor wrap
