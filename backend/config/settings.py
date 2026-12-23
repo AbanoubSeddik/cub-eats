@@ -61,6 +61,8 @@ INSTALLED_APPS = [
     "apps.groups",
     "apps.metrics",
     "apps.restaurants.menu_import",
+
+    "apps.feedback",
 ]
 
 MIDDLEWARE = [
@@ -600,4 +602,41 @@ READY_TIME_PUSH_MIN_INTERVAL_SECONDS = env.int("READY_TIME_PUSH_MIN_INTERVAL_SEC
 REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["ready_time_adjust"] = env("READY_TIME_ADJUST_RATE", default="30/min")
 # ===========================================================================
 # END prep time & estimated arrival
+
+# ===========================================================================
+# BEGIN ratings & problem reports (apps/feedback). See CLAUDE.md "Ratings &
+# problem reports". Appended block so it merges cleanly.
+# ===========================================================================
+# A rating can be given up to this many days after delivery, and changed
+# for this many hours after it was first given.
+FEEDBACK_RATING_WINDOW_DAYS = env.int("FEEDBACK_RATING_WINDOW_DAYS", default=7)
+FEEDBACK_RATING_EDIT_HOURS = env.int("FEEDBACK_RATING_EDIT_HOURS", default=24)
+# "Problem with my order": up to this many hours after delivery, or — for
+# "never arrived" only — once an order has been out for delivery this long.
+FEEDBACK_REPORT_WINDOW_HOURS = env.int("FEEDBACK_REPORT_WINDOW_HOURS", default=48)
+FEEDBACK_NEVER_ARRIVED_MINUTES = env.int("FEEDBACK_NEVER_ARRIVED_MINUTES", default=45)
+# Abuse limits: open reports per student at once, reports per order ever.
+FEEDBACK_MAX_OPEN_REPORTS_PER_STUDENT = env.int("FEEDBACK_MAX_OPEN_REPORTS_PER_STUDENT", default=2)
+FEEDBACK_MAX_REPORTS_PER_ORDER = env.int("FEEDBACK_MAX_REPORTS_PER_ORDER", default=2)
+# Admin flags a reporter with at least this many reports in the last
+# FEEDBACK_FLAG_WINDOW_DAYS days.
+FEEDBACK_FLAG_REPORTS_THRESHOLD = env.int("FEEDBACK_FLAG_REPORTS_THRESHOLD", default=3)
+FEEDBACK_FLAG_WINDOW_DAYS = env.int("FEEDBACK_FLAG_WINDOW_DAYS", default=90)
+FEEDBACK_MAX_CREDITS_PER_REPORT = env.int("FEEDBACK_MAX_CREDITS_PER_REPORT", default=3)
+FEEDBACK_ANALYTICS_WINDOW_DAYS = env.int("FEEDBACK_ANALYTICS_WINDOW_DAYS", default=30)
+# Photos: size cap (checked before decoding), pixel cap (decompression
+# bombs), long-edge downscale. Stored outside MEDIA_ROOT — never public.
+FEEDBACK_PHOTO_MAX_BYTES = env.int("FEEDBACK_PHOTO_MAX_BYTES", default=5 * 1024 * 1024)
+FEEDBACK_PHOTO_MAX_PIXELS = env.int("FEEDBACK_PHOTO_MAX_PIXELS", default=40_000_000)
+FEEDBACK_PHOTO_MAX_EDGE = env.int("FEEDBACK_PHOTO_MAX_EDGE", default=2000)
+FEEDBACK_PRIVATE_MEDIA_ROOT = env("FEEDBACK_PRIVATE_MEDIA_ROOT", default=str(BASE_DIR / "private_media"))
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update(
+    {
+        "feedback_rating": env("FEEDBACK_RATING_RATE", default="30/hour"),
+        "feedback_report": env("FEEDBACK_REPORT_RATE", default="5/hour"),
+        "feedback_read": env("FEEDBACK_READ_RATE", default="300/hour"),
+    }
+)
+# ===========================================================================
+# END ratings & problem reports
 # ===========================================================================

@@ -28,6 +28,7 @@ class FakeStripe:
         self.calls = []
         self.fail_capture = False
         self.fail_cancel = False
+        self.fail_refund = False
         # An exception instance to raise from PaymentIntent.create /
         # .retrieve / Account.create (provider-error tests).
         self.fail_create = None
@@ -99,6 +100,8 @@ class FakeStripe:
     def refund_create(self, **params):
         self.calls.append(("refund.create", params))
         self._key("refund.create", params)
+        if self.fail_refund:
+            raise stripe.error.InvalidRequestError("Refund failed", param=None)
         refund = SimpleNamespace(id=f"re_fake_{next(self._ids)}", **{k: v for k, v in params.items() if k != "api_key"})
         self.refunds.append(refund)
         return refund

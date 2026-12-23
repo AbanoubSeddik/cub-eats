@@ -5,6 +5,7 @@ import type { Order, OrderStatus } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { HistoryOrderRow } from "../components/HistoryOrderRow";
 import { Button, Input } from "../components/ui";
+import type { OrderFeedbackIndex } from "../lib/feedback";
 
 // Every status a past order can end up in — DashboardOrderHistoryView only
 // ever returns these (see its own DASHBOARD_HISTORY_STATUSES), so the
@@ -28,6 +29,7 @@ export function HistoryScreen() {
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<OrderFeedbackIndex>({});
 
   // Debounced — same 300ms pattern as the student app's address search
   // (lib/photon.ts, via LocationPickerScreen) — avoids firing a request on
@@ -49,6 +51,13 @@ export function HistoryScreen() {
     }, 300);
     return () => clearTimeout(timer);
   }, [auth, query, statusFilter, t]);
+
+  // Ratings/problem categories for the listed orders (best-effort — the
+  // list renders without them). Capped at the endpoint's 200 ids.
+  useEffect(() => {
+    if (!auth || orders.length === 0) return;
+    api.getOrderFeedback(auth.token, orders.slice(0, 200).map((o) => o.id)).then(setFeedback).catch(() => {});
+  }, [auth, orders]);
 
   if (!auth) return null;
 
@@ -106,7 +115,7 @@ export function HistoryScreen() {
       ) : (
         <div className="space-y-2">
           {orders.map((order) => (
-            <HistoryOrderRow key={order.id} order={order} />
+            <HistoryOrderRow key={order.id} order={order} feedback={feedback[String(order.id)]} />
           ))}
           {orders.some((o) => o.student_phone_masked) && (
             <p className="text-xs text-navy/40 pt-1">{t("history.phoneMaskedHint")}</p>

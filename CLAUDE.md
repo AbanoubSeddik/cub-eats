@@ -2425,6 +2425,113 @@ choosing a prep time; everyone downstream sees the resulting ready time and an a
   pushed to the student (the tracking screen already updates live; adding a push would double up
   with the existing "Out for delivery" one).
 
+## Ratings & problem reports
+
+**DONE.** With pay-now live, students need a complaint path that isn't a card chargeback. New app
+`apps/feedback/` (models, `services.py` = all rules, `analytics.py` = all aggregates, `images.py`,
+`admin.py`, tests in `tests/` — 61). Settings: one appended block at the end of `config/settings.py`
+(`FEEDBACK_*`). Migration `feedback/0001_initial`. Shared-file edits are small: `INSTALLED_APPS` +
+`config/urls.py` include, `stripe_client.refund_payment(amount_cents=None)` (partial refunds),
+`fake_stripe.FakeStripe.fail_refund`, a "Satisfaction" section in `apps/metrics`, `.gitignore`
+(`backend/private_media/`).
+
+- **Rating** (`OrderRating`, unique per order+student): 👍/👎, quick tags (👍 `fast`/`tasty`/
+  `friendly_driver`; 👎 `late`/`cold`/`wrong_item`/`missing_item`/`rude` — validated per value),
+  comment ≤ 300. Only on `delivered` orders, creatable for `FEEDBACK_RATING_WINDOW_DAYS` (7) after
+  delivery, editable for `FEEDBACK_RATING_EDIT_HOURS` (24) after it was first given (then 409
+  `rating_locked`). **Group orders (decided): every member may rate; the payer's rating is "the
+  order rating"** — the only one restaurants, Analytics and founder metrics count. Members' ratings
+  are visible in admin only.
+- **Problem report** (`ProblemReport` + `ProblemReportItem`): categories missing items (order lines
+  + qty ≤ line qty, required), wrong item (lines optional), cold/damaged, never arrived, charged
+  incorrectly, other. Description ≤ 1000, optional photo. Allowed on `delivered` orders within
+  `FEEDBACK_REPORT_WINDOW_HOURS` (48) of delivery, and on `out_for_delivery` orders older than
+  `FEEDBACK_NEVER_ARRIVED_MINUTES` (45) — "never arrived" only. **One open report per order**
+  (row lock + partial unique index), at most `FEEDBACK_MAX_REPORTS_PER_ORDER` (2) ever, at most
+  `FEEDBACK_MAX_OPEN_REPORTS_PER_STUDENT` (2) open per student (429). Payer and group members may
+  report; others see "someone in your group already reported", never the other member's text.
+  Status open → resolved (`refund_full` / `refund_partial` / `credit` / `ask_restaurant` /
+  `no_action`) or rejected, with a founder note shown to the student verbatim.
+- **Photos** (`images.sanitize_photo`): ≤ `FEEDBACK_PHOTO_MAX_BYTES` (5 MB; the view also refuses a
+  larger `Content-Length` with 413 before parsing), format from the decoded bytes (JPEG/PNG/WebP;
+  filename/Content-Type ignored), pixel cap, `verify()`, `exif_transpose`, re-encoded with
+  `image.info` cleared → EXIF/GPS/ICC/XMP and trailing bytes gone; long edge ≤ 2000; random name.
+  **Stored outside MEDIA_ROOT** (`FEEDBACK_PRIVATE_MEDIA_ROOT`, default `backend/private_media/`,
+  storage has no URL at all) and served only by the staff admin view
+  `<admin>/feedback/problemreport/<id>/photo/` (view permission, nosniff, `no-store`, sandbox CSP).
+  At the time this was written the codebase had **no** shared upload validator; a parallel
+  hardening branch adds `apps/core/images.py` with the same rules — swap to it after merging.
+- **API** (student token, `orders.access` → others 404, no token 401; restaurant token → 401):
+  `GET /api/orders/<id>/feedback/` (my rating, can-rate, tags, can-report + allowed categories, my
+  reports with resolution message, order lines), `PUT /api/orders/<id>/rating/` (201 create / 200
+  edit), `POST /api/orders/<id>/problem-reports/` (multipart; `items` = JSON string),
+  `GET /api/feedback/mine/` (compact index for History). Throttles `feedback_rating` 30/h,
+  `feedback_report` 5/h, `feedback_read` 300/h. Restaurant: `GET /api/dashboard/feedback/?order_ids=…`
+  (≤ 200; payer rating value+tags and latest report category/status — **never comment, description
+  or photo**; other restaurants' ids silently absent) and `GET /api/dashboard/analytics/feedback/`.
+- **Founder resolution (Django admin → Ratings & problem reports).** List filters: status, category,
+  age (<24 h / 1–3 d / >3 d), restaurant, **frequent reporter** (≥ `FEEDBACK_FLAG_REPORTS_THRESHOLD`
+  (3) reports in `FEEDBACK_FLAG_WINDOW_DAYS` (90) — red ⚑ column). Detail: order lines, payment
+  method/status, "€X of €Y captured online can still be refunded", photo, refund attempts. **Resolve
+  this report** page: refund / credit / resolved by restaurant / no action / reject. Needs change
+  permission; **refund is superuser-only** (checked in the view *and* `services.refund_report`).
+  Never automatic.
+  - **Refund** (pay-now or fee-only intents that are `captured`/`capture_review` only): cap =
+    `online_amount` − pending/succeeded `ProblemRefund`s, and 0 once the order-level refund is
+    pending/succeeded. Commit-then-side-effect: a PENDING `ProblemRefund` (unique idempotency key
+    `cubeats-problem-refund-<report>-<uuid>`, so it already counts against the cap) commits before
+    `stripe_client.refund_payment(amount_cents=…)`; Connect charges keep `reverse_transfer` +
+    `refund_application_fee` — **Stripe reverses the transfer and the fee proportionally** for a
+    partial refund (decided: restaurant and platform share a partial refund pro rata). Failure → row
+    FAILED + reason, ERROR log, report stays open (retry gets a new key). Success is recorded in its
+    own transaction before the report closes; a refund that brings the total to `online_amount`
+    also sets `Order.refund_status=succeeded` so the existing "Refund captured payment" action and
+    the money metrics see it. The existing full-refund action on a partially refunded order refunds
+    the remainder (Stripe semantics).
+  - **Credit (decided: reuse the referral credit)** — +1…`FEEDBACK_MAX_CREDITS_PER_REPORT` (3) on
+    the reporter's `free_service_fee_credits`, so checkout spends/restores it exactly like a
+    referral credit. Cash/card-on-delivery orders: refund is not offered (the food money never went
+    through the platform) — credit, or "resolved by the restaurant" with a required note.
+  - Reject / "by the restaurant" need a note. **Push on resolution** after commit to the reporter,
+    gated on `order_status_notifications` ("Order updates").
+- **Student app:** `OrderFeedbackPanel` on the tracking screen for delivered (and long
+  out-for-delivery) orders — "How was it?" 👍/👎 (Navy-solid selection, not green/red), tag chips,
+  comment counter, Change within 24 h; report status cards ("We're looking into it" / resolution
+  message); "Problem with my order" (or "Order never arrived?") sheet with category grid, item
+  quantity steppers, description, photo (client type/size pre-check). History rows: quick 👍/👎
+  (value-only rating), "You rated it 👍", report status link to `/orders/:id#feedback`.
+  `lib/api.ts` `request()` now omits the JSON Content-Type for `FormData`.
+- **Dashboard:** History rows show 👍/👎 + localized tags and "Problem: <category> · <status>";
+  Analytics gains a "Student satisfaction" card (% 👍 last `FEEDBACK_ANALYTICS_WINDOW_DAYS` (30) days
+  by `delivered_at`, rated-of-delivered, top complaint categories, top 👎 tags). Rejected reports
+  don't count. Strings under `feedback.*` in EN/DE/TR/AR (machine-drafted; counts use `{{n}}`, no
+  plurals).
+- **Founder metrics:** "Satisfaction & problem reports" table per restaurant (orders placed in the
+  period): delivered, rated, coverage, 👍 share, reports, report rate (reports / delivered), top 3
+  categories. Not in the CSV export.
+- **Tests:** authz (owner/member/other → 404, no token/bad/restaurant token → 401), windows
+  (7 d rating, 24 h edit, 48 h report + configurable, never-arrived threshold), one-per-order,
+  per-order/per-student caps, throttles, bounds, item validation, photo (EXIF/GPS bytes gone, PNG/WebP,
+  SVG/GIF/truncated rejected, size/pixel caps, 413 pre-parse, downscale, no public URL), refunds via
+  `FakeStripe` (partial amount/cap, idempotency keys, Connect flags, failure recorded + retry, pending
+  counts, superuser-only, cash not refundable, fee-only, capture_review), credit, reject, push +
+  opt-out, admin pages/filters/flag/permissions/photo view, restaurant analytics and founder
+  metrics against hand-computed fixtures (module docstrings).
+- **Verified live** (127.0.0.1:8133/5345/5346, own DB `cubeats_feat_feedback`, headless Chrome over
+  CDP, only the Stripe SDK stubbed in-process by a launcher outside the repo): rated a delivered
+  order 👍 Fast+Tasty with a comment; filed "missing items — 1× Fries" with a 1200×900 JPEG carrying
+  EXIF/GPS (stored file: no EXIF, `SpyCam` bytes gone, random name, outside media); History showed
+  the rating and report status; admin list/filters, detail with the photo rendered, cash report
+  resolved with 1 credit; a pay-now report refunded €7.50 after a €99 attempt was rejected ("At most
+  €18.75"); student tracking showed both resolution messages; dashboard History/Analytics in
+  EN/DE/TR/AR (RTL); founder metrics section. Push send path ran (skipped: no VAPID key locally).
+  **Not verified:** real Stripe partial refund with transfer reversal; real push delivery.
+- **Open decisions:** payer-only order rating; pro-rata split of partial refunds between
+  restaurant and platform (alternative: `refund_application_fee=False` so the restaurant bears it);
+  report window measured from `delivered_at`; rejected reports excluded from restaurant numbers;
+  no restaurant notification/reply channel for reports; no auto-escalation of old open reports
+  (use the age filter daily); credit goes to the reporter (a group member can receive it).
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only
@@ -2435,7 +2542,7 @@ changes.
 
 - Contact/support channel (even a simple email link) — currently zero in-app way to reach the
   founder if something goes wrong with a real order.
-- Lightweight ratings (thumbs-up/down or simple stars post-delivery).
+- ~~Lightweight ratings~~ — **BUILT**, see "Ratings & problem reports".
 - ~~Founder-facing metrics view~~ — **BUILT**, see "Founder metrics dashboard".
 
 **Group ordering / shared cart — BUILT** (scoped-down version: one payer, contributor-tagged

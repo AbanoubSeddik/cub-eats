@@ -463,5 +463,42 @@
     "saved": "Kaydedildi.",
     "loadError": "Hazırlık süresi yüklenemedi.",
     "saveError": "Kaydedilemedi. Tekrar deneyin."
+  },
+  "feedback": {
+    "thumbsUp": "Beğendi",
+    "thumbsDown": "Beğenmedi",
+    "problemReported": "Sorun: {{category}}",
+    "problemStatus": {
+      "open": "açık",
+      "resolved": "çözüldü",
+      "rejected": "reddedildi"
+    },
+    "tags": {
+      "fast": "Hızlı",
+      "tasty": "Lezzetli",
+      "friendly_driver": "Güler yüzlü kurye",
+      "late": "Geç",
+      "cold": "Soğuk",
+      "wrong_item": "Yanlış ürün",
+      "missing_item": "Eksik ürün",
+      "rude": "Kaba"
+    },
+    "categories": {
+      "missing_items": "Eksik ürünler",
+      "wrong_item": "Yanlış ürün",
+      "cold_damaged": "Soğuk veya hasarlı",
+      "never_arrived": "Hiç gelmedi",
+      "charged_incorrectly": "Yanlış ücretlendirme",
+      "other": "Diğer"
+    },
+    "analyticsTitle": "Öğrenci memnuniyeti",
+    "thumbsUpRate": "Beğeni",
+    "ratedOf": "Teslim edilen {{delivered}} siparişten {{rated}} tanesi puanlandı",
+    "noRatings": "Bu dönemde henüz puanlama yok.",
+    "topComplaints": "En sık şikayetler",
+    "noComplaints": "Bu dönemde bildirilen sorun yok.",
+    "complaintCount": "{{n}}×",
+    "downTags": "👎 puanlamalarda en sık",
+    "loadError": "Memnuniyet verileri yüklenemedi."
   }
 }

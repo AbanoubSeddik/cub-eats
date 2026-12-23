@@ -1,0 +1,39 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:feedback_problemreport_changelist' %}">Problem reports</a> &rsaquo;
+  <a href="{{ change_url }}">#{{ report.pk }}</a> &rsaquo; Resolve
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <p><b>{{ report.get_category_display }}</b> — reported by {{ report.reporter }} on {{ report.created_at }}</p>
+  {% if report.description %}<blockquote style="white-space:pre-wrap">{{ report.description }}</blockquote>{% endif %}
+  {% if report.items.all %}<p>Items: {% for i in report.items.all %}{{ i.quantity }}× {{ i.order_item.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {{ summary }}
+
+  {% if not can_refund %}
+    <p class="help">{% if is_cash_or_card %}Cash/card on delivery order: the food money never went through the platform, so it can't be refunded here. Grant a credit, or ask the restaurant to settle it with the student and record that below.{% else %}Nothing captured online for this order — refunds aren't possible.{% endif %}</p>
+  {% elif not is_superuser %}
+    <p class="help">Refunds can only be issued by a superuser (€{{ refundable }} refundable).</p>
+  {% else %}
+    <p class="help">Refund goes to the student's card via Stripe. For a Pay-now order the restaurant transfer and the platform fee are reversed proportionally. At most €{{ refundable }}.</p>
+  {% endif %}
+
+  <form method="post">{% csrf_token %}
+    {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <fieldset class="module aligned">
+      {% for field in form %}
+        <div class="form-row">
+          {{ field.errors }}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+        </div>
+      {% endfor %}
+    </fieldset>
+    <div class="submit-row"><input type="submit" class="default" value="Apply"></div>
+  </form>
+</div>
+{% endblock %}

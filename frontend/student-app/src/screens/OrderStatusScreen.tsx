@@ -14,6 +14,7 @@ import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
 import { DeliveredBanner } from "../components/DeliveredBanner";
 import { DriverMap } from "../components/DriverMap";
+import { OrderFeedbackPanel } from "../components/OrderFeedbackPanel";
 
 // Shared by the cancelled/expired/refused terminal screens — same honest,
 // state-driven money copy in every case, just the surrounding framing
@@ -358,6 +359,12 @@ export function OrderStatusScreen() {
         <button onClick={() => setConfirmingCancel(true)} className="w-full text-center text-sm text-diversity-red font-medium py-2">
           Cancel order
         </button>
+      )}
+
+      {/* Rating + "Problem with my order" (apps/feedback) — delivered, or
+          out for delivery long enough to report "never arrived". */}
+      {token && (order.status === "delivered" || order.status === "out_for_delivery") && (
+        <OrderFeedbackPanel token={token} orderId={order.id} orderStatus={order.status} />
       )}
 
       <Sheet open={confirmingCancel} onClose={() => setConfirmingCancel(false)} title="Cancel this order?">

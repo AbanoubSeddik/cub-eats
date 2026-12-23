@@ -463,5 +463,42 @@
     "saved": "Saved.",
     "loadError": "Couldn't load the prep time.",
     "saveError": "Couldn't save. Try again."
+  },
+  "feedback": {
+    "thumbsUp": "Thumbs up",
+    "thumbsDown": "Thumbs down",
+    "problemReported": "Problem: {{category}}",
+    "problemStatus": {
+      "open": "open",
+      "resolved": "resolved",
+      "rejected": "rejected"
+    },
+    "tags": {
+      "fast": "Fast",
+      "tasty": "Tasty",
+      "friendly_driver": "Friendly driver",
+      "late": "Late",
+      "cold": "Cold",
+      "wrong_item": "Wrong item",
+      "missing_item": "Missing item",
+      "rude": "Rude"
+    },
+    "categories": {
+      "missing_items": "Missing items",
+      "wrong_item": "Wrong item",
+      "cold_damaged": "Cold or damaged",
+      "never_arrived": "Never arrived",
+      "charged_incorrectly": "Charged incorrectly",
+      "other": "Other"
+    },
+    "analyticsTitle": "Student satisfaction",
+    "thumbsUpRate": "Thumbs up",
+    "ratedOf": "{{rated}} of {{delivered}} delivered orders rated",
+    "noRatings": "No ratings yet in this period.",
+    "topComplaints": "Top complaints",
+    "noComplaints": "No problems reported in this period.",
+    "complaintCount": "{{n}}×",
+    "downTags": "Most common in 👎 ratings",
+    "loadError": "Couldn't load satisfaction data."
   }
 }

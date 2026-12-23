@@ -489,6 +489,23 @@ signed URLs — never a world-writable bucket. Back the directory/bucket up.
 `X-Frame-Options: DENY`; `/admin/` → 404; an anonymous `GET /api/dashboard/queue/` → 401/403; a 404
 page shows no URL list.
 
+### Support & disputes (ratings + problem reports)
+Students rate delivered orders (👍/👎 + tags) and report problems ("Problem with my order", 48 h
+after delivery; "never arrived" after 45 min out for delivery) with an optional photo. The founder
+resolves them in **Django admin → Ratings & problem reports** (detail → *Resolve this report*):
+refund (superuser only, Stripe, pay-now/captured orders only, bounded by what's refundable,
+partial allowed), service-fee credit, "resolved by the restaurant" (cash/card orders), no action, or
+reject. Nothing is refunded automatically. Routine:
+1. Daily: filter **status = open**, sort by age; check **Reporter = flagged** (≥3 reports / 90 days)
+   before refunding.
+2. A failed refund leaves the report open with the Stripe reason in "Problem refunds" — retry or
+   pick another resolution.
+3. Prefer resolving in-app over chargebacks: a chargeback on a pay-now order also costs the dispute
+   fee. Respond to any Stripe dispute with the report + photo from admin.
+4. Photos live in `backend/private_media/` (not public, not in git) — include it in backups and in
+   the data-retention/GDPR notes.
+5. Not built: restaurant-side notification/reply for reports, founder alerts for old open reports.
+
 ### Deliberate gaps / flagged decisions
 - ~~A referral credit is not restored if the order it covered is later cancelled~~ — **closed**: a
   consumed credit is restored when its order ends refused/cancelled/expired, and the referral reward
@@ -531,7 +548,7 @@ page shows no URL list.
   Activities additionally needs a Swift Widget Extension + custom Capacitor plugin + APNs
   Live-Activity payloads — treat as its own multi-session effort.
 - **Group ordering / shared cart** (scoped design in `CLAUDE.md`).
-- Contact/support channel, lightweight ratings. (Founder metrics view: **built** — see `CLAUDE.md` → "Founder metrics dashboard".)
+- Contact/support channel. (Ratings + "Problem with my order": **built** — see §9 "Support & disputes" and `CLAUDE.md` → "Ratings & problem reports".) (Founder metrics view: **built** — see `CLAUDE.md` → "Founder metrics dashboard".)
 - **Custom location Stage 2:** richer downstream display. Custom pins work end-to-end today, but the
   dashboard card just shows the address and the driver app puts them in a synthetic "Custom
   locations" group (no per-pin colour/sorting like the fixed colleges get).
