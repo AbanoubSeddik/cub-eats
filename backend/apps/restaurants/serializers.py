@@ -1,8 +1,28 @@
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.core.images import sanitize_image_upload
+
 from .models import Bundle, BundleItem, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
+
+
+MIN_PRICE = Decimal("0.01")
+
+
+def _sanitized_image(value):
+    """Shared validate_image for the dashboard write serializers (M4): size
+    cap, real JPEG/PNG/WebP only, re-encoded without EXIF/GPS under a
+    random name — see apps/core/images.py. None/absent passes through."""
+    if not value:
+        return value
+    try:
+        return sanitize_image_upload(value)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages)
 
 
 def resolve_image_url(request, image_field, legacy_url):
@@ -34,6 +54,10 @@ class DashboardMenuItemWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = MenuItem
         fields = ["name", "price", "is_available", "image"]
+        extra_kwargs = {"price": {"min_value": MIN_PRICE}}
+
+    def validate_image(self, value):
+        return _sanitized_image(value)
 
 
 class MenuItemSerializer(serializers.ModelSerializer):
@@ -285,6 +309,10 @@ class DashboardBundleWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Bundle
         fields = ["name", "price", "is_available", "starts_at", "ends_at", "image", "items"]
+        extra_kwargs = {"price": {"min_value": MIN_PRICE}}
+
+    def validate_image(self, value):
+        return _sanitized_image(value)
 
     def to_internal_value(self, data):
         # An empty string from the dashboard's datetime-local input means

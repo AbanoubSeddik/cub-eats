@@ -127,7 +127,11 @@ class DashboardMenuItemsView(APIView):
         # exempts. Defaulting here (before validation) keeps "new item ⇒
         # available" true regardless of content type, while still letting
         # an explicit is_available in the payload override it either way.
-        data = request.data.copy()
+        # plain_request_data, NOT request.data.copy(): QueryDict.copy() is a
+        # deepcopy, and a deepcopy of a TemporaryUploadedFile (any upload
+        # above FILE_UPLOAD_MAX_MEMORY_SIZE, i.e. an ordinary phone photo)
+        # raises "cannot pickle 'BufferedRandom'" -> HTTP 500 (M4).
+        data = plain_request_data(request.data)
         data.setdefault("is_available", True)
         serializer = DashboardMenuItemWriteSerializer(data=data)
         serializer.is_valid(raise_exception=True)
@@ -173,6 +177,21 @@ class DashboardMenuItemDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def plain_request_data(data):
+    """A shallow, plain-dict view of request.data: one value per key (the
+    last one, exactly what QueryDict[key]/.get() return — no field on these
+    serializers is multi-valued), uploaded files passed by reference.
+
+    Two reasons, both real bugs: (1) QueryDict.copy() deep-copies, and
+    deep-copying a TemporaryUploadedFile (uploads > 2.5 MB) crashes with
+    "cannot pickle 'BufferedRandom'"; (2) a plain dict has no getlist(), so
+    DRF stops treating the payload as HTML form input (see
+    _parse_bundle_items' docstring for the ListSerializer quirk)."""
+    if hasattr(data, "getlist"):
+        return {key: data.get(key) for key in data}
+    return dict(data)
+
+
 def _parse_bundle_items(data):
     """Bundle create/update always goes through multipart (an image may be
     attached, same posture as menu items) — a nested list-of-objects field
@@ -201,7 +220,7 @@ def _parse_bundle_items(data):
             return None
     else:
         parsed = items
-    plain = {key: data[key] for key in data}
+    plain = plain_request_data(data)
     plain["items"] = parsed
     return plain
 
@@ -221,7 +240,7 @@ class DashboardBundlesView(APIView):
         return Response(BundleSerializer(bundles, many=True, context={"request": request}).data)
 
     def post(self, request):
-        data = _parse_bundle_items(request.data.copy())
+        data = _parse_bundle_items(request.data)  # builds a plain dict itself — no .copy() (see plain_request_data)
         if data is None:
             return Response({"items": "Invalid items payload."}, status=status.HTTP_400_BAD_REQUEST)
         # Same DRF multipart-checkbox quirk as DashboardMenuItemsView.post —
@@ -250,7 +269,7 @@ class DashboardBundleDetailView(APIView):
         bundle = self.get_scoped_bundle(request, pk)
         if bundle is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        data = _parse_bundle_items(request.data.copy())
+        data = _parse_bundle_items(request.data)  # builds a plain dict itself — no .copy() (see plain_request_data)
         if data is None:
             return Response({"items": "Invalid items payload."}, status=status.HTTP_400_BAD_REQUEST)
         serializer = DashboardBundleWriteSerializer(bundle, data=data, partial=True, context={"restaurant": request.user})
