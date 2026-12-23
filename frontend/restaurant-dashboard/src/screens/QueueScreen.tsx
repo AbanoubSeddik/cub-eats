@@ -7,6 +7,7 @@ import { OrderCard } from "../components/OrderCard";
 import { DraggableOrderCard } from "../components/DraggableOrderCard";
 import { DriverZone } from "../components/DriverZone";
 import { DriversMap, type DriverPin } from "../components/DriversMap";
+import { formatSlot, groupBySlot } from "../lib/slotTime";
 
 // A driver sends a position roughly every 5s while active (see the driver
 // app) — 20s (4x that) tolerates a couple of missed/delayed sends without
@@ -183,6 +184,10 @@ export function QueueScreen() {
 
   const activeDriverPins = Object.values(driverPins);
 
+  // Slot sub-headers only appear once at least one live order is
+  // scheduled — a restaurant that never sets up slots sees no change.
+  const hasScheduled = orders.some((o) => o.scheduled_for);
+
   return (
     <>
       <p className="text-xs text-navy/40 flex items-center gap-1.5 mb-3">
@@ -196,11 +201,21 @@ export function QueueScreen() {
       <section className="mb-6">
         <h2 className="text-label text-navy/50 mb-2">{t("queue.sections.newOrders")}</h2>
         {newOrders.length === 0 && !error && <p className="text-sm text-navy/35 py-4">{t("queue.empty.noNewOrders")}</p>}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {newOrders.map((order) => (
-            <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
-          ))}
-        </div>
+        {/* Grouped by delivery slot: ASAP first, then each batched slot
+            soonest-first, each under its own header — so a 19:00 batch
+            reads as one unit to cook, not interleaved with ASAP orders.
+            With no scheduled orders this renders exactly as before (one
+            un-headed group). */}
+        {groupBySlot(newOrders).map((group) => (
+          <div key={group.scheduledFor ?? "asap"} className="mb-3">
+            {hasScheduled && <SlotHeader scheduledFor={group.scheduledFor} count={group.orders.length} />}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {group.orders.map((order) => (
+                <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -223,19 +238,24 @@ export function QueueScreen() {
             {unassignedConfirmed.length === 0 ? (
               <p className="text-sm text-navy/35 py-4 text-center">{t("queue.empty.nothingWaitingOnDriver")}</p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-1 xl:grid-cols-2">
-                {unassignedConfirmed.map((order) => (
-                  <DraggableOrderCard
-                    key={order.id}
-                    order={order}
-                    isDragging={draggedOrderId === order.id}
-                    onDragStart={() => setDraggedOrderId(order.id)}
-                    onDragEnd={() => setDraggedOrderId(null)}
-                    onUpdated={handleUpdated}
-                    onRemoved={handleRemoved}
-                  />
-                ))}
-              </div>
+              groupBySlot(unassignedConfirmed).map((group) => (
+                <div key={group.scheduledFor ?? "asap"} className="mb-3 last:mb-0">
+                  {hasScheduled && <SlotHeader scheduledFor={group.scheduledFor} count={group.orders.length} />}
+                  <div className="grid gap-3 sm:grid-cols-1 xl:grid-cols-2">
+                    {group.orders.map((order) => (
+                      <DraggableOrderCard
+                        key={order.id}
+                        order={order}
+                        isDragging={draggedOrderId === order.id}
+                        onDragStart={() => setDraggedOrderId(order.id)}
+                        onDragEnd={() => setDraggedOrderId(null)}
+                        onUpdated={handleUpdated}
+                        onRemoved={handleRemoved}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))
             )}
           </div>
         </section>
@@ -283,5 +303,15 @@ export function QueueScreen() {
         )}
       </section>
     </>
+  );
+}
+
+function SlotHeader({ scheduledFor, count }: { scheduledFor: string | null; count: number }) {
+  const { t } = useTranslation();
+  return (
+    <p className="text-sm font-semibold text-navy mb-1.5">
+      {scheduledFor ? formatSlot(scheduledFor, t) : t("schedule.asap")}
+      <span className="font-normal text-navy/50"> · {t("schedule.ordersInSlot", { count })}</span>
+    </p>
   );
 }

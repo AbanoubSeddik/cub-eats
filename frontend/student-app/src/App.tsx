@@ -14,6 +14,7 @@ import { ProfileScreen } from "./screens/ProfileScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { RestaurantLinkScreen } from "./screens/RestaurantLinkScreen";
 import { StatsScreen } from "./screens/StatsScreen";
+import { GroupScreen } from "./screens/GroupScreen";
 import { DesignSystemDemo } from "./dev/DesignSystemDemo";
 
 function App() {
@@ -56,6 +57,12 @@ function App() {
           <Route path="/r/:slug" element={<RestaurantLinkScreen />} />
           <Route path="/orders/:id/confirmed" element={<OrderConfirmedScreen />} />
           <Route path="/orders/:id" element={<OrderStatusScreen />} />
+
+          {/* Group orders (shared cart). /g/:code is the share link — under
+              RequireAuth, so a logged-out friend goes through OTP login
+              and is returned here afterwards (LoginScreen's `from`). */}
+          <Route path="/g/:code" element={<GroupScreen />} />
+          <Route path="/g/:code/checkout" element={<CheckoutScreen />} />
         </Route>
       </Route>
     </Routes>

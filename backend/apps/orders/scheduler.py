@@ -64,6 +64,19 @@ def run_sweeps_once():
         # thread inside a running process.
         logger.exception("Order-expiry sweep failed")
 
+    # Idle group orders (apps.groups) ride on the same thread rather than a
+    # second one — same "one idempotent periodic query" workload. Separate
+    # try so a failure in one sweep never skips the others. Local import:
+    # apps.groups depends on this app, not the other way round.
+    try:
+        from apps.groups.services import expire_idle_groups
+
+        expired_groups = expire_idle_groups()
+        if expired_groups:
+            logger.info("Group-order sweep: expired %s idle group(s)", expired_groups)
+    except Exception:
+        logger.exception("Group-order idle sweep failed")
+
 
 def _sweep_loop():
     while True:

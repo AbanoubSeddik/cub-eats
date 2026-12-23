@@ -12,7 +12,7 @@ from apps.students.models import Student
 from apps.students.push import send_push_to_students
 
 from .authentication import DashboardTokenAuthentication
-from .models import Bundle, Deal, DiscountType, Driver, MenuItem, Restaurant
+from .models import Bundle, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
 from .serializers import (
     ActiveDealSerializer,
@@ -20,6 +20,9 @@ from .serializers import (
     DashboardAlertSettingsSerializer,
     DashboardBundleWriteSerializer,
     DashboardDealWriteSerializer,
+    DashboardDeliverySlotWriteSerializer,
+    DeliverySlotSerializer,
+    SlotOccurrenceSerializer,
     DashboardMenuItemWriteSerializer,
     DealSerializer,
     DriverSerializer,
@@ -30,6 +33,7 @@ from .serializers import (
     RestaurantMenuSerializer,
     get_active_deal,
 )
+from .slots import upcoming_slot_occurrences
 
 
 def _format_happy_hour_window(starts_at, ends_at):
@@ -447,3 +451,65 @@ class DashboardAlertSettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(self._payload(request.user))
+
+
+class RestaurantSlotsView(APIView):
+    """GET /api/restaurants/<id>/slots/ — public: the restaurant's currently
+    orderable delivery-slot occurrences (today/tomorrow, cutoff not yet
+    passed), soonest first. Empty list when the restaurant has no active
+    slots — the student app then just doesn't show a time picker (ASAP
+    only, exactly the pre-slots behaviour)."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        if not Restaurant.objects.filter(pk=pk).exists():
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(SlotOccurrenceSerializer(upcoming_slot_occurrences(pk), many=True).data)
+
+
+class DashboardDeliverySlotsView(APIView):
+    """GET/POST /api/dashboard/slots/ — the authenticated restaurant's own
+    recurring slots (active and inactive alike — staff need to re-enable
+    one). Same shape/scoping as DashboardDriversView."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        return Response(DeliverySlotSerializer(request.user.delivery_slots.all(), many=True).data)
+
+    def post(self, request):
+        serializer = DashboardDeliverySlotWriteSerializer(data=request.data, context={"restaurant": request.user})
+        serializer.is_valid(raise_exception=True)
+        slot = serializer.save(restaurant=request.user)
+        return Response(DeliverySlotSerializer(slot).data, status=status.HTTP_201_CREATED)
+
+
+class DashboardDeliverySlotDetailView(APIView):
+    """PATCH/DELETE /api/dashboard/slots/<id>/ — 404-not-403 cross-restaurant
+    scoping, same as every other Manage-tab resource. Editing or deleting a
+    slot never moves an already-placed order: Order.scheduled_for is a
+    snapshot and Order.delivery_slot is SET_NULL."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get_scoped_slot(self, request, pk):
+        return DeliverySlot.objects.filter(pk=pk, restaurant=request.user).first()
+
+    def patch(self, request, pk):
+        slot = self.get_scoped_slot(request, pk)
+        if slot is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        serializer = DashboardDeliverySlotWriteSerializer(slot, data=request.data, partial=True, context={"restaurant": request.user})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(DeliverySlotSerializer(slot).data)
+
+    def delete(self, request, pk):
+        slot = self.get_scoped_slot(request, pk)
+        if slot is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        slot.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

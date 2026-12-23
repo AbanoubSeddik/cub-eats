@@ -21,7 +21,7 @@ class OrderStatusEventInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("order_number", "restaurant", "student", "status", "payment_method", "refund_status", "placed_at")
+    list_display = ("order_number", "restaurant", "student", "status", "payment_method", "refund_status", "scheduled_for", "placed_at")
     # refund_status here is the whole point: a failed auto-refund (Stripe
     # outage, etc.) needs to be findable so it can be issued manually — see
     # apps/orders/services.py's _attempt_refund.
@@ -29,7 +29,7 @@ class OrderAdmin(admin.ModelAdmin):
     search_fields = ("order_number", "student__phone_number")
     readonly_fields = (
         "order_number", "placed_at", "confirmed_at", "out_for_delivery_at", "delivered_at", "refused_at",
-        "cancelled_at", "expired_at", "refund_status", "stripe_refund_reference",
+        "cancelled_at", "expired_at", "refund_status", "stripe_refund_reference", "scheduled_for",
         # Written only by services.escalate_unaccepted_orders (idempotency
         # marker) — editing it by hand would re-arm or suppress the SMS.
         "escalation_sms_sent_at",

@@ -1,4 +1,4 @@
-import type { AlertSettings, Bundle, DailyReport, Deal, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
+import type { AlertSettings, Bundle, DailyReport, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -222,4 +222,16 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ alert_phone: alertPhone }),
     }),
+
+  // Recurring delivery slots (Manage tab). PATCH is partial, same as every
+  // other Manage resource.
+  listSlots: (token: string) => request<DeliverySlot[]>(token, "/api/dashboard/slots/"),
+
+  createSlot: (token: string, data: { time: string; cutoff_minutes: number }) =>
+    request<DeliverySlot>(token, "/api/dashboard/slots/", { method: "POST", body: JSON.stringify(data) }),
+
+  updateSlot: (token: string, id: number, changes: Partial<{ time: string; cutoff_minutes: number; is_active: boolean }>) =>
+    request<DeliverySlot>(token, `/api/dashboard/slots/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }),
+
+  deleteSlot: (token: string, id: number) => request<void>(token, `/api/dashboard/slots/${id}/`, { method: "DELETE" }),
 };

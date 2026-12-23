@@ -52,20 +52,29 @@ class InvalidTransitionError(Exception):
     pass
 
 
-def _build_order_item(order, sellable, quantity, notes):
+def _build_order_item(order, sellable, quantity, notes, contributor=None):
     """Builds one (unsaved) OrderItem for place_order()'s bulk_create —
     branches on whether this line is a Bundle or a plain MenuItem. Both
     snapshot name/price the same way (see OrderItem's docstring); a bundle
     additionally freezes is_bundle=True and a bundle_items_snapshot of its
     constituents (quantity here is how many whole bundles, not
-    per-constituent — see place_order's own docstring)."""
+    per-constituent — see place_order's own docstring).
+
+    `contributor` is a (Student, display_name) pair for a group-order line
+    (see apps.groups), None for a solo order — snapshotted onto the line."""
+    contributor_fields = (
+        {"contributor": contributor[0], "contributor_name": contributor[1]} if contributor else {}
+    )
     if isinstance(sellable, Bundle):
         snapshot = [{"name": bi.menu_item.name, "quantity": bi.quantity} for bi in sellable.bundle_items.all()]
         return OrderItem(
             order=order, bundle=sellable, name=sellable.name, price=sellable.price, quantity=quantity, notes=notes,
-            is_bundle=True, bundle_items_snapshot=snapshot,
+            is_bundle=True, bundle_items_snapshot=snapshot, **contributor_fields,
         )
-    return OrderItem(order=order, menu_item=sellable, name=sellable.name, price=sellable.price, quantity=quantity, notes=notes)
+    return OrderItem(
+        order=order, menu_item=sellable, name=sellable.name, price=sellable.price, quantity=quantity, notes=notes,
+        **contributor_fields,
+    )
 
 
 class NoCreditAvailableError(Exception):
@@ -81,6 +90,7 @@ class NoCreditAvailableError(Exception):
 def place_order(
     *, student, restaurant_id, drop_point_id, custom_lat, custom_lng, custom_address,
     payment_method, items, stripe_payment_reference, service_fee_amount, consume_credit=False,
+    delivery_slot=None, scheduled_for=None,
 ):
     """The only place an Order is created. `student` is the authenticated
     Student (resolved by the view via StudentTokenAuthentication). `items`
@@ -92,7 +102,15 @@ def place_order(
     docstring). `notes` is a free-text per-item customization (e.g. "no
     onions"), None if not given — bundles don't currently support per-item
     notes (out of this feature's scope), but the field is threaded through
-    harmlessly either way.
+    harmlessly either way. A line may carry an optional 4th element,
+    `contributor` — a (Student, display_name) pair, only for group orders
+    (apps.groups.services.checkout_group), snapshotted onto the OrderItem.
+
+    `delivery_slot`/`scheduled_for`: both None for ASAP (the default), or
+    the DeliverySlot and its concrete occurrence datetime, already
+    re-validated (belongs to the restaurant, active, not past cutoff) by
+    the caller via restaurants.slots.resolve_slot_occurrence — this just
+    snapshots scheduled_for onto the order.
 
     `drop_point_id` XOR (`custom_lat`/`custom_lng`) — already validated
     mutually-exclusive, and a custom location already geofence-checked, by
@@ -127,8 +145,8 @@ def place_order(
     # counts toward the same food subtotal as any menu item — Deal doesn't
     # distinguish the two, it just discounts whatever the order's food
     # total comes to.
-    items = list(items)
-    food_subtotal = sum((sellable.price * quantity for sellable, quantity, notes in items), Decimal("0"))
+    items = [tuple(entry) if len(entry) == 4 else (*entry, None) for entry in items]
+    food_subtotal = sum((sellable.price * quantity for sellable, quantity, _notes, _contributor in items), Decimal("0"))
     deal = Deal.objects.filter(restaurant_id=restaurant_id, starts_at__lte=timezone.now(), ends_at__gte=timezone.now()).first()
     discount_amount = deal.compute_discount(food_subtotal) if deal else Decimal("0")
 
@@ -145,9 +163,14 @@ def place_order(
         deal=deal,
         deal_title=deal.title if deal else "",
         discount_amount=discount_amount,
+        delivery_slot=delivery_slot,
+        scheduled_for=scheduled_for,
     )
 
-    OrderItem.objects.bulk_create([_build_order_item(order, sellable, quantity, notes) for sellable, quantity, notes in items])
+    OrderItem.objects.bulk_create([
+        _build_order_item(order, sellable, quantity, notes, contributor)
+        for sellable, quantity, notes, contributor in items
+    ])
 
     OrderStatusEvent.objects.create(order=order, from_status=None, to_status=OrderStatus.PLACED, actor=OrderActor.STUDENT)
 

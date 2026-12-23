@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { Elements } from "@stripe/react-stripe-js";
 import { useCart, cartLineId } from "../context/CartContext";
@@ -9,15 +9,37 @@ import { api, ApiError } from "../lib/api";
 import { computeDiscountCents, formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
+import { DeliveryTimePicker } from "../components/DeliveryTimePicker";
+import { slotPayload, type SlotChoice } from "../lib/slotTime";
 import { StepProgress } from "../components/StepProgress";
 import { Button, Card } from "../components/ui";
 import { useTheme } from "../context/ThemeContext";
-import type { ActiveDeal, PaymentConfigResponse } from "../lib/types";
+import type { ActiveDeal, GroupState, PaymentConfigResponse } from "../lib/types";
+import { groupDropOffLabel } from "./GroupScreen";
 
 const STEP_LABELS = ["Payment method", "Service fee"];
 
+/** One line of the read-only order summary — built from either the solo
+ * cart or a locked group cart, so the rest of checkout (payment method,
+ * service-fee payment) is literally the same code for both. */
+interface SummaryLine {
+  key: string;
+  quantity: number;
+  name: string;
+  price: string;
+  isBundle: boolean;
+  constituents: string | null;
+  notes: string;
+  contributor: string | null;
+}
+
 export function CheckoutScreen() {
   const cart = useCart();
+  // Group-order mode: /g/:code/checkout (host only, cart locked). Items,
+  // restaurant and drop-off come from the group; payment is identical.
+  const { code: groupCode } = useParams<{ code: string }>();
+  const groupMode = !!groupCode;
+  const [group, setGroup] = useState<GroupState | null>(null);
   const { theme } = useTheme();
   const { selected } = useDeliveryLocation();
   const { auth } = useAuth();
@@ -25,6 +47,8 @@ export function CheckoutScreen() {
 
   const [step, setStep] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  // null = ASAP (default). See DeliveryTimePicker.
+  const [slot, setSlot] = useState<SlotChoice>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkout, setCheckout] = useState<{ clientSecret: string; stripePromise: Promise<Stripe | null> } | null>(null);
@@ -40,16 +64,36 @@ export function CheckoutScreen() {
   const orderPlacedRef = useRef(false);
 
   const cartEmpty = cart.lines.length === 0 || !cart.restaurant;
+  const restaurant = groupMode ? (group?.restaurant ?? null) : cart.restaurant;
+
+  // Group mode: load the group; bounce back to its screen unless we're the
+  // host of a locked cart (the server enforces this regardless).
+  useEffect(() => {
+    if (!groupMode || !auth || !groupCode) return;
+    api
+      .getGroup(auth.token, groupCode)
+      .then((result) => {
+        if (!result.is_member || !result.me?.is_host || result.status !== "locked") {
+          navigate(`/g/${groupCode}`, { replace: true });
+          return;
+        }
+        setGroup(result);
+        if (result.delivery_slot_id && result.scheduled_for) {
+          setSlot({ slot_id: result.delivery_slot_id, scheduled_for: result.scheduled_for, cutoff_at: "" });
+        }
+      })
+      .catch(() => navigate(`/g/${groupCode}`, { replace: true }));
+  }, [groupMode, groupCode, auth, navigate]);
 
   // Drop-off is now chosen at its own dedicated step before checkout (see
   // CLAUDE.md's Login -> Restaurant -> Drop off -> Checkout flow) — a
   // direct/deep link to /checkout with no drop-off chosen yet bounces there
   // instead of into an editable step within checkout itself.
   useEffect(() => {
-    if (orderPlacedRef.current) return;
+    if (orderPlacedRef.current || groupMode) return;
     if (cartEmpty) navigate("/restaurants", { replace: true });
     else if (!selected) navigate("/drop-off", { replace: true });
-  }, [cartEmpty, selected, navigate]);
+  }, [cartEmpty, selected, navigate, groupMode]);
 
   useEffect(() => {
     if (!auth) return;
@@ -60,16 +104,17 @@ export function CheckoutScreen() {
   // fee only). Mirrors CartScreen's same fetch, since a student can reach
   // Checkout directly from Cart without this component ever having seen
   // the deal before.
+  const restaurantId = restaurant?.id;
   useEffect(() => {
-    if (!cart.restaurant) {
+    if (!restaurantId) {
       setActiveDeal(null);
       return;
     }
     api
-      .getActiveDeal(cart.restaurant.id)
+      .getActiveDeal(restaurantId)
       .then((r) => setActiveDeal(r.active_deal))
       .catch(() => setActiveDeal(null));
-  }, [cart.restaurant]);
+  }, [restaurantId]);
 
   // Step 2 (index 1, the last step) starts the Stripe PaymentIntent as soon
   // as it's reached, instead of behind its own extra "continue to payment"
@@ -111,10 +156,47 @@ export function CheckoutScreen() {
   // RequireAuth already guarantees `auth` is set for every route this
   // screen can be reached from — this is a type-narrowing check for
   // `auth.token` below, not a real redirect path.
-  if (cartEmpty || !selected || !auth) return null;
+  if (!auth) return null;
+  if (groupMode ? !group : cartEmpty || !selected) return null;
+
+  const summaryLines: SummaryLine[] = group
+    ? group.lines.map((line) => ({
+        key: `g${line.id}`,
+        quantity: line.quantity,
+        name: line.name,
+        price: line.unit_price,
+        isBundle: line.kind === "bundle",
+        constituents: line.bundle_items.length ? line.bundle_items.map((i) => `${i.quantity}× ${i.name}`).join(", ") : null,
+        notes: line.notes,
+        contributor: group.members.find((m) => m.id === line.member_id)?.display_name ?? null,
+      }))
+    : cart.lines.map((line) => ({
+        key: cartLineId(line),
+        quantity: line.quantity,
+        name: line.kind === "bundle" ? line.bundle.name : line.menuItem.name,
+        price: line.kind === "bundle" ? line.bundle.price : line.menuItem.price,
+        isBundle: line.kind === "bundle",
+        constituents: line.kind === "bundle" ? line.bundle.items.map((i) => `${i.quantity}× ${i.name}`).join(", ") : null,
+        notes: line.kind === "menu_item" ? line.notes : "",
+        contributor: null,
+      }));
+  const totalCents = group ? Math.round(parseFloat(group.total) * 100) : cart.totalCents;
 
   const placeOrder = async (paymentIntentId?: string) => {
-    if (!cart.restaurant) return;
+    if (group && groupCode) {
+      const order = await api.checkoutGroup(auth.token, groupCode, {
+        payment_method: paymentMethod,
+        payment_intent_id: paymentIntentId,
+        ...slotPayload(slot),
+      });
+      orderPlacedRef.current = true;
+      navigate(`/orders/${order.id}/confirmed`, {
+        replace: true,
+        state: { restaurantName: group.restaurant.name, orderNumber: order.order_number },
+      });
+      return;
+    }
+    if (!cart.restaurant || !selected) return;
     const restaurantName = cart.restaurant.name;
     const order = await api.placeOrder(auth.token, {
       restaurant_id: cart.restaurant.id,
@@ -123,6 +205,7 @@ export function CheckoutScreen() {
         : { drop_point_id: selected.dropPoint.id }),
       payment_method: paymentMethod,
       payment_intent_id: paymentIntentId,
+      ...slotPayload(slot),
       items: cart.lines.map((line) =>
         line.kind === "bundle"
           ? { bundle_id: line.bundle.id, quantity: line.quantity }
@@ -148,11 +231,16 @@ export function CheckoutScreen() {
     }
   };
 
-  const dropOffLabel = locationLabel(selected);
+  const dropOffLabel = group ? groupDropOffLabel(group) : locationLabel(selected!);
 
   return (
     <div className="px-page py-page pb-8">
-      <h1 className="text-title text-navy mb-3">Checkout</h1>
+      <h1 className="text-title text-navy mb-3">{group ? "Group checkout" : "Checkout"}</h1>
+      {group && (
+        <p className="text-sm text-navy/60 -mt-2 mb-3">
+          You pay the service fee and place one order for all {group.members.length}. Everyone pays their own food on delivery.
+        </p>
+      )}
 
       {/* Order + drop-off are context now, not steps — both were already
           decided (drop-off at its own dedicated screen, items back in the
@@ -167,35 +255,30 @@ export function CheckoutScreen() {
             ("menu rows flatten to hairline dividers once a list is long, to
             avoid card fatigue") applies here, not there. */}
         <ul className="text-sm text-navy/80 mb-2 divide-y divide-navy/10">
-          {cart.lines.map((line) => {
-            const name = line.kind === "bundle" ? line.bundle.name : line.menuItem.name;
-            const price = line.kind === "bundle" ? line.bundle.price : line.menuItem.price;
-            return (
-              <li key={cartLineId(line)} className="py-1.5 first:pt-0 last:pb-0">
-                <div className="flex justify-between">
-                  <span>
-                    {line.quantity}&times; {line.kind === "bundle" && <span className="text-navy/50">[Bundle] </span>}
-                    {name}
-                  </span>
-                  <span>&euro;{(parseFloat(price) * line.quantity).toFixed(2)}</span>
-                </div>
-                {line.kind === "bundle" && (
-                  <p className="text-xs text-navy/50 mt-0.5">{line.bundle.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
-                )}
-                {line.kind === "menu_item" && line.notes && <p className="text-xs text-navy/50 italic mt-0.5">"{line.notes}"</p>}
-              </li>
-            );
-          })}
+          {summaryLines.map((line) => (
+            <li key={line.key} className="py-1.5 first:pt-0 last:pb-0">
+              <div className="flex justify-between">
+                <span>
+                  {line.quantity}&times; {line.isBundle && <span className="text-navy/50">[Bundle] </span>}
+                  {line.name}
+                  {line.contributor && <span className="text-navy/50"> · {line.contributor}</span>}
+                </span>
+                <span>&euro;{(parseFloat(line.price) * line.quantity).toFixed(2)}</span>
+              </div>
+              {line.constituents && <p className="text-xs text-navy/50 mt-0.5">{line.constituents}</p>}
+              {line.notes && <p className="text-xs text-navy/50 italic mt-0.5">"{line.notes}"</p>}
+            </li>
+          ))}
         </ul>
         <div className="flex justify-between text-sm font-medium text-navy border-t border-navy/10 pt-2">
           <span>Food subtotal (pay on delivery)</span>
           {activeDeal ? (
             <span className="flex items-center gap-1.5">
-              <span className="text-price text-navy/40 line-through">&euro;{formatCents(cart.totalCents)}</span>
-              <span className="text-price">&euro;{formatCents(cart.totalCents - computeDiscountCents(cart.totalCents, activeDeal))}</span>
+              <span className="text-price text-navy/40 line-through">&euro;{formatCents(totalCents)}</span>
+              <span className="text-price">&euro;{formatCents(totalCents - computeDiscountCents(totalCents, activeDeal))}</span>
             </span>
           ) : (
-            <span className="text-price">&euro;{formatCents(cart.totalCents)}</span>
+            <span className="text-price">&euro;{formatCents(totalCents)}</span>
           )}
         </div>
         {/* Same "not silent" treatment as the referral credit further down
@@ -204,22 +287,29 @@ export function CheckoutScreen() {
             separate from the service fee Card below. */}
         {activeDeal && (
           <p className="text-xs text-navy/50 mt-1">
-            {activeDeal.title} &mdash; &euro;{formatCents(computeDiscountCents(cart.totalCents, activeDeal))} off applied
+            {activeDeal.title} &mdash; &euro;{formatCents(computeDiscountCents(totalCents, activeDeal))} off applied
           </p>
         )}
       </Card>
 
       <Card className="mb-md">
         <h2 className="text-label text-navy/50 mb-2">Deliver to</h2>
-        <button
-          onClick={() => navigate("/drop-off")}
-          className="w-full flex items-center gap-2 rounded-full border border-navy/20 pl-1.5 pr-4 py-1.5 hover:bg-navy/5 transition-colors duration-150"
-        >
-          <span className="h-6 w-6 rounded-full shrink-0" style={{ backgroundColor: locationColor(selected) }} />
-          <span className="text-sm font-medium text-navy flex-1 text-left">{dropOffLabel}</span>
-          <span className="text-sm text-mobility-blue font-medium">Change</span>
-        </button>
+        {group ? (
+          // Fixed for a group order — everyone joined expecting this spot.
+          <p className="text-sm font-medium text-navy">{dropOffLabel}</p>
+        ) : (
+          <button
+            onClick={() => navigate("/drop-off")}
+            className="w-full flex items-center gap-2 rounded-full border border-navy/20 pl-1.5 pr-4 py-1.5 hover:bg-navy/5 transition-colors duration-150"
+          >
+            <span className="h-6 w-6 rounded-full shrink-0" style={{ backgroundColor: locationColor(selected!) }} />
+            <span className="text-sm font-medium text-navy flex-1 text-left">{dropOffLabel}</span>
+            <span className="text-sm text-mobility-blue font-medium">Change</span>
+          </button>
+        )}
       </Card>
+
+      {restaurant && <DeliveryTimePicker restaurantId={restaurant.id} value={slot} onChange={setSlot} />}
 
       <div className="mb-5">
         <StepProgress currentStep={step} totalSteps={2} />

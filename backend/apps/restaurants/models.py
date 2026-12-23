@@ -284,3 +284,46 @@ class Driver(models.Model):
     def regenerate_token(self):
         self.token = uuid.uuid4()
         self.save(update_fields=["token"])
+
+
+class DeliverySlot(models.Model):
+    """A recurring daily batched delivery time a restaurant offers (e.g.
+    12:30, 19:00, 22:00) — the restaurant cooks and dispatches every order
+    scheduled for that slot together, instead of one-by-one ASAP. ASAP
+    ordering stays the default and is unaffected; a slot is purely an
+    opt-in alternative a student can pick at checkout.
+
+    `time` is a wall-clock time in settings.TIME_ZONE (Europe/Berlin), not
+    a UTC instant — "19:00" means 19:00 local on whatever day, across DST
+    changes. Occurrences are materialized into real aware datetimes only
+    by apps.restaurants.slots.upcoming_slot_occurrences(), the single
+    place that math lives (offering, validating, and the order-time
+    snapshot all go through it, so they can never disagree).
+
+    `cutoff_minutes`: orders for an occurrence close this many minutes
+    before it (kitchen prep lead time). Past the cutoff that occurrence
+    simply isn't offered any more, and a crafted request for it is
+    rejected server-side at order placement.
+
+    Live product definition, not history: an Order snapshots the chosen
+    occurrence's datetime into Order.scheduled_for at placement time, so
+    editing/deactivating/deleting a slot later never rewrites what a past
+    (or already-placed upcoming) order says (Order.delivery_slot is a
+    reference-only SET_NULL FK, same pattern as Order.deal)."""
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="delivery_slots")
+    time = models.TimeField(help_text="Local (Europe/Berlin) wall-clock delivery time, e.g. 19:00.")
+    cutoff_minutes = models.PositiveSmallIntegerField(
+        default=30, help_text="Orders for this slot close this many minutes before it.",
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["time"]
+        constraints = [
+            models.UniqueConstraint(fields=["restaurant", "time"], name="unique_delivery_slot_time_per_restaurant"),
+        ]
+
+    def __str__(self):
+        return f"{self.time.strftime('%H:%M')} ({self.restaurant.name})"

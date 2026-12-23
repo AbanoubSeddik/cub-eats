@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.db import models
 
 from apps.locations.models import DropPoint
-from apps.restaurants.models import Bundle, Deal, Driver, MenuItem, Restaurant
+from apps.restaurants.models import Bundle, Deal, DeliverySlot, Driver, MenuItem, Restaurant
 from apps.students.models import Student
 
 
@@ -79,6 +79,28 @@ class Order(models.Model):
     # it's a separate "which driver's zone is this sitting in" concern.
     driver = models.ForeignKey(
         Driver, on_delete=models.SET_NULL, null=True, blank=True, related_name="orders",
+    )
+
+    # Batched delivery time (see restaurants.models.DeliverySlot). Null
+    # scheduled_for = ASAP, the default and the pre-existing behaviour.
+    # scheduled_for is the snapshot — the concrete occurrence datetime the
+    # student picked, frozen at placement time — so a restaurant editing or
+    # deleting the slot afterwards never moves an already-placed order.
+    # delivery_slot is reference-only (SET_NULL, same as Order.deal).
+    #
+    # Interaction with auto-expiry (scheduler.py / ORDER_EXPIRY_MINUTES),
+    # decided deliberately: expiry applies UNCHANGED to scheduled orders.
+    # Only *delivery* is deferred to the slot — *acceptance* is still
+    # required within the normal window after placement, so a student who
+    # picks the 19:00 slot at 14:00 knows by ~14:08 whether the restaurant
+    # has actually taken it, instead of finding out at 18:59. It also keeps
+    # the state machine and the sweep's query completely untouched.
+    delivery_slot = models.ForeignKey(
+        DeliverySlot, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="orders", help_text="Reference only — scheduled_for is the authoritative snapshot.",
+    )
+    scheduled_for = models.DateTimeField(
+        null=True, blank=True, help_text="Chosen delivery-slot time, snapshotted at order time. Null = ASAP.",
     )
 
     payment_method = models.CharField(max_length=10, choices=PaymentMethod.choices)
@@ -194,6 +216,19 @@ class OrderItem(models.Model):
     price = models.DecimalField(max_digits=6, decimal_places=2)
     quantity = models.PositiveIntegerField(default=1)
     notes = models.TextField(null=True, blank=True, help_text="Per-item customization, e.g. \"no onions\"")
+
+    # Group orders (see apps.groups): who in the group added this line.
+    # contributor_name is the snapshot the kitchen/driver read ("for Alex:
+    # 2x Falafel") — frozen at checkout so a later name change doesn't
+    # rewrite the order; contributor is reference-only (SET_NULL). Both are
+    # empty/null for an ordinary solo order. Deliberately a name, never a
+    # phone number — group members never see each other's numbers, and the
+    # restaurant already has the payer's (host's) number on the order.
+    contributor = models.ForeignKey(
+        Student, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="contributed_order_items", help_text="Reference only — contributor_name is the snapshot.",
+    )
+    contributor_name = models.CharField(max_length=100, blank=True, default="")
 
     is_bundle = models.BooleanField(
         default=False,

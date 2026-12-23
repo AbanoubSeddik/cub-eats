@@ -64,36 +64,15 @@ class PlaceOrderView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        use_credit = request.user.free_service_fee_credits > 0
-
-        if use_credit:
-            payment_intent_id = None
-            service_fee_amount = Decimal("0")
-        else:
-            payment_intent_id = data["payment_intent_id"]
-            if not payment_intent_id:
-                return Response({"detail": "payment_intent_id is required"}, status=status.HTTP_400_BAD_REQUEST)
-            if Order.objects.filter(stripe_payment_reference=payment_intent_id).exists():
-                return Response({"detail": "This payment has already been used for an order"}, status=status.HTTP_400_BAD_REQUEST)
-            try:
-                verify_payment_succeeded(payment_intent_id)
-            except PaymentNotConfirmedError as exc:
-                return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
-            service_fee_amount = Decimal(settings.SERVICE_FEE_CENTS) / 100
+        try:
+            payment_intent_id, service_fee_amount, use_credit = resolve_service_fee(request.user, data["payment_intent_id"])
+        except ServiceFeeError as exc:
+            return Response({"detail": exc.detail}, status=exc.status_code)
 
         # Each line is either a plain menu item or a bundle (validated
         # mutually-exclusive by OrderItemInputSerializer) — resolved from
         # whichever lookup table validate_items built.
-        items = [
-            (
-                serializer._bundles_by_id[entry["bundle_id"]]
-                if entry.get("bundle_id") is not None
-                else serializer._menu_items_by_id[entry["menu_item_id"]],
-                entry["quantity"],
-                entry["notes"] or None,
-            )
-            for entry in data["items"]
-        ]
+        items = resolve_validated_items(serializer)
 
         try:
             order = services.place_order(
@@ -108,18 +87,74 @@ class PlaceOrderView(APIView):
                 stripe_payment_reference=payment_intent_id,
                 service_fee_amount=service_fee_amount,
                 consume_credit=use_credit,
+                delivery_slot=data["delivery_slot"],
+                scheduled_for=data["scheduled_for"],
             )
         except services.NoCreditAvailableError:
-            # Genuine race (see NoCreditAvailableError) — the credit this
-            # request planned to use was already spent by another request
-            # for the same student in the meantime. Ask the client to
-            # re-check /payments/config/ and retry rather than silently
-            # charging a payment that was never verified.
-            return Response(
-                {"detail": "That credit was just used elsewhere — refresh and try again."},
-                status=status.HTTP_409_CONFLICT,
-            )
+            return credit_race_response()
         return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
+
+
+class ServiceFeeError(Exception):
+    def __init__(self, detail, status_code):
+        super().__init__(detail)
+        self.detail = detail
+        self.status_code = status_code
+
+
+def resolve_service_fee(student, payment_intent_id):
+    """Decides how the service fee for a new order is covered, re-verifying
+    everything server-side — shared by PlaceOrderView and the group-order
+    checkout (apps.groups.views.GroupCheckoutView), so the two can never
+    drift on payment rules. Returns (payment_intent_id_or_None,
+    service_fee_amount, use_credit); raises ServiceFeeError (detail +
+    HTTP status) when the order must not be created.
+
+    This is the seam a future "pay for the food online too" (Stripe
+    Connect) change extends: today it only ever verifies the fixed
+    service-fee PaymentIntent; the amount check lives in
+    stripe_client.verify_payment_succeeded."""
+    if student.free_service_fee_credits > 0:
+        return None, Decimal("0"), True
+    if not payment_intent_id:
+        raise ServiceFeeError("payment_intent_id is required", status.HTTP_400_BAD_REQUEST)
+    if Order.objects.filter(stripe_payment_reference=payment_intent_id).exists():
+        raise ServiceFeeError("This payment has already been used for an order", status.HTTP_400_BAD_REQUEST)
+    try:
+        verify_payment_succeeded(payment_intent_id)
+    except PaymentNotConfirmedError as exc:
+        raise ServiceFeeError(str(exc), status.HTTP_402_PAYMENT_REQUIRED)
+    return payment_intent_id, Decimal(settings.SERVICE_FEE_CENTS) / 100, False
+
+
+def resolve_validated_items(serializer, contributors=None):
+    """(sellable, quantity, notes[, contributor]) tuples for place_order()
+    from a validated OrderCreateSerializer. `contributors`, if given, is a
+    list parallel to validated_data["items"] of (Student, display_name)
+    pairs (group orders only)."""
+    entries = serializer.validated_data["items"]
+    items = []
+    for index, entry in enumerate(entries):
+        sellable = (
+            serializer._bundles_by_id[entry["bundle_id"]]
+            if entry.get("bundle_id") is not None
+            else serializer._menu_items_by_id[entry["menu_item_id"]]
+        )
+        line = (sellable, entry["quantity"], entry["notes"] or None)
+        items.append((*line, contributors[index]) if contributors is not None else line)
+    return items
+
+
+def credit_race_response():
+    # Genuine race (see NoCreditAvailableError) — the credit this request
+    # planned to use was already spent by another request for the same
+    # student in the meantime. Ask the client to re-check
+    # /payments/config/ and retry rather than silently charging a payment
+    # that was never verified.
+    return Response(
+        {"detail": "That credit was just used elsewhere — refresh and try again."},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 class OrderDetailView(APIView):

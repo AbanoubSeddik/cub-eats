@@ -8,6 +8,7 @@ import { restaurantAccent } from "../lib/identity";
 import { flyToCart } from "../lib/flyToCart";
 import { useTheme } from "../context/ThemeContext";
 import { SwipeableRow } from "../components/SwipeableRow";
+import { StartGroupSheet } from "../components/StartGroupSheet";
 
 function dealDiscountLabel(deal: ActiveDeal): string {
   return deal.discount_type === "percentage" ? `${deal.discount_value}% off` : `€${deal.discount_value} off`;
@@ -24,6 +25,7 @@ export function RestaurantMenuScreen() {
   const [menu, setMenu] = useState<RestaurantMenu | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingAdd, setPendingAdd] = useState<PendingAdd | null>(null);
+  const [startingGroup, setStartingGroup] = useState(false);
   const cart = useCart();
   const navigate = useNavigate();
 
@@ -123,6 +125,18 @@ export function RestaurantMenuScreen() {
           {!menu.is_active && (
             <div className="mb-4 rounded-card bg-diversity-red/10 px-4 py-3 text-center">
               <p className="text-sm font-medium text-diversity-red">This restaurant is closed right now — ordering is unavailable.</p>
+            </div>
+          )}
+
+          {/* Group order entry point — a plain secondary button, not a
+              second Mobility Blue CTA (the sticky "View cart" bar owns
+              that). Replaces "everyone post your order in the WhatsApp
+              group and I'll collect it". */}
+          {menu.is_active && (
+            <div className="mb-4">
+              <Button variant="secondary" fullWidth onClick={() => setStartingGroup(true)}>
+                Order with friends
+              </Button>
             </div>
           )}
 
@@ -250,6 +264,10 @@ export function RestaurantMenuScreen() {
             })}
           </div>
         </>
+      )}
+
+      {menu && (
+        <StartGroupSheet open={startingGroup} onClose={() => setStartingGroup(false)} restaurant={{ id: menu.id, name: menu.name }} />
       )}
 
       <Sheet open={!!pendingAdd} onClose={() => setPendingAdd(null)} title="Start a new cart?">

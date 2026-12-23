@@ -12,6 +12,7 @@ import { DealRow } from "../components/DealRow";
 import { DriverForm } from "../components/DriverForm";
 import { DriverRow } from "../components/DriverRow";
 import { ShareLinkCard } from "../components/ShareLinkCard";
+import { DeliverySlotsSection } from "../components/DeliverySlotsSection";
 import { Card } from "../components/ui";
 import { AlertPhoneCard } from "../components/AlertPhoneCard";
 
@@ -201,6 +202,8 @@ export function ManageScreen() {
       <AlertPhoneCard />
 
       <ShareLinkCard token={auth.token} />
+
+      <DeliverySlotsSection token={auth.token} />
 
       <Card>
         <div className="flex items-center justify-between mb-3">

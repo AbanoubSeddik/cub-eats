@@ -294,5 +294,39 @@
     "shareWhatsApp": "مشاركة على واتساب",
     "loadError": "تعذّر تحميل الرابط.",
     "message": "اطلب من {{name}} الآن عبر CUB Eats: تصفّح القائمة، واختر مكان التسليم، وتابع طلبك مباشرة.\n{{url}}"
+  },
+  "slots": {
+    "title": "مواعيد التوصيل",
+    "hint": "مواعيد توصيل يومية ثابتة يمكن للطلاب اختيارها بدلاً من التوصيل الفوري. تُغلق الطلبات افتراضياً قبل كل موعد بـ {{cutoff}} دقيقة.",
+    "add": "+ إضافة موعد",
+    "time": "الوقت",
+    "cutoff": "إغلاق الطلبات (دقائق قبل الموعد)",
+    "noSlots": "لا توجد مواعيد توصيل — يمكن للطلاب الطلب فورياً فقط.",
+    "cutoffLabel": "تُغلق الطلبات قبل {{minutes}} دقيقة",
+    "activeLabel": "الموعد {{time}} مفعّل",
+    "loadError": "تعذّر تحميل مواعيد التوصيل.",
+    "saveError": "تعذّر حفظ الموعد.",
+    "removeError": "تعذّر حذف الموعد."
+  },
+  "schedule": {
+    "asap": "فوري",
+    "today": "اليوم {{time}}",
+    "tomorrow": "غداً {{time}}",
+    "scheduledFor": "مجدول · {{when}}",
+    "ordersInSlot_zero": "{{count}} طلب",
+    "ordersInSlot_one": "طلب واحد",
+    "ordersInSlot_two": "طلبان",
+    "ordersInSlot_few": "{{count}} طلبات",
+    "ordersInSlot_many": "{{count}} طلباً",
+    "ordersInSlot_other": "{{count}} طلب"
+  },
+  "group": {
+    "tag_zero": "طلب جماعي · {{count}} شخص",
+    "tag_one": "طلب جماعي · شخص واحد",
+    "tag_two": "طلب جماعي · شخصان",
+    "tag_few": "طلب جماعي · {{count}} أشخاص",
+    "tag_many": "طلب جماعي · {{count}} شخصاً",
+    "tag_other": "طلب جماعي · {{count}} شخص",
+    "forPerson": "لـ {{name}}"
   }
 }

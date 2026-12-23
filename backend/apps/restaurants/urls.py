@@ -6,6 +6,8 @@ from .views import (
     DashboardBundlesView,
     DashboardDealDetailView,
     DashboardDealsView,
+    DashboardDeliverySlotDetailView,
+    DashboardDeliverySlotsView,
     DashboardDriverDetailView,
     DashboardDriversView,
     DashboardMenuItemDetailView,
@@ -14,6 +16,7 @@ from .views import (
     RestaurantBySlugView,
     RestaurantListView,
     RestaurantMenuView,
+    RestaurantSlotsView,
 )
 
 urlpatterns = [
@@ -27,6 +30,9 @@ urlpatterns = [
     path("dashboard/bundles/<int:pk>/", DashboardBundleDetailView.as_view(), name="dashboard-bundle-detail"),
     path("dashboard/deals/", DashboardDealsView.as_view(), name="dashboard-deals"),
     path("dashboard/deals/<int:pk>/", DashboardDealDetailView.as_view(), name="dashboard-deal-detail"),
+    path("restaurants/<int:pk>/slots/", RestaurantSlotsView.as_view(), name="restaurant-slots"),
+    path("dashboard/slots/", DashboardDeliverySlotsView.as_view(), name="dashboard-slots"),
+    path("dashboard/slots/<int:pk>/", DashboardDeliverySlotDetailView.as_view(), name="dashboard-slot-detail"),
     path("dashboard/drivers/", DashboardDriversView.as_view(), name="dashboard-drivers"),
     path("dashboard/drivers/<int:pk>/", DashboardDriverDetailView.as_view(), name="dashboard-driver-detail"),
     path("dashboard/alert-settings/", DashboardAlertSettingsView.as_view(), name="dashboard-alert-settings"),

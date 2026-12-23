@@ -1,6 +1,8 @@
 import type {
   ActiveDeal,
   College,
+  GroupPreview,
+  GroupState,
   CreatePaymentIntentResponse,
   Order,
   OrderHistoryEntry,
@@ -10,6 +12,7 @@ import type {
   RestaurantBySlug,
   RestaurantMenu,
   RestaurantSummary,
+  SlotOccurrence,
   StudentProfile,
   StudentProfileUpdate,
   StudentStats,
@@ -71,6 +74,14 @@ function authHeader(token: string): HeadersInit {
   return { Authorization: `Bearer ${token}` };
 }
 
+// Both absent = ASAP. Both present = a specific slot occurrence from
+// getRestaurantSlots(), re-validated server-side (belongs to the
+// restaurant, active, not past its cutoff).
+export interface SlotChoicePayload {
+  delivery_slot_id?: number;
+  scheduled_for?: string;
+}
+
 export const api = {
   listColleges: () => request<College[]>("/api/colleges/"),
   listRestaurants: () => request<RestaurantSummary[]>("/api/restaurants/"),
@@ -85,6 +96,10 @@ export const api = {
   // fetching the whole menu, which they don't otherwise need.
   getActiveDeal: (restaurantId: number) =>
     request<{ active_deal: ActiveDeal | null }>(`/api/restaurants/${restaurantId}/active-deal/`),
+
+  // Orderable delivery-slot occurrences (today/tomorrow, cutoff not yet
+  // passed). Empty when the restaurant hasn't set any up — ASAP only.
+  getRestaurantSlots: (restaurantId: number) => request<SlotOccurrence[]>(`/api/restaurants/${restaurantId}/slots/`),
 
   requestOtp: (phoneNumber: string) =>
     request<{ status: string }>("/api/auth/request-otp/", {
@@ -149,7 +164,7 @@ export const api = {
         | { menu_item_id: number; bundle_id?: undefined; quantity: number; notes?: string }
         | { bundle_id: number; menu_item_id?: undefined; quantity: number; notes?: string }
       )[];
-    },
+    } & SlotChoicePayload,
   ) =>
     request<Order>("/api/orders/", {
       method: "POST",
@@ -172,4 +187,67 @@ export const api = {
       body: JSON.stringify(subscription),
       headers: authHeader(token),
     }),
+
+  // ---- Group orders (shared cart). Every call is student-authenticated;
+  // a non-member only ever gets the preview (GET) or can join. ----
+  createGroup: (
+    token: string,
+    payload: {
+      restaurant_id: number;
+      drop_point_id?: number;
+      custom_lat?: number;
+      custom_lng?: number;
+      custom_address?: string;
+      items?: GroupLineInput[];
+    } & SlotChoicePayload,
+  ) => request<GroupState>("/api/groups/", { method: "POST", body: JSON.stringify(payload), headers: authHeader(token) }),
+
+  getGroup: (token: string, code: string) =>
+    request<GroupState | GroupPreview>(`/api/groups/${encodeURIComponent(code)}/`, { headers: authHeader(token) }),
+
+  joinGroup: (token: string, code: string) => groupPost(token, code, "join/"),
+  leaveGroup: (token: string, code: string) => request<void>(`/api/groups/${encodeURIComponent(code)}/leave/`, { method: "POST", headers: authHeader(token) }),
+  lockGroup: (token: string, code: string) => groupPost(token, code, "lock/"),
+  unlockGroup: (token: string, code: string) => groupPost(token, code, "unlock/"),
+  cancelGroup: (token: string, code: string) => groupPost(token, code, "cancel/"),
+
+  updateGroupSlot: (token: string, code: string, slot: { delivery_slot_id: number | null; scheduled_for: string | null }) =>
+    request<GroupState>(`/api/groups/${encodeURIComponent(code)}/`, { method: "PATCH", body: JSON.stringify(slot), headers: authHeader(token) }),
+
+  addGroupLine: (token: string, code: string, line: GroupLineInput) => groupPost(token, code, "items/", line),
+
+  updateGroupLine: (token: string, code: string, lineId: number, changes: { quantity?: number; notes?: string }) =>
+    request<GroupState>(`/api/groups/${encodeURIComponent(code)}/items/${lineId}/`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+      headers: authHeader(token),
+    }),
+
+  removeGroupLine: (token: string, code: string, lineId: number) =>
+    request<GroupState>(`/api/groups/${encodeURIComponent(code)}/items/${lineId}/`, { method: "DELETE", headers: authHeader(token) }),
+
+  // Host only, cart must be locked. Same payment fields as placeOrder —
+  // restaurant, drop-off and items come from the group server-side.
+  checkoutGroup: (
+    token: string,
+    code: string,
+    payload: { payment_method: "cash" | "card"; payment_intent_id?: string } & SlotChoicePayload,
+  ) =>
+    request<Order>(`/api/groups/${encodeURIComponent(code)}/checkout/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: authHeader(token),
+    }),
 };
+
+export type GroupLineInput =
+  | { menu_item_id: number; bundle_id?: undefined; quantity: number; notes?: string }
+  | { bundle_id: number; menu_item_id?: undefined; quantity: number; notes?: string };
+
+function groupPost(token: string, code: string, path: string, body?: unknown) {
+  return request<GroupState>(`/api/groups/${encodeURIComponent(code)}/${path}`, {
+    method: "POST",
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: authHeader(token),
+  });
+}

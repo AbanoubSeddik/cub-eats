@@ -274,5 +274,31 @@
     "shareWhatsApp": "Auf WhatsApp teilen",
     "loadError": "Link konnte nicht geladen werden.",
     "message": "Bestell bei {{name}} jetzt über CUB Eats: Speisekarte ansehen, Abgabeort wählen und deine Bestellung live verfolgen.\n{{url}}"
+  },
+  "slots": {
+    "title": "Lieferzeiten",
+    "hint": "Feste tägliche Lieferzeiten, die Studierende statt „So schnell wie möglich“ wählen können. Bestellungen schließen standardmäßig {{cutoff}} Min. vor jeder Lieferzeit.",
+    "add": "+ Lieferzeit hinzufügen",
+    "time": "Uhrzeit",
+    "cutoff": "Bestellschluss (Minuten vorher)",
+    "noSlots": "Keine Lieferzeiten — Studierende können nur sofort bestellen.",
+    "cutoffLabel": "Bestellschluss {{minutes}} Min. vorher",
+    "activeLabel": "Lieferzeit {{time}} aktiv",
+    "loadError": "Lieferzeiten konnten nicht geladen werden.",
+    "saveError": "Lieferzeit konnte nicht gespeichert werden.",
+    "removeError": "Lieferzeit konnte nicht entfernt werden."
+  },
+  "schedule": {
+    "asap": "Sofort",
+    "today": "Heute {{time}}",
+    "tomorrow": "Morgen {{time}}",
+    "scheduledFor": "Geplant · {{when}}",
+    "ordersInSlot_one": "{{count}} Bestellung",
+    "ordersInSlot_other": "{{count}} Bestellungen"
+  },
+  "group": {
+    "tag_one": "Gruppenbestellung · {{count}} Person",
+    "tag_other": "Gruppenbestellung · {{count}} Personen",
+    "forPerson": "für {{name}}"
   }
 }

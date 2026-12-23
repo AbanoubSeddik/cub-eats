@@ -17,9 +17,9 @@ from apps.locations.models import College, DropPoint
 from apps.restaurants.models import Restaurant
 from apps.students.models import Student
 
-from . import scheduler, services, sms_client
-from .checks import check_escalation_timing
-from .models import Order, OrderActor, OrderStatus
+from .. import scheduler, services, sms_client
+from ..checks import check_escalation_timing
+from ..models import Order, OrderActor, OrderStatus
 
 ALERT_PHONE = "+4915100000001"
 

@@ -13,6 +13,8 @@ export interface OrderItem {
   price: string;
   quantity: number;
   notes: string | null;
+  // Group orders: who in the group this line is for ("" for a solo order).
+  contributor_name?: string;
 }
 
 export type PaymentMethod = "cash" | "card";
@@ -42,6 +44,11 @@ export interface Order {
   // Null for a student who hasn't set one yet — see the backend's
   // Student.name docstring.
   student_name: string | null;
+  // Batched delivery slot time (null = ASAP) — see the backend's
+  // DeliverySlot. Snapshotted at order time.
+  scheduled_for: string | null;
+  // Set for a group order (shared cart) — one payer, several people's food.
+  group?: { member_count: number; host_name: string | null } | null;
 }
 
 export interface WhoAmI {

@@ -1167,7 +1167,7 @@ orders in the window. Backend checks and the dashboard's build clean. Test data 
   needs native review like the rest.
 - **Colour calls:** overdue = Shiny Yellow (still `placed`/pending); urgency comes from pulse/fill,
   not Diversity Red (reserved). The sound warning is a Navy-tinted strip with a secondary button.
-- **Tests:** `apps/orders/tests.py` + `apps/restaurants/tests.py` — sent once
+- **Tests:** `apps/orders/tests/test_escalation.py` + `apps/restaurants/tests.py` — sent once
   after threshold, not before, not for accepted/refused, not without phone, lost-claim race, send
   failure logged + batch continues + not retried, escalation crash doesn't stop expiry, placeholder
   creds log-not-send, configured client hits `messages.create`, management command, timing check,
@@ -1246,7 +1246,7 @@ Decisions:
   native-speaker review. Count strings deliberately avoid i18next plurals (`{{n}}`, not
   `{{count}}`), so Arabic's six plural forms can't fall back to English.
 
-**Tests**, in `apps/orders/test_daily_report.py` (a sibling module, deliberately not a `tests/` package, so it coexists with an `apps/orders/tests.py` from a parallel branch), with 20
+**Tests**, in `apps/orders/tests/test_daily_report.py`, with 20
 tests. Fixtures go through the real `place_order` / `transition_order_status` /
 `assign_order_to_driver` / `batch_dispatch`, and then the timestamps are pinned. The expected
 numbers are hand-computed in a table in the module docstring. Coverage: mixed statuses, three
@@ -1517,6 +1517,94 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     Cart → Checkout → tracking's frozen fields → the dashboard's live-pushed Queue card through
     Accept. Confirmed an order placed outside a deal's window gets `discount_amount = 0`.
 
+## Delivery slots (batched delivery times)
+
+**DONE.** Restaurants define recurring daily slots; students pick "ASAP" (default) or an upcoming
+slot at checkout, so a restaurant can batch e.g. all 19:00 orders onto one driver trip.
+
+- **Model:** `DeliverySlot` (`apps/restaurants/`): restaurant FK, `time` (wall-clock, Europe/Berlin),
+  `cutoff_minutes` (default 30, 0–720), `is_active`; unique per (restaurant, time). CRUD in the
+  dashboard Manage tab (`DeliverySlotsSection`) via `GET/POST /api/dashboard/slots/` +
+  `PATCH/DELETE /api/dashboard/slots/<id>/` (404-not-403 scoping), and in Django admin (inline on
+  Restaurant + own admin).
+- **Occurrences, not slots, are what students choose:** `apps/restaurants/slots.py`
+  (`upcoming_slot_occurrences`, `resolve_slot_occurrence`) expands active slots into today/tomorrow
+  instants (`SLOT_HORIZON_DAYS=2`) and drops any whose `scheduled_for − cutoff` has passed. DST-safe:
+  each occurrence is `make_aware(combine(day, time))`, never "midnight + offset". Public
+  `GET /api/restaurants/<id>/slots/`.
+- **Server re-validates on placement:** the client sends `delivery_slot_id` + `scheduled_for`;
+  `validate_slot_choice()` (`orders/serializers.py`) rejects another restaurant's slot, an inactive
+  slot, a past-cutoff occurrence or a `scheduled_for` that isn't a real occurrence of that slot
+  (generic messages, nothing to probe). Both go together or neither (ASAP).
+- **Snapshot:** `Order.scheduled_for` (frozen instant) + `Order.delivery_slot` (SET_NULL, reference
+  only) — editing/deleting a slot never moves a placed order.
+- **Expiry decision — unchanged for scheduled orders, deliberately.** A scheduled order is still
+  `placed` until the restaurant accepts it and still expires after `ORDER_EXPIRY_MINUTES`. The slot
+  is about *delivery* time, not *acceptance* time: the student gets the same "restaurant confirmed"
+  certainty within minutes, and a restaurant that ignores a scheduled order is just as much a
+  problem as one that ignores an ASAP order (escalation applies the same way). Revisit only if
+  restaurants want to accept tomorrow's orders tomorrow.
+- **Surfaces:** student checkout `DeliveryTimePicker` (refreshes every 60 s, falls back to ASAP if
+  the chosen occurrence disappears); tracking shows "Scheduled for Today 19:00"; dashboard Queue
+  groups New/Awaiting-driver by slot (ASAP first, then chronological) with a "Scheduled · …" label on
+  the card; driver app shows "Slot 19:00". Times always formatted in Europe/Berlin.
+- **Tests:** `apps/orders/tests/test_delivery_slots.py` (occurrence math incl. cutoff/inactive/DST,
+  placement validation, snapshot survives slot edits, expiry applies, dashboard CRUD scoping).
+
+## Group orders (shared cart)
+
+**DONE.** Replaces the paused design note. One host, one order, one payer; friends add their own
+food to a live shared cart.
+
+- **Flow:** on a restaurant's menu, **Order with friends** → `StartGroupSheet` (drop-off from the
+  current location, optional delivery slot; the host's solo cart lines for that restaurant move in)
+  → `/g/<code>`. Share via **WhatsApp** (`wa.me/?text=…`, no number) or **Copy link**. A friend opens
+  `/g/<code>`; logged-out → existing `/login` with `from` → back to the group after OTP. They see a
+  preview (restaurant, host name, member count, slot) and tap **Join**. Everyone adds lines, edits
+  their own quantity/notes; the host can remove anyone's line. Host **Lock cart & check out** →
+  `/g/<code>/checkout` (the normal `CheckoutScreen` in group mode: lines tagged by contributor,
+  drop-off fixed, slot editable) → pays the service fee exactly like a solo order (Stripe or
+  referral credit). Members see "Alex is checking out" while locked, then **Order placed → Track
+  order** (members can't cancel the host's order). Food is still paid per person on delivery; the
+  group screen shows per-person subtotals. Host can unlock or cancel.
+- **Backend app `apps/groups/`:** `GroupOrder` (code, host, restaurant, drop-off, slot snapshot,
+  status open/locked/checked_out/cancelled/expired, `last_activity_at`, `order` OneToOne),
+  `GroupMember`, `GroupCartItem` (menu item **or** bundle). All mutations go through
+  `apps/groups/services.py` (row-locked, `GroupError` → HTTP status), each bumps `last_activity_at`
+  and broadcasts the full state on commit. Checkout (`finalize_checkout`) re-runs the normal
+  `OrderCreateSerializer` validation on the locked lines (availability, bundle windows, restaurant
+  open, slot cutoff), requires the client's line ids to match the locked cart, calls the same
+  `place_order()` and links the order. `OrderItem.contributor` (SET_NULL) + `contributor_name`
+  (snapshot) record whose food each line is.
+- **Endpoints** (student token): `POST /api/groups/`, `GET|PATCH /api/groups/<code>/` (non-members
+  get only the preview), `…/join/`, `…/leave/`, `…/items/`, `…/items/<id>/`, `…/lock/`,
+  `…/unlock/`, `…/cancel/`, `…/checkout/`. WS `ws/groups/<code>/<token>/` — members only (close 4004
+  otherwise, re-checked on every push, so a removed member is dropped). Group codes are redacted in
+  logs like tokens.
+- **Security/limits:** codes are `secrets.token_urlsafe(9)` (72 bits). A code only lets an
+  authenticated student *join*; no endpoint or WS payload ever contains a phone number (members are
+  `display_name` = name or "Friend N"). Non-members get 404 on every member action.
+  `GROUP_MAX_MEMBERS=10`, `GROUP_IDLE_EXPIRY_MINUTES=120` (swept in the existing scheduler thread +
+  lazily on access; `expire_idle_groups` management command for cron), `GROUP_MAX_OPEN_HOSTED=3`,
+  `GROUP_MAX_CART_LINES=60`, `GROUP_MAX_LINE_QUANTITY=20`; throttles `group_create` 10/h,
+  `group_cart` 120/min; checkout uses the normal order-placement throttle on the host. No joins
+  after lock/checkout.
+- **Dashboard/driver:** `OrderDashboardSerializer`/`DriverOrderSerializer` add
+  `group: {member_count, host_name}` and per-item `contributor_name` → "Group order · 2 people" tag
+  and "1× Pad Thai · for Sam" (dashboard strings in EN/DE/TR/AR, machine-drafted). The public
+  student order endpoint only gets `is_group_order` (no contributor names).
+- **Future Stripe Connect / split payment:** payment stays in one place — `GroupCheckoutView` calls
+  the shared `resolve_service_fee()` then `finalize_checkout()`; per-member subtotals already exist
+  in `group_state()`. Charging members individually would replace that one call, not the cart.
+- **Tests:** `apps/groups/tests/test_group_orders.py` (lifecycle, contributor snapshot, limits,
+  idle + lazy expiry, membership 404s, checkout re-validation of availability/bundle window/closed
+  restaurant/slot cutoff, payment rules, WS member/non-member/bad token/removed member).
+- **Open decisions:** drop-off is fixed at creation; host can remove but not edit others' lines;
+  cart is read-only while locked (unlock to change); full state is re-sent on each change (small
+  carts, simplest correct thing); a fee paid but rejected at final validation leaves the same
+  pre-existing "paid, no order" gap as solo checkout (mitigated: the cart is locked and validated
+  before the Stripe step).
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only
@@ -1531,15 +1619,8 @@ changes.
 - Founder-facing metrics view (orders today/week, per-restaurant) — currently only visible via raw
   Django admin tables.
 
-**Group ordering / shared cart — PAUSED, scope already worked out for whenever it resumes.** Full
-version (each participant pays their own share of the service fee) was judged genuinely one of the
-harder features in the project — real-time multi-user cart editing, payment splitting, join/finalize
-coordination. A scoped-down version was proposed and would capture most of the real value at a
-fraction of the effort: one creator shares a link, others join (their own OTP login) and add items
-to the same live shared cart (existing WebSocket infra), items tagged by contributor (useful for the
-kitchen — "for Alex: X, for Sam: Y" on the dashboard), but only the creator pays and finalizes — no
-payment splitting. Degrades gracefully to a normal solo order if nobody else joins. Revisit this
-scope when picked back up rather than re-deriving it.
+**Group ordering / shared cart — BUILT** (scoped-down version: one payer, contributor-tagged
+items). See "Group orders (shared cart)" above.
 
 **Approved, build now — ALL THREE DONE:**
 

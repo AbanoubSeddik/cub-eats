@@ -5,6 +5,7 @@ import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { useEscalation } from "../context/EscalationContext";
 import { Button, Card, StatusChip } from "./ui";
+import { formatSlot } from "../lib/slotTime";
 
 export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpdated: (order: Order) => void; onRemoved: (orderId: number) => void }) {
   const { auth } = useAuth();
@@ -78,6 +79,21 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
         </div>
       </div>
 
+      {/* Scheduled (batched-slot) orders get an unmissable label — the
+          kitchen must not cook a 19:00 order at 14:00. Navy-solid, not a
+          semantic status colour (those are reserved for order state) and
+          not Mobility Blue (reserved for the primary CTA / motion). */}
+      {order.group && (
+        <p className="self-start rounded-md bg-navy/8 px-2 py-1 text-sm font-semibold text-navy">
+          {t("group.tag", { count: order.group.member_count })}
+        </p>
+      )}
+            {order.scheduled_for && (
+        <p className="self-start rounded-md bg-navy px-2 py-1 text-sm font-semibold text-white">
+          {t("schedule.scheduledFor", { when: formatSlot(order.scheduled_for, t) })}
+        </p>
+      )}
+
       <p className="text-sm text-navy/60">
         {t("orderCard.dropOffAndPayment", { dropOff: dropOffLabel, method: t(`paymentMethod.${order.payment_method}`) })}
       </p>
@@ -102,6 +118,12 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
                     rather than the line just reading like a single dish. */}
                 {item.is_bundle && <span className="text-navy/50 font-normal">[{t("orderCard.bundleLabel")}] </span>}
                 {item.name}
+                {/* Group order: whose food this is ("for Alex"), so the
+                    kitchen can bag per person and the driver can hand
+                    over the right bag. */}
+                {item.contributor_name && (
+                  <span className="text-navy/50 font-medium"> · {t("group.forPerson", { name: item.contributor_name })}</span>
+                )}
               </span>
               <span className="text-navy/60">&euro;{item.price}</span>
             </div>
