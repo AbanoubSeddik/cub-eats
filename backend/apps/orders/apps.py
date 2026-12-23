@@ -7,6 +7,6 @@ class OrdersConfig(AppConfig):
     label = "orders"
 
     def ready(self):
-        from . import scheduler, signals  # noqa: F401
+        from . import checks, scheduler, signals  # noqa: F401
 
         scheduler.start_expiry_sweep_thread()

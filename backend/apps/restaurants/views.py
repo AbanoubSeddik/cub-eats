@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.utils import timezone as django_timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -16,6 +17,7 @@ from .permissions import IsDashboardRestaurant
 from .serializers import (
     ActiveDealSerializer,
     BundleSerializer,
+    DashboardAlertSettingsSerializer,
     DashboardBundleWriteSerializer,
     DashboardDealWriteSerializer,
     DashboardMenuItemWriteSerializer,
@@ -386,3 +388,40 @@ class DashboardDriverDetailView(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
         driver.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DashboardAlertSettingsView(APIView):
+    """GET/PATCH /api/dashboard/alert-settings/ — missed-order escalation
+    settings for the authenticated restaurant (see CLAUDE.md's
+    "Missed-order escalation" section).
+
+    Scoping is structural, not a lookup: there is no id in the URL, the
+    view only ever reads/writes request.user (the Restaurant resolved from
+    the dashboard token), so one restaurant cannot address another's
+    alert phone at all.
+
+    GET also returns the two (read-only, server-configured) thresholds and
+    the server's current time, which the dashboard's alarm needs: it
+    decides "overdue" client-side from each order's placed_at, and
+    server_time lets it correct for a skewed tablet clock rather than
+    alarming early/late."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def _payload(self, restaurant):
+        return {
+            "alert_phone": restaurant.alert_phone,
+            "escalation_alarm_seconds": settings.ESCALATION_ALARM_SECONDS,
+            "escalation_sms_seconds": settings.ESCALATION_SMS_SECONDS,
+            "server_time": django_timezone.now().isoformat(),
+        }
+
+    def get(self, request):
+        return Response(self._payload(request.user))
+
+    def patch(self, request):
+        serializer = DashboardAlertSettingsSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(self._payload(request.user))

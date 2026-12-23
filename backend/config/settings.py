@@ -178,6 +178,18 @@ SERVICE_FEE_CURRENCY = env("SERVICE_FEE_CURRENCY", default="eur")
 ORDER_EXPIRY_MINUTES = env.int("ORDER_EXPIRY_MINUTES", default=8)
 ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS = env.int("ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS", default=30)
 
+# Missed-order escalation (see CLAUDE.md's "Missed-order escalation"
+# section). An order still `placed` after ESCALATION_ALARM_SECONDS makes the
+# restaurant dashboard sound a repeating alarm (client-side; the value is
+# served to the dashboard via GET /api/dashboard/alert-settings/); after
+# ESCALATION_SMS_SECONDS the backend sweep sends ONE SMS to the
+# restaurant's alert_phone. Both must stay below ORDER_EXPIRY_MINUTES * 60
+# or the order expires before anyone is alerted — enforced by a Django
+# system check (apps/orders/checks.py), so `manage.py check`/runserver fail
+# loudly on a misconfiguration instead of silently never escalating.
+ESCALATION_ALARM_SECONDS = env.int("ESCALATION_ALARM_SECONDS", default=60)
+ESCALATION_SMS_SECONDS = env.int("ESCALATION_SMS_SECONDS", default=120)
+
 # Restaurant self-service Analytics tab (see CLAUDE.md) — the lookback
 # window for the "most-ordered items" stock-planning view. Configurable so
 # a restaurant with sparse order history can be shown a wider window
@@ -203,6 +215,10 @@ MAX_CUSTOM_LOCATION_DISTANCE_KM = env.float("MAX_CUSTOM_LOCATION_DISTANCE_KM", d
 TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", default="")
 TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", default="")
 TWILIO_VERIFY_SERVICE_SID = env("TWILIO_VERIFY_SERVICE_SID", default="")
+# Sender for plain outbound SMS (missed-order escalation — see
+# apps/orders/sms_client.py): a Twilio phone number in E.164 or a Messaging
+# Service SID (MG...). Empty/placeholder = SMS is logged, not sent.
+TWILIO_SMS_FROM = env("TWILIO_SMS_FROM", default="")
 
 # --- Web Push (VAPID) — see apps/students/push.py and CLAUDE.md's "Rush
 # hour alerts + Deals/Offers" section. Distinct from the paused native-push

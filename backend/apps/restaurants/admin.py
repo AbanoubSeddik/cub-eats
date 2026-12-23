@@ -31,7 +31,11 @@ def regenerate_dashboard_token(modeladmin, request, queryset):
 
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_active", image_preview, "dashboard_token")
+    # alert_phone surfaces in the list so a restaurant with SMS escalation
+    # silently disabled (blank) is visible at a glance; it's editable on the
+    # change form like any other field (the model's E.164 validator runs
+    # there too). See CLAUDE.md's "Missed-order escalation" section.
+    list_display = ("name", "is_active", "alert_phone", image_preview, "dashboard_token")
     readonly_fields = ("dashboard_token", image_preview)
     inlines = [MenuItemInline]
     actions = [regenerate_dashboard_token]

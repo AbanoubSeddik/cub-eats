@@ -30,5 +30,8 @@ class OrderAdmin(admin.ModelAdmin):
     readonly_fields = (
         "order_number", "placed_at", "confirmed_at", "out_for_delivery_at", "delivered_at", "refused_at",
         "cancelled_at", "expired_at", "refund_status", "stripe_refund_reference",
+        # Written only by services.escalate_unaccepted_orders (idempotency
+        # marker) — editing it by hand would re-arm or suppress the SMS.
+        "escalation_sms_sent_at",
     )
     inlines = [OrderItemInline, OrderStatusEventInline]
