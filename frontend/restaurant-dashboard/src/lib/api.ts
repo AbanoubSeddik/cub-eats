@@ -1,4 +1,4 @@
-import type { OnlinePaymentsStatus, AlertSettings, Bundle, DailyReport, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
+import type { OnlinePaymentsStatus, AlertSettings, Bundle, DailyReport, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Order, OrderStatus, Paginated, TopItemsResponse, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -53,12 +53,16 @@ export const api = {
   // server-side (see apps/orders/views.DashboardOrderHistoryView) — one
   // search box covers all of those from the caller's side. Both filters
   // optional and combinable (AND together).
-  listOrderHistory: (token: string, filters: { q?: string; status?: OrderStatus }) => {
+  // Paginated (20 per page). Phone-number matching only covers recent
+  // orders (DASHBOARD_PHONE_VISIBLE_DAYS); older rows come back with a
+  // masked student_phone_number and student_phone_masked: true. `q` is
+  // capped at 100 characters server-side.
+  listOrderHistory: (token: string, filters: { q?: string; status?: OrderStatus }, page = 1) => {
     const params = new URLSearchParams();
-    if (filters.q) params.set("q", filters.q);
+    if (filters.q) params.set("q", filters.q.slice(0, 100));
     if (filters.status) params.set("status", filters.status);
-    const query = params.toString();
-    return request<Order[]>(token, `/api/dashboard/orders/${query ? `?${query}` : ""}`);
+    params.set("page", String(page));
+    return request<Paginated<Order>>(token, `/api/dashboard/orders/?${params.toString()}`);
   },
   getTopItems: (token: string) => request<TopItemsResponse>(token, "/api/dashboard/analytics/top-items/"),
   // `date` is YYYY-MM-DD in Europe/Berlin; omitted = today. Future dates

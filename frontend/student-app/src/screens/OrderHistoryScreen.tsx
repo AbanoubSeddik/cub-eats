@@ -31,16 +31,42 @@ export function OrderHistoryScreen() {
 
   const [orders, setOrders] = useState<OrderHistoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Paginated endpoint: next page number to fetch, or null when exhausted.
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [preparingId, setPreparingId] = useState<number | null>(null);
   const [rowError, setRowError] = useState<{ id: number; message: string } | null>(null);
 
   useEffect(() => {
     if (!auth) return;
     api
-      .getOrderHistory(auth.token)
-      .then(setOrders)
+      .getOrderHistory(auth.token, 1)
+      .then((page) => {
+        setOrders(page.results);
+        setNextPage(page.next ? 2 : null);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.detail : "Couldn't load your order history."));
   }, [auth]);
+
+  const loadMore = async () => {
+    if (!auth || nextPage === null || loadingMore) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const page = await api.getOrderHistory(auth.token, nextPage);
+      // De-dupe by id: an order placed meanwhile shifts every page by one.
+      setOrders((prev) => {
+        const seen = new Set((prev ?? []).map((o) => o.id));
+        return [...(prev ?? []), ...page.results.filter((o) => !seen.has(o.id))];
+      });
+      setNextPage(page.next ? nextPage + 1 : null);
+    } catch (err) {
+      setLoadMoreError(err instanceof ApiError ? err.detail : "Couldn't load more orders.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   // RequireAuth guarantees `auth` is set for every route this screen is
   // reachable from — this narrows the type for auth.token above/below.
@@ -120,6 +146,15 @@ export function OrderHistoryScreen() {
           </Card>
         ))}
       </div>
+
+      {nextPage !== null && (
+        <div className="mt-4">
+          {loadMoreError && <p className="text-sm text-diversity-red mb-2">{loadMoreError}</p>}
+          <Button variant="secondary" fullWidth onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? "Loading…" : "Show older orders"}
+          </Button>
+        </div>
+      )}
 
       <ReorderPreviewSheet preview={preview} onCancel={cancelReorder} onConfirm={handleConfirm} />
     </div>

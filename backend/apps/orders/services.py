@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from apps.core.privacy import clear_driver_position_if_idle
 from apps.payments import stripe_client
 from apps.payments.models import PaymentAttempt, PaymentAttemptOutcome
 from apps.restaurants.models import Bundle, Driver
@@ -347,6 +348,11 @@ def _apply_transition(*, order_id, to_status, actor, reason):
 
     order.save(update_fields=update_fields)
 
+    if from_status == OrderStatus.OUT_FOR_DELIVERY:
+        # Privacy: drop the driver's last GPS fix once their round is over
+        # (see apps/core/privacy.py).
+        clear_driver_position_if_idle(order.driver_id)
+
     OrderStatusEvent.objects.create(
         order=order,
         from_status=from_status,
@@ -664,8 +670,10 @@ def unassign_order_from_driver(*, order_id, restaurant):
     order is a harmless no-op, no duplicate broadcast."""
     order = Order.objects.select_for_update().get(pk=order_id, restaurant=restaurant)
     if order.driver_id is not None:
+        previous_driver_id = order.driver_id
         order.driver = None
         order.save(update_fields=["driver"])
+        clear_driver_position_if_idle(previous_driver_id)  # privacy, see apps/core/privacy.py
         realtime.notify_assignment_changed(order)
     return order
 

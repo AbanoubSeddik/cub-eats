@@ -10,6 +10,8 @@ from rest_framework.views import APIView
 
 from django.db import IntegrityError
 
+from apps.core import privacy
+from apps.core.pagination import HistoryPagination
 from apps.payments import checkout as payment_checkout
 from apps.payments.checkout import CheckoutPaymentError, release_unused_authorization
 from apps.restaurants.authentication import DashboardTokenAuthentication, DriverTokenAuthentication
@@ -218,7 +220,12 @@ class OrderHistoryView(APIView):
         # restaurant_image_url would silently fall back to a relative path
         # for any restaurant using a real upload instead of the legacy URL
         # field.
-        return Response(OrderHistorySerializer(orders, many=True, context={"request": request}).data)
+        # Paginated (L7 — was unbounded): {count, next, previous, results}.
+        paginator = HistoryPagination()
+        page = paginator.paginate_queryset(orders.order_by("-placed_at"), request, view=self)
+        return paginator.get_paginated_response(
+            OrderHistorySerializer(page, many=True, context={"request": request}).data
+        )
 
 
 class DashboardQueueView(APIView):
@@ -242,13 +249,14 @@ class DashboardQueueView(APIView):
 # REFUNDABLE_TERMINAL_STATUSES (delivered never gets refunded, so that set
 # deliberately excludes it) — this one is about display scope, not refunds.
 DASHBOARD_HISTORY_STATUSES = [OrderStatus.DELIVERED, OrderStatus.REFUSED, OrderStatus.CANCELLED, OrderStatus.EXPIRED]
+DASHBOARD_HISTORY_MAX_QUERY_LENGTH = 100
 
 
 class DashboardOrderHistoryView(APIView):
     """GET /api/dashboard/orders/ — the restaurant's own full order history:
     every order that's reached a terminal state, most recent first. Kept as
     a separate endpoint from DashboardQueueView rather than a status filter
-    on it, since queue is live/WS-driven and this is a plain paginated-free
+    on it, since queue is live/WS-driven and this is a plain paginated
     lookup — different enough access patterns to not share a view.
 
     Filtering, all optional and combinable (AND together):
@@ -270,12 +278,22 @@ class DashboardOrderHistoryView(APIView):
             .prefetch_related("items")
         )
 
+        # Privacy (M8): a student's phone number is only shown — and only
+        # searchable — for orders placed within DASHBOARD_PHONE_VISIBLE_DAYS;
+        # older rows get a masked number (apps/core/privacy.py).
+        phone_cutoff = privacy.phone_visibility_cutoff()
+
         q = request.query_params.get("q", "").strip()
+        if len(q) > DASHBOARD_HISTORY_MAX_QUERY_LENGTH:
+            return Response(
+                {"q": f"Search text can be at most {DASHBOARD_HISTORY_MAX_QUERY_LENGTH} characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if q:
             orders = orders.filter(
                 Q(order_number__icontains=q)
                 | Q(student__name__icontains=q)
-                | Q(student__phone_number__icontains=q)
+                | Q(student__phone_number__icontains=q, placed_at__gte=phone_cutoff)
                 | Q(driver__name__icontains=q)
             )
 
@@ -283,8 +301,11 @@ class DashboardOrderHistoryView(APIView):
         if status_filter in DASHBOARD_HISTORY_STATUSES:
             orders = orders.filter(status=status_filter)
 
-        orders = orders.order_by("-placed_at")
-        return Response(OrderDashboardSerializer(orders, many=True).data)
+        # Paginated (L7 — was unbounded): {count, next, previous, results}.
+        paginator = HistoryPagination()
+        page = paginator.paginate_queryset(orders.order_by("-placed_at", "-id"), request, view=self)
+        data = privacy.mask_old_phone_numbers(OrderDashboardSerializer(page, many=True).data, phone_cutoff)
+        return paginator.get_paginated_response(data)
 
 
 # Orders that never actually got fulfilled — never consumed real stock, so

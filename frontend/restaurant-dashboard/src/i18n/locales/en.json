@@ -86,7 +86,11 @@
     "loadError": "Couldn't load order history.",
     "empty": "No orders match.",
     "driver": "Driver: {{name}}",
-    "declineMessage": "Student saw: \"{{message}}\""
+    "declineMessage": "Student saw: \"{{message}}\"",
+    "loadMore": "Show older orders",
+    "loadingMore": "Loading…",
+    "loadMoreError": "Couldn't load more orders.",
+    "phoneMaskedHint": "Phone numbers are hidden on orders older than a week."
   },
   "analytics": {
     "topItems": "Most-ordered items",

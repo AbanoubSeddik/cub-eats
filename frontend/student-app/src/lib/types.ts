@@ -161,6 +161,16 @@ export interface OrderHistoryItem {
   bundle_items_snapshot: { name: string; quantity: number }[];
 }
 
+/** DRF page-number pagination envelope (GET /api/orders/mine/ — see
+ * apps/core/pagination.HistoryPagination). `next` is only used as an
+ * "is there another page" flag; pages are requested by number. */
+export interface Paginated<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
 export interface OrderHistoryEntry {
   id: number;
   order_number: string;

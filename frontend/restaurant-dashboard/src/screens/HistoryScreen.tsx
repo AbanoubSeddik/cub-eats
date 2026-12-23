@@ -4,7 +4,7 @@ import { api, ApiError } from "../lib/api";
 import type { Order, OrderStatus } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { HistoryOrderRow } from "../components/HistoryOrderRow";
-import { Input } from "../components/ui";
+import { Button, Input } from "../components/ui";
 
 // Every status a past order can end up in — DashboardOrderHistoryView only
 // ever returns these (see its own DASHBOARD_HISTORY_STATUSES), so the
@@ -23,6 +23,11 @@ export function HistoryScreen() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Paginated endpoint: next page to fetch for the current filters, or
+  // null when there is none.
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
 
   // Debounced — same 300ms pattern as the student app's address search
   // (lib/photon.ts, via LocationPickerScreen) — avoids firing a request on
@@ -33,8 +38,10 @@ export function HistoryScreen() {
     const timer = setTimeout(() => {
       api
         .listOrderHistory(auth.token, { q: query.trim() || undefined, status: statusFilter || undefined })
-        .then((result) => {
-          setOrders(result);
+        .then((page) => {
+          setOrders(page.results);
+          setNextPage(page.next ? 2 : null);
+          setLoadMoreError(null);
           setError(null);
         })
         .catch((err) => setError(err instanceof ApiError ? err.detail : t("history.loadError")))
@@ -44,6 +51,27 @@ export function HistoryScreen() {
   }, [auth, query, statusFilter, t]);
 
   if (!auth) return null;
+
+  const filters = { q: query.trim() || undefined, status: statusFilter || undefined };
+
+  const loadMore = async () => {
+    if (nextPage === null || loadingMore) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const page = await api.listOrderHistory(auth.token, filters, nextPage);
+      // De-dupe: an order finishing meanwhile shifts every page by one.
+      setOrders((prev) => {
+        const seen = new Set(prev.map((o) => o.id));
+        return [...prev, ...page.results.filter((o) => !seen.has(o.id))];
+      });
+      setNextPage(page.next ? nextPage + 1 : null);
+    } catch (err) {
+      setLoadMoreError(err instanceof ApiError ? err.detail : t("history.loadMoreError"));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -80,6 +108,17 @@ export function HistoryScreen() {
           {orders.map((order) => (
             <HistoryOrderRow key={order.id} order={order} />
           ))}
+          {orders.some((o) => o.student_phone_masked) && (
+            <p className="text-xs text-navy/40 pt-1">{t("history.phoneMaskedHint")}</p>
+          )}
+          {nextPage !== null && (
+            <div className="pt-2">
+              {loadMoreError && <p className="text-sm text-diversity-red mb-2">{loadMoreError}</p>}
+              <Button variant="secondary" onClick={loadMore} disabled={loadingMore} fullWidth>
+                {loadingMore ? t("history.loadingMore") : t("history.loadMore")}
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

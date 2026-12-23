@@ -86,7 +86,11 @@
     "loadError": "Bestellverlauf konnte nicht geladen werden.",
     "empty": "Keine passenden Bestellungen.",
     "driver": "Fahrer: {{name}}",
-    "declineMessage": "Der Kunde sah: \"{{message}}\""
+    "declineMessage": "Der Kunde sah: \"{{message}}\"",
+    "loadMore": "Ältere Bestellungen anzeigen",
+    "loadingMore": "Wird geladen…",
+    "loadMoreError": "Weitere Bestellungen konnten nicht geladen werden.",
+    "phoneMaskedHint": "Telefonnummern sind bei Bestellungen, die älter als eine Woche sind, ausgeblendet."
   },
   "analytics": {
     "topItems": "Meistbestellte Artikel",
