@@ -3,7 +3,23 @@ import { PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js"
 import { ApiError } from "../lib/api";
 import { Button } from "./ui";
 
-export function PaymentStep({ onSucceeded }: { onSucceeded: (paymentIntentId: string) => Promise<void> }) {
+// Stripe.js confirms the PaymentIntent in place. Every intent is created
+// with capture_method=manual, so a successful confirmation leaves it
+// "requires_capture" — the card is *authorized* (held), not charged. The
+// charge is captured only when the restaurant accepts; if it refuses or
+// never responds, the hold is released and nothing is taken.
+export function PaymentStep({
+  onAuthorized,
+  onPlacementFailed,
+  submitLabel,
+}: {
+  onAuthorized: (paymentIntentId: string) => Promise<void>;
+  // The intent is released server-side when placement fails, so the
+  // parent must start a fresh one; it also owns showing the message
+  // (this component is re-mounted for the new intent).
+  onPlacementFailed: (message: string) => void;
+  submitLabel: string;
+}) {
   const stripe = useStripe();
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
@@ -24,26 +40,23 @@ export function PaymentStep({ onSucceeded }: { onSucceeded: (paymentIntentId: st
       setSubmitting(false);
       return;
     }
-    if (!paymentIntent || paymentIntent.status !== "succeeded") {
+    if (!paymentIntent || (paymentIntent.status !== "requires_capture" && paymentIntent.status !== "succeeded")) {
       setError(`Payment status: ${paymentIntent?.status ?? "unknown"}. Try again.`);
       setSubmitting(false);
       return;
     }
 
     try {
-      await onSucceeded(paymentIntent.id);
+      await onAuthorized(paymentIntent.id);
       // no need to clear `submitting` — caller navigates away on success
     } catch (err) {
-      // Stripe already confirmed the charge above by this point — a
-      // failure here is placeOrder() rejecting the order itself (e.g. a
-      // validation error), never the card/payment. A real bug caught live:
-      // a custom-pinned location could fail order placement post-payment,
-      // and showing the raw API error in isolation read as if the card had
-      // been declined — always frame this as "payment succeeded, order
-      // placement didn't" so it's never mistaken for a decline.
-      const detail = err instanceof ApiError ? err.detail : "please contact support";
-      setError(`Your payment went through, but we couldn't place the order (${detail}). You won't be charged again — try again or contact support.`);
-      setSubmitting(false);
+      // The card was only authorized above — a failure here is order
+      // placement rejecting the order (e.g. an item just sold out), never
+      // a decline. The server releases the authorization on every such
+      // failure, so say exactly that rather than anything that reads like
+      // a declined card or a lost payment.
+      const detail = err instanceof ApiError ? err.detail : "please try again";
+      onPlacementFailed(`We couldn't place the order (${detail}). Nothing was charged — the hold on your card has been released.`);
     }
   };
 
@@ -53,7 +66,7 @@ export function PaymentStep({ onSucceeded }: { onSucceeded: (paymentIntentId: st
       {error && <p className="text-sm text-diversity-red mt-3">{error}</p>}
       <div className="mt-4">
         <Button variant="primary" fullWidth onClick={handleSubmit} disabled={!stripe || submitting}>
-          {submitting ? "Placing order…" : "Pay fee & place order"}
+          {submitting ? "Placing order…" : submitLabel}
         </Button>
       </div>
     </div>

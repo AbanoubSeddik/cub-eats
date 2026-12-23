@@ -6,13 +6,24 @@ import { RestaurantAvatar } from "../components/RestaurantAvatar";
 import { Button, Card } from "../components/ui";
 
 // sessionStorage key for where this visit came from (e.g. ref=wa — the
-// restaurant's WhatsApp-group share link). Written now, read by nothing yet:
-// attributing orders to the share link means sending it with POST
-// /api/orders/ and storing it on Order, which is deliberately left as
-// future work (see CLAUDE.md's "Restaurant share link") so this feature
-// doesn't touch checkout. Recording it here means that later change is
-// checkout-only.
+// restaurant's WhatsApp-group share link). Read at checkout
+// (orderSourceFor) and sent as `source` with the order, stored on
+// Order.source (shown/filterable in Django admin).
 export const ORDER_SOURCE_STORAGE_KEY = "cubeats.orderSource";
+
+/** The recorded ref, only if it was recorded for this same restaurant —
+ * an order from a different restaurant than the shared link isn't
+ * attributed to that link. Best-effort: unreadable storage → none. */
+export function orderSourceFor(restaurantId: number): string | undefined {
+  try {
+    const raw = sessionStorage.getItem(ORDER_SOURCE_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { ref?: string; restaurant_id?: number };
+    return parsed.restaurant_id === restaurantId && parsed.ref ? parsed.ref : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 type State =
   | { kind: "loading" }

@@ -140,7 +140,7 @@ class PaymentIntentWebhookTests(OnlinePaymentTestBase):
         self.assertEqual(order.payment_status, PaymentStatus.CANCELLED)
 
 
-@override_settings(**STRIPE_ON)
+@override_settings(DASHBOARD_APP_BASE_URL="http://localhost:5174", **STRIPE_ON)
 class ConnectOnboardingTests(TestCase):
     def setUp(self):
         self.client = APIClient()

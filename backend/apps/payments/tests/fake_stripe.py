@@ -35,8 +35,10 @@ class FakeStripe:
         self.calls.append(("pi.create", params))
         n = next(self._ids)
         intent = FakeIntent(
-            id=f"pi_fake_{n}",
-            client_secret=f"pi_fake_{n}_secret_x",
+            # Same shape as real ids/secrets (Stripe.js validates the
+            # "<id>_secret_<secret>" form before doing anything else).
+            id=f"pi_3Fake{n:010d}",
+            client_secret=f"pi_3Fake{n:010d}_secret_FakeSecret{n}",
             status="requires_payment_method",
             amount=params["amount"],
             currency=params["currency"],

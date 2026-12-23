@@ -14,15 +14,40 @@ import { DeliveredBanner } from "../components/DeliveredBanner";
 import { DriverMap } from "../components/DriverMap";
 
 // Shared by the cancelled/expired/refused terminal screens — same honest,
-// state-driven refund copy in every case, just the surrounding framing
-// differs (declined vs. backed-out vs. nobody-responded).
+// state-driven money copy in every case, just the surrounding framing
+// differs (declined vs. backed-out vs. nobody-responded). Payments are
+// authorized at checkout and only captured on acceptance, so for a
+// current order the answer is "nothing was taken" (the hold is released);
+// the refund lines only apply to older orders whose fee was charged at once.
 function refundCopy(order: Order): string {
+  const amount = order.online_amount ?? order.service_fee_amount;
+  if (order.payment_status === "cancelled") {
+    return `No money was taken — the €${amount} hold on your card has been released.`;
+  }
+  if (order.payment_status === "cancel_pending") return `No money was taken — we're releasing the €${amount} hold on your card.`;
+  if (order.payment_status === "cancel_failed") {
+    return `No money was taken. The €${amount} hold on your card will disappear on its own within a few days.`;
+  }
   if (order.refund_status === "succeeded") return `Your €${order.service_fee_amount} service fee has been refunded.`;
   if (order.refund_status === "pending") return `Your €${order.service_fee_amount} service fee refund is being processed.`;
   if (order.refund_status === "failed") {
     return `We couldn't process your €${order.service_fee_amount} service fee refund automatically — we're on it, and it'll be refunded shortly.`;
   }
   return "";
+}
+
+// The "how is this paid" line on an active order.
+function paymentLine(order: Order): string {
+  if (order.payment_method === "online") {
+    const amount = order.online_amount ? `€${order.online_amount}` : "your order";
+    if (order.payment_status === "captured") return `Paid in the app (${amount}) — nothing to pay at the door.`;
+    if (order.payment_status === "capture_failed") {
+      // Honest: the restaurant will ask for the food money at the door.
+      return "Your online payment didn't go through, so nothing was charged — please pay for the food at the door (cash or card).";
+    }
+    return `Paying ${amount} in the app — your card is charged once the restaurant accepts.`;
+  }
+  return `Pay ${order.payment_method} to the driver on arrival.`;
 }
 
 export function OrderStatusScreen() {
@@ -83,7 +108,17 @@ export function OrderStatusScreen() {
           // all along, but never included in this payload (or the initial
           // GET fetch) until now — see Order.decline_message's docstring.
           setOrder((prev) =>
-            prev ? { ...prev, status: msg.status, refund_status: msg.refund_status, decline_message: msg.decline_message } : prev,
+            prev
+              ? {
+                  ...prev,
+                  status: msg.status,
+                  refund_status: msg.refund_status,
+                  // Changes on its own after accept (captured) or refuse
+                  // (hold released), in a second push.
+                  payment_status: msg.payment_status ?? prev.payment_status,
+                  decline_message: msg.decline_message,
+                }
+              : prev,
           );
         } else if (msg.event === "driver.location") {
           // Backend only ever sends this while the order is genuinely
@@ -306,9 +341,7 @@ export function OrderStatusScreen() {
       </Card>
 
       <Card className={order.status === "placed" ? "mb-sm" : ""}>
-        <p className="text-sm text-navy/70">
-          Pay <span className="font-medium capitalize">{order.payment_method}</span> to the driver on arrival.
-        </p>
+        <p className="text-sm text-navy/70">{paymentLine(order)}</p>
       </Card>
 
       {/* Only while placed — once the restaurant has responded, backing out
@@ -321,7 +354,10 @@ export function OrderStatusScreen() {
 
       <Sheet open={confirmingCancel} onClose={() => setConfirmingCancel(false)} title="Cancel this order?">
         <p className="text-body text-navy/70 mb-4">
-          The restaurant hasn't responded yet. Your €{order.service_fee_amount} service fee will be refunded.
+          The restaurant hasn't responded yet.{" "}
+          {order.payment_status === "authorized"
+            ? "Nothing has been charged — the hold on your card will be released."
+            : `Your €${order.service_fee_amount} service fee will be refunded.`}
         </p>
         {cancelError && <p className="text-sm text-diversity-red mb-3">{cancelError}</p>}
         <div className="flex gap-2">
