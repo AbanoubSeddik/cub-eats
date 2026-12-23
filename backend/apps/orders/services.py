@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from django.conf import settings
 from django.db import transaction
@@ -204,6 +205,7 @@ def place_order(
         application_fee_amount=application_fee_amount,
         stripe_connected_account_id=stripe_connected_account_id or "",
         source=source or "",
+        referral_credit_used=bool(consume_credit),
     )
 
     OrderItem.objects.bulk_create([
@@ -213,20 +215,22 @@ def place_order(
 
     OrderStatusEvent.objects.create(order=order, from_status=None, to_status=OrderStatus.PLACED, actor=OrderActor.STUDENT)
 
-    _maybe_grant_referral_reward(student)
+    # The referral reward is NOT granted here any more (security hardening
+    # M3): a placed order can still be cancelled/refused/expired with its
+    # fee released, so "place + cancel" farmed credits. It is granted when
+    # the referee's first order is delivered (_apply_transition).
 
     return order
 
 
 def _maybe_grant_referral_reward(student):
-    """Fires once per referee, on their first order — 'trigger on the
-    referee's first *successfully paid* order, not signup alone' per spec.
-    Every Order row in this system already represents a successfully
-    verified service-fee payment (PlaceOrderView verifies the Stripe
-    PaymentIntent, or — for a credit-covered order — the credit itself,
-    before creating it), so 'first successfully paid order' is just 'this
-    student's first Order row', checked via count() == 1 right after
-    creating it (same transaction, sees its own uncommitted write).
+    """Fires once per referee, when their first order reaches `delivered`
+    — the first order that was actually fulfilled and paid for (a placed
+    order can still end refused/cancelled/expired with its payment released
+    and its credit restored, so placement alone was farmable). Called from
+    _apply_transition inside the delivered transition's transaction; the
+    Referral row lock + reward_granted flag make it exactly-once even for
+    two concurrent deliveries of the same referee.
 
     Reward is a free-service-fee credit for *both* sides, per spec — not a
     cash amount, a countable credit (see Student.free_service_fee_credits).
@@ -234,9 +238,6 @@ def _maybe_grant_referral_reward(student):
     try:
         referral = Referral.objects.select_for_update().get(referee=student, reward_granted=False)
     except Referral.DoesNotExist:
-        return
-
-    if Order.objects.filter(student=student).count() != 1:
         return
 
     referral.reward_granted = True
@@ -347,6 +348,14 @@ def _apply_transition(*, order_id, to_status, actor, reason):
 
     order.save(update_fields=update_fields)
 
+    if to_status == OrderStatus.DELIVERED:
+        _maybe_grant_referral_reward(order.student)
+    if to_status in REFUNDABLE_TERMINAL_STATUSES and order.referral_credit_used:
+        # The credit paid a fee that is now released/refunded — give it
+        # back. A terminal status is reached at most once (this function is
+        # the only writer and is row-locked + idempotent), so exactly once.
+        Student.objects.filter(pk=order.student_id).update(free_service_fee_credits=F("free_service_fee_credits") + 1)
+
     OrderStatusEvent.objects.create(
         order=order,
         from_status=from_status,
@@ -384,7 +393,7 @@ def _apply_transition(*, order_id, to_status, actor, reason):
     return order
 
 
-def _attempt_refund(order):
+def _attempt_refund(order, idempotency_key=None):
     """Best-effort, run only after the terminal transition (refused/
     cancelled/expired) has already committed (see transition_order_status)
     — a Stripe failure here can never block or undo that transition. Not a
@@ -399,6 +408,7 @@ def _attempt_refund(order):
         # reversed and application fee refunded (see refund_payment).
         refund = stripe_client.refund_payment(
             order.stripe_payment_reference, connected=bool(order.stripe_connected_account_id),
+            idempotency_key=idempotency_key,
         )
     except stripe_client.RefundCreationError:
         logger.error(
@@ -425,7 +435,12 @@ def _set_payment_outcome(order, *, expected, **fields):
     return bool(updated)
 
 
-def _attempt_capture(order):
+def _failure_reason(exc):
+    """Admin-only (never serialized to clients)."""
+    return (getattr(exc, "provider_message", "") or str(exc))[:255]
+
+
+def _attempt_capture(order, idempotency_key=None):
     """Captures the authorized payment of an order the restaurant has just
     accepted. Runs only after the confirmed transition has committed.
 
@@ -442,7 +457,7 @@ def _attempt_capture(order):
     platform fee is lost; nothing changes for the restaurant.
     """
     try:
-        stripe_client.capture_payment_intent(order.stripe_payment_reference)
+        stripe_client.capture_payment_intent(order.stripe_payment_reference, idempotency_key=idempotency_key)
     except stripe_client.PaymentCaptureError as exc:
         logger.error(
             "Payment capture failed for order #%s (PaymentIntent %s, method %s)",
@@ -450,7 +465,7 @@ def _attempt_capture(order):
         )
         _set_payment_outcome(
             order, expected=[PaymentStatus.CAPTURE_PENDING],
-            payment_status=PaymentStatus.CAPTURE_FAILED, payment_failure_reason=str(exc)[:255],
+            payment_status=PaymentStatus.CAPTURE_FAILED, payment_failure_reason=_failure_reason(exc),
         )
     else:
         _set_payment_outcome(
@@ -477,7 +492,7 @@ def _attempt_cancel_authorization(order):
         )
         _set_payment_outcome(
             order, expected=[PaymentStatus.CANCEL_PENDING],
-            payment_status=PaymentStatus.CANCEL_FAILED, payment_failure_reason=str(exc)[:255],
+            payment_status=PaymentStatus.CANCEL_FAILED, payment_failure_reason=_failure_reason(exc),
         )
     else:
         _set_payment_outcome(
@@ -504,7 +519,10 @@ def retry_capture(order):
         payment_status=PaymentStatus.CAPTURE_PENDING,
     ):
         raise PaymentActionError("Nothing to capture.")
-    _attempt_capture(order)
+    # A fresh idempotency key: Stripe replays a key's first result (incl.
+    # the failure being retried) for 24 h. Capturing twice is impossible
+    # at Stripe regardless.
+    _attempt_capture(order, idempotency_key=f"capture-{order.stripe_payment_reference}-retry-{uuid.uuid4()}")
     return order
 
 
@@ -514,7 +532,7 @@ def refund_captured_payment(order):
     restaurant is reversed and the platform's application fee refunded
     (stripe_client.refund_payment). Same commit-then-call shape as the
     automatic refund: refund_status is claimed PENDING first."""
-    if order.payment_status != PaymentStatus.CAPTURED or not order.stripe_payment_reference:
+    if order.payment_status not in (PaymentStatus.CAPTURED, PaymentStatus.CAPTURE_REVIEW) or not order.stripe_payment_reference:
         raise PaymentActionError("Only a captured payment can be refunded.")
     claimed = Order.objects.filter(pk=order.pk).exclude(
         refund_status__in=[RefundStatus.PENDING, RefundStatus.SUCCEEDED],
@@ -522,7 +540,9 @@ def refund_captured_payment(order):
     if not claimed:
         raise PaymentActionError("A refund is already pending or done.")
     order.refresh_from_db()
-    _attempt_refund(order)
+    # Fresh key per admin attempt (a failed refund's result would otherwise
+    # be replayed); a second *full* refund is rejected by Stripe anyway.
+    _attempt_refund(order, idempotency_key=f"refund-{order.stripe_payment_reference}-admin-{uuid.uuid4()}")
     return order
 
 
