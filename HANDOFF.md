@@ -59,7 +59,7 @@ reversed.
 | **Auth (WebSockets)** | No credential in any WS URL: clients POST `/api/ws-tickets/…` with their bearer token for a single-use ≤60 s signed ticket, then connect with `?ticket=`. Origins checked (`WS_ALLOWED_ORIGINS`). Order detail + order socket only for the order's student or group members. See `CLAUDE.md` "Security hardening: tokens & realtime". |
 | **Hardware** | An ESP32 order-acceptance device (OLED, buttons, thermal printer) was designed, then **paused**. Not in this repo's scope. |
 | **Driver app** | Originally deferred → **later fully built** (4 stages). |
-| **Admin panel** | Restaurants manage their own data in the dashboard (Manage, History, Analytics, Report tabs). The founder-facing cross-restaurant view is now **built inside Django admin**: the **Founder metrics dashboard** (admin index → "Founder metrics"; staff login + `metrics.view_foundermetrics` permission, no public/DRF endpoint) — orders/day chart, new vs returning students, retention, per-restaurant table + CSV, WhatsApp-link funnel, group orders, slots, money incl. estimated Stripe fees, live health alerts. See `CLAUDE.md` → "Founder metrics dashboard". Restaurant onboarding still happens in Django admin. |
+| **Admin panel** | Restaurants manage their own data in the dashboard (Manage, History, Analytics, Report tabs). The founder-facing cross-restaurant view is now **built inside Django admin**: the **Founder metrics dashboard** (admin index → "Founder metrics"; staff login + `metrics.view_foundermetrics` permission, no public/DRF endpoint) — orders/day chart, new vs returning students, retention, per-restaurant table + CSV, WhatsApp-link funnel, group orders, slots, money incl. estimated Stripe fees, live health alerts. See `CLAUDE.md` → "Founder metrics dashboard". **Restaurant onboarding is self-service:** the founder creates an invite in admin ("Create restaurant invite" → single-use, expiring `/join#i=…` link, shown once), the restaurant runs a 6-step wizard in the dashboard (profile → menu → slots → drivers → Stripe → done with its login link shown once); the restaurant stays hidden from students until it is open with ≥ 1 available item. See `CLAUDE.md` → "Restaurant self-service onboarding". |
 | **PWA vs native** | Started as PWA ("zero install"). Later decided the **student app should be a real downloadable app** via **Capacitor** (needed for proper push + eventually iOS Live Activities). The restaurant dashboard stays web-only. Native push is **on hold** pending the paid Apple Developer account. |
 | **Push notifications** | Built real **Web Push (VAPID)** — free, no Apple account — which also fixed a gap: the old "out for delivery" notification only worked while the app was open. |
 | **Imagery** | Originally "no AI/stock photos". **Reversed by the founder:** AI-generated and Google-sourced images are allowed. The copyright risk of Google-sourced images was raised and **knowingly accepted**. |
@@ -227,6 +227,10 @@ cd frontend/restaurant-dashboard && npm install && npm run dev   # :5174
 cd frontend/driver-app           && npm install && npm run dev   # :5175
 ```
 Each frontend has a `.env.example` (`VITE_API_BASE_URL`, `VITE_WS_BASE_URL`).
+
+**Onboarding a new restaurant (local testing):** admin → Restaurant invites → Add ("Create
+restaurant invite") → open the link shown once (`http://localhost:5174/join#i=…`) and run the wizard.
+The new restaurant only appears in the student app once it is open with ≥ 1 available menu item.
 
 **Getting magic links for the dashboard/driver apps (local testing):** tokens are stored hashed,
 so an existing link can't be read back — issue a fresh one (this invalidates the previous link):
@@ -502,7 +506,7 @@ page shows no URL list.
 - Driver GPS is **foreground-only** (a locked/backgrounded browser stops sharing); the Capacitor wrap
   of the driver app is the possible later upgrade. ETA is straight-line Haversine at an assumed
   12 km/h, not routed.
-- Restaurant onboarding and the founder metrics dashboard are **Django-admin-only** (by design — reuses admin staff auth). Stripe fees on that page are an **estimate** (1.5 % + €0.25 per captured charge); the real figure is on the Stripe dashboard.
+- The founder metrics dashboard and restaurant **invites** live in Django admin (by design — reuses admin staff auth); the restaurant then onboards itself through the dashboard's `/join` wizard (`CLAUDE.md` → "Restaurant self-service onboarding"). Invites are copied and sent by hand (no e-mail/SMS sending). Stripe fees on the metrics page are an **estimate** (1.5 % + €0.25 per captured charge); the real figure is on the Stripe dashboard.
 - The legacy `image_url` text fields on `Restaurant`/`MenuItem`/`Bundle` still exist alongside the
   real `ImageField`s (kept for backward compatibility; the upload wins when both are set).
 - A few stale docstrings in `RestaurantAvatar.tsx` / `lib/identity.ts` still reference the old
@@ -541,7 +545,7 @@ page shows no URL list.
   "exactly one of A or B" fields; commit-then-side-effect for anything touching Stripe/push/WS;
   `scheduleStatus`/`toDatetimeLocal` (`restaurant-dashboard/src/lib/schedule.ts`) for any
   starts/ends window UI.
-- **Migrations:** 27 across apps; keep `makemigrations --check` clean.
+- **Migrations:** keep `makemigrations --check` clean (latest: `restaurants/0017_restaurant_description`, `onboarding/0001_initial`).
 - **Comments are intentionally verbose** — the code carries its own rationale for non-obvious
   choices. Read the comment before "simplifying" something.
 
