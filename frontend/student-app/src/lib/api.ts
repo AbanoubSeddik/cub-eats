@@ -27,12 +27,68 @@ export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8
 export class ApiError extends Error {
   status: number;
   detail: string;
+  // Stable machine-readable error code from the backend (e.g.
+  // "payment_already_used", "total_changed"), when it sends one.
+  code: string | null;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, code: string | null = null) {
     super(detail);
     this.status = status;
     this.detail = detail;
+    this.code = code;
   }
+}
+
+// A 401 on a request that carried a student session token means that token
+// is no longer valid (revoked / expired session) — the backend returns 401,
+// not 403, for that now. AuthContext registers a handler that logs out, and
+// RequireAuth then bounces to /login (same path as a manual log-out). 403 is
+// deliberately NOT treated as logged-out: it's also a legitimate "you're
+// not allowed to do that" answer for a valid session.
+// The handler gets the token that was rejected, so a late 401 for an old
+// session can't log out a newer one.
+let unauthorizedHandler: ((rejectedToken: string) => void) | null = null;
+
+export function setUnauthorizedHandler(handler: ((rejectedToken: string) => void) | null) {
+  unauthorizedHandler = handler;
+}
+
+export function notifyUnauthorized(rejectedToken: string) {
+  unauthorizedHandler?.(rejectedToken);
+}
+
+function bearerToken(headers: HeadersInit | undefined): string | null {
+  if (!headers) return null;
+  const value = new Headers(headers).get("Authorization");
+  return value?.startsWith("Bearer ") ? value.slice("Bearer ".length) : null;
+}
+
+// Friendly copy for checkout/payment failures. The backend's own `detail`
+// is already user-facing (never provider text), but a few statuses deserve
+// clearer wording than a raw validation message.
+export function friendlyCheckoutError(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiError)) return fallback;
+  if (err.status === 429) return "Too many payment attempts — please wait a few minutes and try again.";
+  if (err.status === 502 || err.code === "payment_provider_error") {
+    return "We couldn't reach the payment provider. Nothing was charged — please try again in a moment.";
+  }
+  if (err.code === "total_changed") return "Prices changed while you were paying — nothing was charged. Please review your order and pay again.";
+  if (err.code === "payment_already_used") return "This payment was already used for an order. Check your order history.";
+  if (err.status === 409) return err.detail || "Something changed while you were checking out — please try again.";
+  if (err.status === 400) {
+    return err.detail ? `Please check your order: ${err.detail}` : "Please check your order and try again.";
+  }
+  return err.detail || fallback;
+}
+
+function firstMessage(value: unknown, depth = 0): string | null {
+  if (typeof value === "string") return value;
+  if (depth > 4 || value === null || typeof value !== "object") return null;
+  for (const inner of Array.isArray(value) ? value : Object.values(value)) {
+    const found = firstMessage(inner, depth + 1);
+    if (found) return found;
+  }
+  return null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -46,8 +102,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let detail = response.statusText;
+    let code: string | null = null;
     try {
       const body = await response.json();
+      if (typeof body.code === "string") code = body.code;
       if (typeof body.detail === "string") {
         detail = body.detail;
       } else {
@@ -58,13 +116,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         // (see CheckoutScreen/PaymentStep's custom-location bug) even
         // though nothing about the payment itself had failed — pull the
         // first real message out instead.
-        const firstValue = Object.values(body)[0];
-        detail = Array.isArray(firstValue) && typeof firstValue[0] === "string" ? firstValue[0] : JSON.stringify(body);
+        // Nested errors (e.g. items[3].quantity) come as objects/arrays of
+        // objects: dig for the first string instead of dumping JSON.
+        detail = firstMessage(body) ?? "Please check your order and try again.";
       }
     } catch {
       // response had no JSON body
     }
-    throw new ApiError(response.status, detail);
+    const sentToken = bearerToken(init?.headers);
+    if (response.status === 401 && sentToken) notifyUnauthorized(sentToken);
+    throw new ApiError(response.status, detail, code);
   }
 
   if (response.status === 204) {
@@ -115,6 +176,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ phone_number: phoneNumber, code, referral_code: referralCode ?? "" }),
     }),
+
+  // Ends this device's session server-side (deletes the StudentSession
+  // row). AuthContext.logout calls it best-effort after clearing local
+  // state, so logging out still works offline.
+  logout: (token: string) => request<void>("/api/auth/logout/", { method: "POST", headers: authHeader(token) }),
 
   // Server prices the charge (never a client amount): mode "service_fee"
   // (cash/card on delivery) or "pay_now" (food + fee, needs the cart).
@@ -196,7 +262,17 @@ export const api = {
       headers: authHeader(token),
     }),
 
-  getOrder: (orderId: number) => request<Order>(`/api/orders/${orderId}/`),
+  // Student-authenticated: 401 without/with a dead token, 404 unless the
+  // caller placed the order or is a member of its group order.
+  getOrder: (token: string, orderId: number) =>
+    request<Order>(`/api/orders/${orderId}/`, { headers: authHeader(token) }),
+
+  // Single-use, 60 s WebSocket tickets (see lib/ws.ts). One per connect
+  // attempt — never reused across reconnects.
+  getOrderWsTicket: (token: string, orderId: number) =>
+    request<WsTicket>(`/api/ws-tickets/orders/${orderId}/`, { method: "POST", headers: authHeader(token) }),
+  getGroupWsTicket: (token: string, code: string) =>
+    request<WsTicket>(`/api/ws-tickets/groups/${encodeURIComponent(code)}/`, { method: "POST", headers: authHeader(token) }),
 
   cancelOrder: (token: string, orderId: number) =>
     request<Order>(`/api/orders/${orderId}/cancel/`, { method: "POST", headers: authHeader(token) }),
@@ -268,6 +344,11 @@ export const api = {
       headers: authHeader(token),
     }),
 };
+
+export interface WsTicket {
+  ticket: string;
+  expires_in: number;
+}
 
 export type GroupLineInput =
   | { menu_item_id: number; bundle_id?: undefined; quantity: number; notes?: string }

@@ -5,16 +5,40 @@ import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-lea
 import type { College, DropPoint } from "../lib/types";
 import { CAMPUS_CENTER, collegeAnchor, dropPointLatLng, type LatLng } from "../lib/mapLayout";
 
+// College colours / block labels come from the API, so they're never
+// interpolated into an HTML string (L.divIcon's `html` would parse them as
+// markup). The pin is built as a real DOM node instead — label via
+// textContent, colour only if it's a plain hex value.
+const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
+const FALLBACK_PIN_COLOR = "#00204D"; // Navy
+
+function safeColor(color: string | null | undefined): string {
+  return color && HEX_COLOR.test(color) ? color : FALLBACK_PIN_COLOR;
+}
+
 function pinIcon(label: string, color: string, selected: boolean, size = 34) {
+  const pinColor = safeColor(color);
+  const el = document.createElement("div");
+  const s = el.style;
+  s.setProperty("width", `${size}px`);
+  s.setProperty("height", `${size}px`);
+  s.setProperty("border-radius", "50%");
+  s.setProperty("background", pinColor);
+  s.setProperty("color", "#fff");
+  s.setProperty("font-weight", "700");
+  s.setProperty("font-size", `${Math.round(size * 0.42)}px`);
+  s.setProperty("line-height", `${size}px`);
+  s.setProperty("text-align", "center");
+  s.setProperty("border", "2px solid #fff");
+  s.setProperty("box-shadow", "0 2px 6px rgba(0,0,0,.35)");
+  if (selected) {
+    s.setProperty("outline", `3px solid ${pinColor}`);
+    s.setProperty("outline-offset", "2px");
+  }
+  el.textContent = label;
   return L.divIcon({
     className: "",
-    html: `<div style="
-        width:${size}px;height:${size}px;border-radius:50%;
-        background:${color};color:#fff;font-weight:700;
-        font-size:${Math.round(size * 0.42)}px;line-height:${size}px;text-align:center;
-        border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);
-        ${selected ? `outline:3px solid ${color};outline-offset:2px;` : ""}
-      ">${label}</div>`,
+    html: el,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });

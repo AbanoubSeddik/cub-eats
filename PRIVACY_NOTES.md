@@ -64,7 +64,7 @@ Fonts are self-hosted (no Google Fonts). No analytics/tracking SDKs are included
 | Data | Retention | Mechanism |
 |---|---|---|
 | Custom address + pin coordinates, item notes, decline messages / status-event reasons, group-cart notes | Wiped from orders older than `PERSONAL_DATA_RETENTION_MONTHS` (default **6**) | `manage.py purge_old_personal_data`, daily cron (HANDOFF §9) |
-| Student login sessions | Deleted after `STUDENT_SESSION_MAX_AGE_DAYS` (default **90**) | same command |
+| Student login sessions | Expire after `STUDENT_SESSION_TTL_DAYS` (default **30**) of inactivity; expired rows deleted. Optional absolute cap `STUDENT_SESSION_MAX_AGE_DAYS` (default **0** = off) | same command |
 | Driver GPS position | Deleted when the round ends | `apps/core/privacy.clear_driver_position_if_idle` |
 | Phone number in restaurant history | Masked after `DASHBOARD_PHONE_VISIBLE_DAYS` (default **7**) | `DashboardOrderHistoryView` |
 | Orders (items, prices, totals, status, timestamps) | Kept — restaurants' end-of-day/accounting reports and German commercial/tax retention may require years (confirm the period with a tax adviser) | not purged |

@@ -1,4 +1,8 @@
+import logging
+
 from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -16,16 +20,37 @@ from .serializers import (
     VerifyOtpSerializer,
 )
 from .services import apply_referral_code
-from .throttling import PhoneNumberOtpThrottle
+from .throttling import (
+    OtpDailyCapExceeded,
+    PerIpOtpThrottle,
+    PerIpOtpVerifyThrottle,
+    PhoneNumberOtpThrottle,
+    PhoneNumberOtpVerifyThrottle,
+    consume_global_otp_budget,
+)
+
+logger = logging.getLogger(__name__)
+
+# Generic client-facing messages (security audit M9): str(OtpError) carries
+# the underlying TwilioRestException text, which includes the Twilio API URL
+# and our Verify service SID. That detail is logged server-side only.
+OTP_SEND_FAILED_MESSAGE = "We couldn't send a verification code right now. Please try again in a few minutes."
+OTP_CHECK_FAILED_MESSAGE = "We couldn't check your code right now. Please try again in a few minutes."
+OTP_DAILY_CAP_MESSAGE = "SMS login is temporarily unavailable. Please try again later."
 
 
 class RequestOtpView(APIView):
     """POST /api/auth/request-otp/ — triggers Twilio Verify to text a code
     to phone_number. Doesn't require an existing Student: a new number is
-    registered on first successful verify, not here."""
+    registered on first successful verify, not here.
+
+    SMS-pumping defences (security audit H2), in order: per-normalized-phone
+    and per-IP throttles (DRF, run before post()); the serializer
+    normalizes to E.164 and enforces the country allowlist/mobile-only
+    rule; then the global daily cap, which fails closed (503)."""
 
     permission_classes = [AllowAny]
-    throttle_classes = [PhoneNumberOtpThrottle]
+    throttle_classes = [PhoneNumberOtpThrottle, PerIpOtpThrottle]
 
     def post(self, request):
         serializer = RequestOtpSerializer(data=request.data)
@@ -33,9 +58,15 @@ class RequestOtpView(APIView):
         phone_number = serializer.validated_data["phone_number"]
 
         try:
+            consume_global_otp_budget()
+        except OtpDailyCapExceeded:
+            return Response({"detail": OTP_DAILY_CAP_MESSAGE}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        try:
             otp_client.send_verification(phone_number)
-        except OtpError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        except OtpError:
+            logger.exception("OTP send failed")
+            return Response({"detail": OTP_SEND_FAILED_MESSAGE}, status=status.HTTP_502_BAD_GATEWAY)
 
         return Response({"status": "sent"})
 
@@ -51,9 +82,14 @@ class VerifyOtpView(APIView):
     "signup" moment to hang this on, and applying it only when `created`
     is True means a returning student's login is completely unaffected
     even if a referral_code happens to be present in the request.
+
+    Throttled per normalized phone and per IP (audit L1). The phone number
+    is normalized to E.164 before both the Twilio check and get_or_create
+    (audit H2), so "+49 151…" and "0151…" log into the same Student.
     """
 
     permission_classes = [AllowAny]
+    throttle_classes = [PhoneNumberOtpVerifyThrottle, PerIpOtpVerifyThrottle]
 
     def post(self, request):
         serializer = VerifyOtpSerializer(data=request.data)
@@ -64,8 +100,9 @@ class VerifyOtpView(APIView):
 
         try:
             approved = otp_client.check_verification(phone_number, code)
-        except OtpError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        except OtpError:
+            logger.exception("OTP check failed")
+            return Response({"detail": OTP_CHECK_FAILED_MESSAGE}, status=status.HTTP_502_BAD_GATEWAY)
 
         if not approved:
             return Response({"detail": "Invalid or expired code"}, status=status.HTTP_400_BAD_REQUEST)
@@ -76,10 +113,15 @@ class VerifyOtpView(APIView):
         if created and referral_code:
             referral_error = apply_referral_code(student, referral_code)
 
+        # Opportunistic cleanup of this student's dead sessions — cheap,
+        # indexed, and keeps the table from growing forever without a cron.
+        student.sessions.filter(expires_at__lte=timezone.now()).delete()
         session = StudentSession.objects.create(student=student)
 
         return Response(
             {
+                # The only time the raw token ever exists server-side —
+                # only its SHA-256 is stored (see StudentSession).
                 "token": str(session.token),
                 "student_id": student.id,
                 "phone_number": student.phone_number,
@@ -92,6 +134,21 @@ class VerifyOtpView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class LogoutView(APIView):
+    """POST /api/auth/logout/ — ends *this device's* session by deleting its
+    StudentSession row (security audit H4: logout used to only clear the
+    app's localStorage, leaving the token valid forever server-side).
+    Other devices' sessions are untouched. 204 either way; a second call
+    with the same token is a 401, like any other dead token."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
+
+    def post(self, request):
+        StudentSession.objects.filter(pk=request.auth.pk).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class StudentProfileView(APIView):
@@ -154,7 +211,15 @@ class PushSubscriptionView(APIView):
     browser+origin by the push service, see PushSubscription.endpoint)
     rather than per-student, so a subscription that migrates to a
     different logged-in student on the same browser correctly reassigns
-    instead of creating a duplicate row pointing at the same endpoint."""
+    instead of creating a duplicate row pointing at the same endpoint.
+
+    Security (audit H1): the endpoint must be on a real push service (see
+    push_endpoints.py), and each student keeps at most
+    PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT rows — the oldest are evicted, so
+    one account can't amplify every broadcast into thousands of outbound
+    requests. Eviction, not rejection: a student who reinstalls/clears
+    browser data repeatedly leaves stale rows behind through no fault of
+    their own, and the newest subscription is the one that works."""
 
     authentication_classes = [StudentTokenAuthentication]
     permission_classes = [IsAuthenticatedStudent]
@@ -164,14 +229,22 @@ class PushSubscriptionView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        PushSubscription.objects.update_or_create(
-            endpoint=data["endpoint"],
-            defaults={
-                "student": request.user,
-                "p256dh": data["keys"]["p256dh"],
-                "auth": data["keys"]["auth"],
-            },
-        )
+        with transaction.atomic():
+            subscription, _ = PushSubscription.objects.update_or_create(
+                endpoint=data["endpoint"],
+                defaults={
+                    "student": request.user,
+                    "p256dh": data["keys"]["p256dh"],
+                    "auth": data["keys"]["auth"],
+                },
+            )
+            keep_ids = list(
+                PushSubscription.objects.filter(student=request.user)
+                .exclude(pk=subscription.pk)
+                .order_by("-created_at", "-pk")
+                .values_list("pk", flat=True)[: max(settings.PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT - 1, 0)]
+            )
+            PushSubscription.objects.filter(student=request.user).exclude(pk=subscription.pk).exclude(pk__in=keep_ids).delete()
         return Response(status=status.HTTP_201_CREATED)
 
 

@@ -1111,6 +1111,10 @@ packaging==26.4 \
     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
     --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
     # via incremental
+phonenumbers==9.0.46 \
+    --hash=sha256:8d06606ae07b942d7b0824f22ca07e42e434ab13d3fc72a2ae7f4f577c4f0dfb \
+    --hash=sha256:d136471fcdcffcb335afe2707fbb741cc6e607186ca0e067922714a4ff352b83
+    # via -r requirements.txt
 pillow==13.0.0 \
     --hash=sha256:02464da86f561f410e13b061ec37c3068a9cb557a095494157742d07b3c24a27 \
     --hash=sha256:04a63720f79e22fd54d897c233a68314c50ca0603360f54ce2bd5db8f0f43782 \

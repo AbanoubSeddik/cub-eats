@@ -184,7 +184,7 @@ def prod_like_env():
         DJANGO_ALLOWED_HOSTS="api.cubeats.example",
         DJANGO_ADMIN_URL="ops-4f9a1c/",
         DJANGO_SECURE_PROXY_SSL_HEADER="True",
-        DJANGO_TRUSTED_PROXY_COUNT="1",
+        TRUSTED_PROXY_COUNT="1",
         CORS_ALLOWED_ORIGINS="https://eats.example,https://dashboard.eats.example,capacitor://localhost,https://localhost",
         STUDENT_APP_BASE_URL="https://eats.example",
         DASHBOARD_APP_BASE_URL="https://dashboard.eats.example",

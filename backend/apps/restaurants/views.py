@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.students.models import Student
 from apps.students.push import send_push_to_students
 
+from .announcements import try_consume_announcement
 from .authentication import DashboardTokenAuthentication
 from .models import Bundle, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
@@ -26,6 +27,8 @@ from .serializers import (
     DashboardMenuItemWriteSerializer,
     DealSerializer,
     DriverSerializer,
+    DriverWithLinkSerializer,
+    dashboard_login_url,
     DriverWriteSerializer,
     MenuItemSerializer,
     RestaurantBySlugSerializer,
@@ -321,12 +324,13 @@ class DashboardDealsView(APIView):
 
     Optional: pass `announce: true` to also broadcast a push about the new
     Happy Hour, gated on promotional_notifications same as every other
-    promotional push in this app. Deliberately NOT throttled — flagged
-    choice, unchanged from before: a deal is naturally rate-limited already
-    by the one-active-deal-at-a-time rule (see Deal's docstring), so
-    spamming announcements would require actually creating and deleting
-    real deals over and over, a much higher-friction abuse path than the
-    old rush-hour single-tap nudge ever was.
+    promotional push in this app. Limited to DEAL_ANNOUNCEMENTS_PER_DAY
+    announcement pushes per restaurant per rolling 24h (security audit M7
+    — the earlier "the one-active-deal rule already rate-limits it" theory
+    didn't hold: non-overlapping deals can be created back to back). Over
+    the limit the deal still saves; the push is skipped and the response
+    carries `announcement_skipped: true` + `announcement_skipped_reason`.
+    See apps/restaurants/announcements.py.
     """
 
     authentication_classes = [DashboardTokenAuthentication]
@@ -348,7 +352,16 @@ class DashboardDealsView(APIView):
             # this specific wording is the point of the feature.
             window = _format_happy_hour_window(deal.starts_at, deal.ends_at)
             body = f"Between {window}: {_discount_label(deal)}!"
-            response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: Happy Hour!", body)
+            if try_consume_announcement(request.user.pk):
+                response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: Happy Hour!", body)
+            else:
+                response_data["announced_to"] = 0
+                response_data["announcement_skipped"] = True
+                response_data["announcement_limit_per_day"] = settings.DEAL_ANNOUNCEMENTS_PER_DAY
+                response_data["announcement_skipped_reason"] = (
+                    f"Deal saved, but not announced: at most {settings.DEAL_ANNOUNCEMENTS_PER_DAY} "
+                    "Happy Hour announcements per 24 hours."
+                )
 
         return Response(response_data, status=status.HTTP_201_CREATED)
 
@@ -403,7 +416,8 @@ class DashboardDriversView(APIView):
         serializer = DriverWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         driver = serializer.save(restaurant=request.user)
-        return Response(DriverSerializer(driver).data, status=status.HTTP_201_CREATED)
+        # The new driver's raw token/link is returned this once only.
+        return Response(DriverWithLinkSerializer(driver).data, status=status.HTTP_201_CREATED)
 
 
 class DashboardDriverDetailView(APIView):
@@ -433,6 +447,41 @@ class DashboardDriverDetailView(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
         driver.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DashboardDriverRegenerateLinkView(APIView):
+    """POST /api/dashboard/drivers/<id>/regenerate-link/ — issue a new magic
+    link for one of the restaurant's own drivers (lost phone, link shared
+    too widely, or simply "share again" — the old link can't be shown any
+    more since only its hash is stored). The old link stops working at once
+    and the driver's open app is disconnected (WS close 4401). Same
+    404-not-403 scoping as the other driver endpoints."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request, pk):
+        driver = Driver.objects.filter(pk=pk, restaurant=request.user).first()
+        if driver is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        driver.regenerate_token()
+        return Response(DriverWithLinkSerializer(driver).data)
+
+
+class DashboardRegenerateLinkView(APIView):
+    """POST /api/dashboard/regenerate-link/ — the restaurant replaces its own
+    dashboard link (previously only possible via Django admin). The token
+    used for this very request stops working immediately; every other
+    device/tab is disconnected (WS close 4401) and must use the new link.
+    Returns the new token (so the calling tab can keep working) and its
+    login link — shown once, never retrievable again."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request):
+        raw = request.user.regenerate_dashboard_token()
+        return Response({"token": raw, "login_url": dashboard_login_url(raw)})
 
 
 class DashboardAlertSettingsView(APIView):

@@ -28,11 +28,12 @@
     "title": "CUB Eats",
     "subtitle": "Restaurant-Dashboard",
     "tokenLabel": "Dashboard-Link/Token",
-    "tokenPlaceholder": "Dashboard-Token einfügen",
+    "tokenPlaceholder": "Dashboard-Link oder Token einfügen",
     "invalidToken": "Dieser Dashboard-Link ist ungültig. Bitte überprüfen und erneut versuchen.",
     "serverError": "Server konnte nicht erreicht werden. Bitte erneut versuchen.",
     "checking": "Wird überprüft…",
-    "openDashboard": "Dashboard öffnen"
+    "openDashboard": "Dashboard öffnen",
+    "linkNoLongerValid": "Dieser Link ist nicht mehr gültig — bitten Sie um einen neuen Link."
   },
   "queue": {
     "live": "Live",
@@ -147,6 +148,7 @@
     "starts": "Beginnt",
     "ends": "Endet",
     "announce": "Diese Happy Hour per Push ankündigen",
+    "announceSkipped": "Happy Hour gespeichert, aber nicht angekündigt: Es sind höchstens {{n}} Push-Ankündigungen pro 24 Stunden möglich.",
     "saveError": "Happy Hour konnte nicht gespeichert werden. Bitte erneut versuchen."
   },
   "dealRow": {
@@ -167,7 +169,12 @@
     "updateError": "Fahrer konnte nicht aktualisiert werden. Bitte erneut versuchen.",
     "removeError": "Fahrer konnte nicht entfernt werden. Bitte erneut versuchen.",
     "activeLabel": "{{name}} aktiv",
-    "tokenHint": "Fahrer-Token — per WhatsApp/SMS senden (noch keine Fahrer-App)"
+    "linkHint": "Login-Links werden nur einmal angezeigt. Nutzen Sie „Link erneuern & teilen“, wenn dieser Fahrer einen neuen braucht.",
+    "regenerateLink": "Link erneuern & teilen",
+    "confirmRegenerate": "Der aktuelle Link von {{name}} funktioniert dann nicht mehr und {{name}} wird aus der Fahrer-App abgemeldet.",
+    "confirmRegenerateButton": "Link erneuern",
+    "regenerating": "Wird erneuert…",
+    "regenerateError": "Neuer Link konnte nicht erstellt werden. Bitte erneut versuchen."
   },
   "menuItemForm": {
     "editTitle": "Artikel bearbeiten",
@@ -316,6 +323,7 @@
     "paidHint": "In der App bezahlt — kein Geld kassieren",
     "processing": "Onlinezahlung wird verarbeitet…",
     "captureFailed": "Onlinezahlung fehlgeschlagen — €{{amount}} an der Tür kassieren",
+    "captureReview": "Onlinezahlung kam verspätet durch — trotzdem €{{amount}} an der Tür kassieren; CUB Eats erstattet die Onlinezahlung",
     "source_wa": "über WhatsApp-Link"
   },
   "onlinePayments": {
@@ -334,5 +342,25 @@
     "redirecting": "Stripe wird geöffnet…",
     "loadError": "Status der Onlinezahlungen konnte nicht geladen werden.",
     "actionError": "Bei Stripe ist etwas schiefgelaufen. Bitte erneut versuchen."
+  },
+  "driverLink": {
+    "label": "Login-Link für {{name}}",
+    "message": "Hallo {{name}}, hier ist dein CUB-Eats-Fahrerlink für {{restaurant}}. Öffne ihn auf deinem Handy, um deine Lieferungen zu sehen:\n{{url}}"
+  },
+  "oneTimeLink": {
+    "shownOnce": "Jetzt kopieren oder teilen — aus Sicherheitsgründen wird er nicht noch einmal angezeigt.",
+    "copy": "Link kopieren",
+    "shareWhatsApp": "Per WhatsApp teilen",
+    "done": "Fertig"
+  },
+  "dashboardLink": {
+    "title": "Dashboard-Link",
+    "hint": "Wer Ihren Dashboard-Link hat, kann dieses Dashboard bedienen — Bestellungen annehmen, die Speisekarte bearbeiten und Fahrer verwalten. Teilen Sie ihn nur mit Ihrem Personal. Falls er in falsche Hände geraten ist, erstellen Sie einen neuen.",
+    "generate": "Neuen Link erstellen",
+    "confirm": "Alle Geräte, die den aktuellen Link nutzen, werden abgemeldet. Dieser Tab bleibt angemeldet.",
+    "confirmButton": "Ja, neuen Link erstellen",
+    "generating": "Wird erstellt…",
+    "error": "Neuer Link konnte nicht erstellt werden. Bitte erneut versuchen.",
+    "newLinkLabel": "Ihr neuer Dashboard-Link"
   }
 }

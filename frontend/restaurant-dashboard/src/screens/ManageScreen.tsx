@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
-import type { Bundle, Deal, Driver, MenuItem } from "../lib/types";
+import type { Bundle, Deal, Driver, DriverWithLink, MenuItem } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { MenuItemForm } from "../components/MenuItemForm";
 import { MenuItemRow } from "../components/MenuItemRow";
@@ -12,6 +12,8 @@ import { DealRow } from "../components/DealRow";
 import { DriverForm } from "../components/DriverForm";
 import { DriverRow } from "../components/DriverRow";
 import { ShareLinkCard } from "../components/ShareLinkCard";
+import { DashboardLinkCard } from "../components/DashboardLinkCard";
+import { OneTimeLinkCard } from "../components/OneTimeLinkCard";
 import { DeliverySlotsSection } from "../components/DeliverySlotsSection";
 import { Card } from "../components/ui";
 import { AlertPhoneCard } from "../components/AlertPhoneCard";
@@ -85,6 +87,17 @@ export function ManageScreen() {
   const [driversError, setDriversError] = useState<string | null>(null);
   const [showAddDriverForm, setShowAddDriverForm] = useState(false);
   const [editingDriverId, setEditingDriverId] = useState<number | null>(null);
+  // The one freshly issued driver login link (create or regenerate),
+  // shown once. Component state only — never persisted anywhere.
+  const [issuedDriverLink, setIssuedDriverLink] = useState<{ name: string; url: string } | null>(null);
+
+  // Strip token/login_url before a driver enters the roster state.
+  const rosterEntry = ({ id, name, is_active }: Driver): Driver => ({ id, name, is_active });
+
+  const handleDriverLinkIssued = (driver: DriverWithLink) => {
+    setDrivers((prev) => prev.map((d) => (d.id === driver.id ? rosterEntry(driver) : d)));
+    setIssuedDriverLink({ name: driver.name, url: driver.login_url });
+  };
 
   useEffect(() => {
     if (!auth) return;
@@ -94,13 +107,14 @@ export function ManageScreen() {
       .catch((err) => setDriversError(err instanceof ApiError ? err.detail : t("manage.driversLoadError")));
   }, [auth]);
 
-  const handleDriverCreated = (driver: Driver) => {
-    setDrivers((prev) => [...prev, driver].sort((a, b) => a.name.localeCompare(b.name)));
+  const handleDriverCreated = (driver: Driver | DriverWithLink) => {
+    setDrivers((prev) => [...prev, rosterEntry(driver)].sort((a, b) => a.name.localeCompare(b.name)));
     setShowAddDriverForm(false);
+    if ("login_url" in driver) setIssuedDriverLink({ name: driver.name, url: driver.login_url });
   };
 
   const handleDriverUpdated = (driver: Driver) => {
-    setDrivers((prev) => prev.map((d) => (d.id === driver.id ? driver : d)));
+    setDrivers((prev) => prev.map((d) => (d.id === driver.id ? rosterEntry(driver) : d)));
     setEditingDriverId(null);
   };
 
@@ -206,6 +220,8 @@ export function ManageScreen() {
 
       <ShareLinkCard token={auth.token} />
 
+      <DashboardLinkCard />
+
       <DeliverySlotsSection token={auth.token} />
 
       <Card>
@@ -251,6 +267,19 @@ export function ManageScreen() {
 
         {driversError && <p className="text-sm text-diversity-red mb-3">{driversError}</p>}
 
+        {issuedDriverLink && (
+          <OneTimeLinkCard
+            label={t("driverLink.label", { name: issuedDriverLink.name })}
+            url={issuedDriverLink.url}
+            whatsAppMessage={t("driverLink.message", {
+              name: issuedDriverLink.name,
+              restaurant: auth.restaurantName,
+              url: issuedDriverLink.url,
+            })}
+            onDone={() => setIssuedDriverLink(null)}
+          />
+        )}
+
         {showAddDriverForm && (
           <DriverForm token={auth.token} onSaved={handleDriverCreated} onCancel={() => setShowAddDriverForm(false)} />
         )}
@@ -271,6 +300,7 @@ export function ManageScreen() {
                 onEdit={() => setEditingDriverId(driver.id)}
                 onUpdated={handleDriverUpdated}
                 onRemoved={handleDriverRemoved}
+                onLinkIssued={handleDriverLinkIssued}
               />
             ),
           )}

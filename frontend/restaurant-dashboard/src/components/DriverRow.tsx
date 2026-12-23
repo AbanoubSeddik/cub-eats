@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
-import type { Driver } from "../lib/types";
+import type { Driver, DriverWithLink } from "../lib/types";
 import { Button, Card, Switch } from "./ui";
 
 interface Props {
@@ -10,14 +10,17 @@ interface Props {
   onEdit: () => void;
   onUpdated: (driver: Driver) => void;
   onRemoved: (id: number) => void;
+  /** A fresh login link was issued — the parent shows it once. */
+  onLinkIssued: (driver: DriverWithLink) => void;
 }
 
-export function DriverRow({ token, driver, onEdit, onUpdated, onRemoved }: Props) {
+export function DriverRow({ token, driver, onEdit, onUpdated, onRemoved, onLinkIssued }: Props) {
   const { t } = useTranslation();
   const [toggling, setToggling] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [confirmingRegenerate, setConfirmingRegenerate] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const toggleActive = async () => {
@@ -45,17 +48,20 @@ export function DriverRow({ token, driver, onEdit, onUpdated, onRemoved }: Props
     }
   };
 
-  // Same clipboard-with-visible-fallback pattern as the student app's
-  // referral-code copy (ProfileScreen) — the token is already on screen,
-  // so a denied clipboard permission just means the staff member copies it
-  // by hand instead, not a broken feature.
-  const copyToken = async () => {
+  // Driver tokens are stored hashed server-side, so an existing link can
+  // never be shown again — the only way to (re)share one is to issue a new
+  // link, which kills the old one and logs the driver's open app out.
+  const regenerate = async () => {
+    setRegenerating(true);
+    setError(null);
     try {
-      await navigator.clipboard.writeText(driver.token);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard permission denied — token is already visible below
+      const issued = await api.regenerateDriverLink(token, driver.id);
+      setConfirmingRegenerate(false);
+      onLinkIssued(issued);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : t("driverRow.regenerateError"));
+    } finally {
+      setRegenerating(false);
     }
   };
 
@@ -66,28 +72,23 @@ export function DriverRow({ token, driver, onEdit, onUpdated, onRemoved }: Props
         <Switch checked={driver.is_active} onChange={toggleActive} disabled={toggling} label={t("driverRow.activeLabel", { name: driver.name })} />
       </div>
 
-      {/* No driver app exists yet (Stage 3) — there's no real login link to
-          hand out today, just the raw token. Once Stage 3 ships a driver
-          login route this becomes a real magic-link URL; showing a fake
-          URL now would point staff at a page that doesn't exist.
-          NOTE (found while translating, not fixed — out of scope for this
-          i18n pass): this copy is now stale — the driver app shipped in
-          Stage 3 and a real magic-link URL exists (see CLAUDE.md's Driver
-          flow section). Flagging rather than silently rewriting dashboard
-          copy as a drive-by inside an i18n-only change. */}
-      <div>
-        <p className="text-xs text-navy/40 mb-1">{t("driverRow.tokenHint")}</p>
-        <div className="flex items-center justify-between gap-2 rounded-input bg-navy/5 px-3 py-2">
-          <code className="text-xs text-navy/70 truncate">{driver.token}</code>
-          <button onClick={copyToken} className="text-xs font-medium text-mobility-blue shrink-0">
-            {copied ? t("common.copied") : t("common.copy")}
-          </button>
-        </div>
-      </div>
+      <p className="text-xs text-navy/40">{t("driverRow.linkHint")}</p>
 
       {error && <p className="text-sm text-diversity-red">{error}</p>}
 
-      {confirmingRemove ? (
+      {confirmingRegenerate ? (
+        <div className="mt-1">
+          <p className="text-sm text-navy/70 mb-2">{t("driverRow.confirmRegenerate", { name: driver.name })}</p>
+          <div className="flex gap-2">
+            <Button variant="secondary" fullWidth onClick={() => setConfirmingRegenerate(false)} disabled={regenerating}>
+              {t("common.cancel")}
+            </Button>
+            <Button fullWidth onClick={regenerate} disabled={regenerating}>
+              {regenerating ? t("driverRow.regenerating") : t("driverRow.confirmRegenerateButton")}
+            </Button>
+          </div>
+        </div>
+      ) : confirmingRemove ? (
         <div className="flex gap-2 mt-1">
           <Button variant="secondary" fullWidth onClick={() => setConfirmingRemove(false)} disabled={removing}>
             {t("common.cancel")}
@@ -97,9 +98,12 @@ export function DriverRow({ token, driver, onEdit, onUpdated, onRemoved }: Props
           </Button>
         </div>
       ) : (
-        <div className="flex gap-3 mt-1">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
           <button onClick={onEdit} className="text-sm font-medium text-mobility-blue">
             {t("common.edit")}
+          </button>
+          <button onClick={() => setConfirmingRegenerate(true)} className="text-sm font-medium text-mobility-blue">
+            {t("driverRow.regenerateLink")}
           </button>
           <button onClick={() => setConfirmingRemove(true)} className="text-sm font-medium text-diversity-red">
             {t("common.remove")}

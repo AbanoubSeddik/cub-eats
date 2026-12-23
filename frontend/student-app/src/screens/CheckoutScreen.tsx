@@ -5,10 +5,13 @@ import { Elements } from "@stripe/react-stripe-js";
 import { useCart, cartLineId } from "../context/CartContext";
 import { locationColor, locationLabel, useDeliveryLocation } from "../context/LocationContext";
 import { useAuth } from "../context/AuthContext";
-import { api, ApiError } from "../lib/api";
+import { api, friendlyCheckoutError } from "../lib/api";
 import { computeDiscountCents, formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
+import { ErrorBoundary } from "../components/ErrorBoundary";
+import { PaymentFormFallback, StripeLoadGuard } from "../components/PaymentFormFallback";
+import { DevCrashProbe } from "../lib/devCrash";
 import { DeliveryTimePicker } from "../components/DeliveryTimePicker";
 import { slotPayload, type SlotChoice } from "../lib/slotTime";
 import { StepProgress } from "../components/StepProgress";
@@ -70,6 +73,11 @@ export function CheckoutScreen() {
     intent: CreatePaymentIntentResponse;
     stripePromise: Promise<Stripe | null>;
   } | null>(null);
+  // Bumped by the payment boundary's "Try again": re-keys the boundary (so
+  // Elements + PaymentElement re-mount from scratch) after swapping in a
+  // fresh loadStripe() promise (stripe-js clears a failed load, so this
+  // genuinely re-fetches Stripe.js). Cart and intent are untouched.
+  const [paymentAttempt, setPaymentAttempt] = useState(0);
   const [acceptsOnline, setAcceptsOnline] = useState(false);
   const [feeConfig, setFeeConfig] = useState<PaymentConfigResponse | null>(null);
   const [activeDeal, setActiveDeal] = useState<ActiveDeal | null>(null);
@@ -191,7 +199,7 @@ export function CheckoutScreen() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof ApiError ? err.detail : "Couldn't start payment. Try again.");
+        setError(friendlyCheckoutError(err, "Couldn't start payment. Try again."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -272,7 +280,7 @@ export function CheckoutScreen() {
     try {
       await placeOrder(undefined);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Couldn't place the order. Try again.");
+      setError(friendlyCheckoutError(err, "Couldn't place the order. Try again."));
       setLoading(false);
     }
   };
@@ -503,17 +511,40 @@ export function CheckoutScreen() {
                     // Stripe's own dark preset, not a hand-tuned one.
                     // Keyed by intent too: a fresh intent after a failed
                     // placement needs a fresh Elements instance.
+                    <ErrorBoundary
+                      key={paymentAttempt}
+                      source="payment-boundary"
+                      fallback={() => (
+                        <PaymentFormFallback
+                          onRetry={() => {
+                            setCheckout((c) => (c ? { ...c, stripePromise: loadStripe(c.intent.publishable_key) } : c));
+                            setPaymentAttempt((n) => n + 1);
+                          }}
+                          onPayOnDelivery={
+                            payNow
+                              ? () => {
+                                  chooseMethod("cash");
+                                  setPaymentAttempt((n) => n + 1);
+                                }
+                              : undefined
+                          }
+                        />
+                      )}
+                    >
+                    <StripeLoadGuard stripePromise={checkout.stripePromise} />
                     <Elements
                       key={`${theme}-${checkout.intent.payment_intent_id}`}
                       stripe={checkout.stripePromise}
                       options={{ clientSecret: checkout.intent.client_secret, appearance: { theme: theme === "dark" ? "night" : "stripe" } }}
                     >
+                      <DevCrashProbe scope="payment" />
                       <PaymentStep
                         onAuthorized={placeOrder}
                         onPlacementFailed={onPlacementFailed}
                         submitLabel={payNow ? `Pay €${formatCents(checkout.intent.amount)} & place order` : "Pay fee & place order"}
                       />
                     </Elements>
+                    </ErrorBoundary>
                   )}
                 </>
               )}

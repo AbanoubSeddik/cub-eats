@@ -1,10 +1,11 @@
+import logging
+from contextlib import contextmanager
 from datetime import date, timedelta
 
 from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -14,6 +15,7 @@ from apps.core import privacy
 from apps.core.pagination import HistoryPagination
 from apps.payments import checkout as payment_checkout
 from apps.payments.checkout import CheckoutPaymentError, release_unused_authorization
+from apps.payments.throttling import PAYMENT_INTENT_THROTTLES
 from apps.restaurants.authentication import DashboardTokenAuthentication, DriverTokenAuthentication
 from apps.restaurants.models import Driver
 from apps.restaurants.permissions import IsAuthenticatedDriver, IsDashboardRestaurant
@@ -21,6 +23,7 @@ from apps.students.authentication import StudentTokenAuthentication
 from apps.students.permissions import IsAuthenticatedStudent
 
 from . import reports, services
+from .access import orders_visible_to_student
 from .models import Order, OrderActor, OrderItem, OrderStatus
 from .totals import price_cart
 from .serializers import (
@@ -34,6 +37,8 @@ from .serializers import (
     OrderRefuseSerializer,
 )
 from .throttling import OrderPlacementThrottle
+
+logger = logging.getLogger(__name__)
 
 
 class PlaceOrderView(APIView):
@@ -62,16 +67,59 @@ class PlaceOrderView(APIView):
     throttle_classes = [OrderPlacementThrottle]
 
     def post(self, request):
-        payment_intent_id = request.data.get("payment_intent_id") if hasattr(request.data, "get") else None
-        serializer = OrderCreateSerializer(data=request.data)
-        if not serializer.is_valid():
-            release_unused_authorization(payment_intent_id, request.user)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        data = serializer.validated_data
-        items = resolve_validated_items(serializer)
-        return place_order_with_payment(
-            student=request.user, restaurant=serializer._restaurant, data=data, items=items,
-        )
+        payment_intent_id = client_payment_intent_id(request)
+        with releasing_on_error(payment_intent_id, request.user):
+            serializer = OrderCreateSerializer(data=request.data)
+            if not serializer.is_valid():
+                release_unused_authorization(payment_intent_id, request.user)
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            data = serializer.validated_data
+            items = resolve_validated_items(serializer)
+            return place_order_with_payment(
+                student=request.user, restaurant=serializer._restaurant, data=data, items=items,
+            )
+
+
+def client_payment_intent_id(request):
+    """The raw payment_intent_id the client sent (before validation), for
+    releasing its authorization on any failure. Only a str is used — the
+    release itself only ever touches this student's own open attempt."""
+    value = request.data.get("payment_intent_id") if hasattr(request.data, "get") else None
+    return value if isinstance(value, str) and len(value) <= 255 else None
+
+
+@contextmanager
+def releasing_on_error(payment_intent_id, student):
+    """Any *unexpected* exception between "the student authorized" and "the
+    order exists" releases the authorization before propagating (→ 500),
+    so a server bug can never leave money held with no order. Expected
+    failures are handled explicitly by the callers."""
+    try:
+        yield
+    except Exception:
+        logger.exception("Order placement crashed — releasing the payment authorization")
+        try:
+            release_unused_authorization(payment_intent_id, student)
+        except Exception:
+            logger.exception("Releasing the authorization after a crash failed too")
+        raise
+
+
+def _existing_order_response(student, payment_intent_id):
+    """Idempotent double-submit: the same student re-submitting a payment
+    that already became their order gets that order back (200), not an
+    error — the first request won the race. Anyone else gets a 409."""
+    if not payment_intent_id:
+        return None
+    order = Order.objects.filter(stripe_payment_reference=payment_intent_id).first()
+    if order is None:
+        return None
+    if order.student_id == student.id:
+        return Response(OrderDetailSerializer(order).data, status=status.HTTP_200_OK)
+    return Response(
+        {"detail": "This payment has already been used for an order.", "code": "payment_already_used"},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 def place_order_with_payment(*, student, restaurant, data, items, group=None, finalize=None):
@@ -80,8 +128,11 @@ def place_order_with_payment(*, student, restaurant, data, items, group=None, fi
     called instead of services.place_order with the full kwargs (group
     checkout wraps place_order to link the group atomically) and may raise
     a GroupError-like exception carrying .detail/.status_code. Returns a
-    Response."""
+    Response. All input validation has already happened (serializers)."""
     payment_intent_id = data.get("payment_intent_id")
+    existing = _existing_order_response(student, payment_intent_id)
+    if existing is not None:
+        return existing
     pricing = price_cart(restaurant.id, items)
     try:
         payment = payment_checkout.resolve_payment(
@@ -89,7 +140,7 @@ def place_order_with_payment(*, student, restaurant, data, items, group=None, fi
             payment_intent_id=payment_intent_id, pricing=pricing, group=group,
         )
     except CheckoutPaymentError as exc:
-        return Response({"detail": exc.detail}, status=exc.status_code)
+        return Response(exc.response_data(), status=exc.status_code)
 
     kwargs = dict(
         student=student,
@@ -111,15 +162,22 @@ def place_order_with_payment(*, student, restaurant, data, items, group=None, fi
     except services.NoCreditAvailableError:
         release_unused_authorization(payment.payment_intent_id, student)
         return credit_race_response()
-    except services.PaymentAttemptUnavailableError:
+    except (services.PaymentAttemptUnavailableError, IntegrityError):
+        # Lost a race: a concurrent double submit already claimed this
+        # attempt (or won the DB-unique stripe_payment_reference) — the
+        # intent belongs to that order, never release it. Same student →
+        # idempotent return of their order; otherwise the attempt was
+        # released by the abandoned-authorization sweep.
+        existing = _existing_order_response(student, payment.payment_intent_id)
+        if existing is not None:
+            return existing
         return Response(
-            {"detail": "This payment expired before the order was placed (nothing was charged) — please pay again."},
+            {
+                "detail": "This payment expired before the order was placed (nothing was charged) — please pay again.",
+                "code": "payment_not_open",
+            },
             status=status.HTTP_409_CONFLICT,
         )
-    except IntegrityError:
-        # Lost a race on the DB-unique stripe_payment_reference: another
-        # request already turned this intent into an order — never release.
-        return Response({"detail": "This payment has already been used for an order"}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as exc:
         release_unused_authorization(payment.payment_intent_id, student)
         if hasattr(exc, "detail") and hasattr(exc, "status_code"):
@@ -153,21 +211,26 @@ def credit_race_response():
     # /payments/config/ and retry rather than silently charging a payment
     # that was never verified.
     return Response(
-        {"detail": "That credit was just used elsewhere — refresh and try again."},
+        {"detail": "That credit was just used elsewhere — refresh and try again.", "code": "credit_race"},
         status=status.HTTP_409_CONFLICT,
     )
 
 
 class OrderDetailView(APIView):
     """GET /api/orders/<id>/ — status polling fallback alongside the
-    per-order WebSocket channel (e.g. for a page reload)."""
+    per-order WebSocket channel (e.g. for a page reload).
 
-    permission_classes = [AllowAny]
+    Student token required; only the order's own student or a member of the
+    group order it came from can read it (orders.access) — anyone else gets
+    404, so sequential ids can't be walked to read other students' drop-off
+    addresses/notes."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
 
     def get(self, request, order_id):
-        try:
-            order = Order.objects.get(pk=order_id)
-        except Order.DoesNotExist:
+        order = orders_visible_to_student(request.user.pk).filter(pk=order_id).first()
+        if order is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(OrderDetailSerializer(order).data)
 
@@ -681,18 +744,20 @@ class CreatePaymentIntentView(APIView):
 
     authentication_classes = [StudentTokenAuthentication]
     permission_classes = [IsAuthenticatedStudent]
+    throttle_classes = PAYMENT_INTENT_THROTTLES
 
     def post(self, request):
         serializer = PaymentIntentRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        pricing = price_cart(data["restaurant"].id, data["lines"]) if data["mode"] == "pay_now" else None
+        lines = data.get("lines") if data["mode"] == "pay_now" else None
+        pricing = price_cart(data["restaurant"].id, lines) if lines is not None else None
         try:
             intent, attempt = payment_checkout.start_payment(
-                student=request.user, restaurant=data["restaurant"], mode=data["mode"], pricing=pricing,
+                student=request.user, restaurant=data["restaurant"], mode=data["mode"], pricing=pricing, lines=lines,
             )
         except CheckoutPaymentError as exc:
-            return Response({"detail": exc.detail}, status=exc.status_code)
+            return Response(exc.response_data(), status=exc.status_code)
         return Response(payment_intent_response(intent, attempt, pricing))
 
 

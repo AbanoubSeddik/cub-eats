@@ -1,52 +1,45 @@
+"""WebSocket consumers for the restaurant dashboard, the driver app and
+per-order student tracking.
+
+Auth: every socket presents a single-use, ≤60 s ticket (`?ticket=`)
+minted by an authenticated HTTP endpoint (apps/realtime/views.py) — no
+bearer token ever appears in a WebSocket URL any more. The handshake is
+refused for a missing/invalid/expired/reused/mismatched ticket, and every
+consumer re-validates its principal periodically and on `auth.revoked`
+(see apps/realtime/consumers.TicketAuthConsumer)."""
+
 from channels.db import database_sync_to_async
-from channels.generic.websocket import AsyncJsonWebsocketConsumer
-from django.core.exceptions import ValidationError
 
-from apps.restaurants.models import Driver, Restaurant
+from apps.realtime import principals
+from apps.realtime.consumers import TicketAuthConsumer, revoked_or_forbidden
 
-from .models import Order
+from .access import student_can_view_order
 from .realtime import driver_group_name, order_group_name, restaurant_group_name
 
 
-class RestaurantDashboardConsumer(AsyncJsonWebsocketConsumer):
+class RestaurantDashboardConsumer(TicketAuthConsumer):
     """One group per restaurant. Every dashboard tab/client for a restaurant
     joins the same group, so a new order or a status change (e.g. one staff
     member accepting an order) is reflected live in all of them.
 
-    Auth: the restaurant's dashboard_token is passed in the URL — this is
-    the minimal token-link access scheme from CLAUDE.md's Auth section,
-    matching however the dashboard itself will authenticate.
-    """
+    Not filtered by is_active — a closed restaurant's dashboard must keep
+    working so it can reopen itself (see DashboardTokenAuthentication)."""
 
-    async def connect(self):
-        token = self.scope["url_route"]["kwargs"]["token"]
-        restaurant = await self._get_restaurant(token)
-        if restaurant is None:
-            await self.close(code=4004)
-            return
+    ticket_kind = "restaurant"
 
-        self.group_name = restaurant_group_name(restaurant.id)
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
-        await self.accept()
+    async def authorize(self, ticket_data):
+        self.restaurant_id = ticket_data["p"]
+        self.credential = ticket_data["c"]
+        # Refuses a ticket minted with a token that was regenerated before
+        # the socket connected.
+        return await database_sync_to_async(principals.restaurant_still_valid)(self.restaurant_id, self.credential)
 
-    async def disconnect(self, close_code):
-        if hasattr(self, "group_name"):
-            await self.channel_layer.group_discard(self.group_name, self.channel_name)
+    async def access_close_code(self):
+        ok = await database_sync_to_async(principals.restaurant_still_valid)(self.restaurant_id, self.credential)
+        return None if ok else revoked_or_forbidden(True)
 
-    @database_sync_to_async
-    def _get_restaurant(self, token):
-        # The URL regex only constrains the token to 36 hex/dash characters,
-        # not real UUID grouping (e.g. dashes in the wrong places still
-        # match) — Postgres/psycopg reject that as an invalid UUID literal,
-        # which Django surfaces as ValidationError. Treat that the same as
-        # "no such token" rather than letting it crash the connection.
-        try:
-            # Not filtered by is_active — see DashboardTokenAuthentication's
-            # matching comment: a closed restaurant's dashboard connection
-            # must keep working so it can reopen itself.
-            return Restaurant.objects.filter(dashboard_token=token).first()
-        except ValidationError:
-            return None
+    async def joined_groups(self):
+        return [restaurant_group_name(self.restaurant_id)]
 
     # Dispatched from realtime.py via channel_layer.group_send(..., {"type": "order.new", ...})
     async def order_new(self, event):
@@ -62,70 +55,57 @@ class RestaurantDashboardConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json(event["payload"])
 
 
-class DriverConsumer(AsyncJsonWebsocketConsumer):
-    """One group per driver. A driver's own app subscribes here after
-    logging in via their magic-link token, so a newly batch-dispatched
-    order (or their own mark-delivered removal, for multi-device
-    consistency) updates their active list live — no polling, no manual
-    refresh (see realtime.notify_status_changed's driver push).
+class DriverConsumer(TicketAuthConsumer):
+    """One group per driver: newly batch-dispatched orders (and their own
+    mark-delivered removal, for multi-device consistency) arrive live.
+    Closed with 4401 as soon as the driver is deactivated, deleted or their
+    link is regenerated."""
 
-    Auth: the driver's own token in the URL, same minimal token-link
-    scheme as RestaurantDashboardConsumer above, just keyed on Driver
-    instead of Restaurant.
-    """
+    ticket_kind = "driver"
 
-    async def connect(self):
-        token = self.scope["url_route"]["kwargs"]["token"]
-        driver = await self._get_driver(token)
-        if driver is None:
-            await self.close(code=4004)
-            return
+    async def authorize(self, ticket_data):
+        self.driver_id = ticket_data["p"]
+        self.credential = ticket_data["c"]
+        return await database_sync_to_async(principals.driver_still_valid)(self.driver_id, self.credential)
 
-        self.group_name = driver_group_name(driver.id)
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
-        await self.accept()
+    async def access_close_code(self):
+        ok = await database_sync_to_async(principals.driver_still_valid)(self.driver_id, self.credential)
+        return None if ok else revoked_or_forbidden(True)
 
-    async def disconnect(self, close_code):
-        if hasattr(self, "group_name"):
-            await self.channel_layer.group_discard(self.group_name, self.channel_name)
-
-    @database_sync_to_async
-    def _get_driver(self, token):
-        # Same malformed-token-shape handling as RestaurantDashboardConsumer
-        # above — a same-length, wrong-grouping token is a ValidationError
-        # from Postgres, not "no such token" by default; treat both alike.
-        try:
-            return Driver.objects.filter(token=token, is_active=True).first()
-        except ValidationError:
-            return None
+    async def joined_groups(self):
+        return [driver_group_name(self.driver_id)]
 
     async def order_updated(self, event):
         await self.send_json(event["payload"])
 
 
-class OrderStatusConsumer(AsyncJsonWebsocketConsumer):
-    """One group per order. The student app subscribes to its own order
-    right after placing it, to receive live status pushes (confirmed,
-    refused, out_for_delivery)."""
+class OrderStatusConsumer(TicketAuthConsumer):
+    """One group per order: live status pushes and the driver's live
+    position while out for delivery. Only for the student who placed the
+    order or a member of the group order it came from (the ticket endpoint
+    and this consumer both use orders.access)."""
 
-    async def connect(self):
-        order_id = self.scope["url_route"]["kwargs"]["order_id"]
-        exists = await self._order_exists(order_id)
-        if not exists:
-            await self.close(code=4004)
-            return
+    ticket_kind = "order"
 
-        self.group_name = order_group_name(order_id)
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
-        await self.accept()
+    def ticket_resource(self):
+        return int(self.scope["url_route"]["kwargs"]["order_id"])
 
-    async def disconnect(self, close_code):
-        if hasattr(self, "group_name"):
-            await self.channel_layer.group_discard(self.group_name, self.channel_name)
+    async def authorize(self, ticket_data):
+        self.order_id = self.ticket_resource()
+        self.student_id = ticket_data["p"]
+        self.session_id = ticket_data["c"]
+        return await self.access_close_code() is None
 
     @database_sync_to_async
-    def _order_exists(self, order_id):
-        return Order.objects.filter(pk=order_id).exists()
+    def access_close_code(self):
+        if not principals.student_session_still_valid(self.session_id, self.student_id):
+            return revoked_or_forbidden(True)
+        if not student_can_view_order(self.student_id, self.order_id):
+            return revoked_or_forbidden(False)
+        return None
+
+    async def joined_groups(self):
+        return [order_group_name(self.order_id)]
 
     async def order_status_changed(self, event):
         await self.send_json(event["payload"])

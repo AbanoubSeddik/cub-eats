@@ -24,9 +24,21 @@ call fails fast with this module's error *without* touching the network
 (StripeNotConfiguredError subclasses each caller-facing error), and the
 key is read from settings at call time — so override_settings works and
 the test suite can never reach the real API, whatever is in .env.
+
+Error text (security hardening M9): the message of every exception raised
+here is our own fixed, generic text — never Stripe's. Stripe's message is
+kept on `.provider_message` for logs and the admin-only
+Order.payment_failure_reason, so nothing a caller might echo into an API
+response can carry provider internals (request ids, parameter names, …).
+
+Idempotency keys on every mutating call: PaymentIntent create (a fresh key
+per checkout attempt, so an SDK/network retry can't create a second
+intent), capture/cancel (per intent) and refunds (per intent, or a caller-
+supplied key for a deliberate admin retry).
 """
 
 import logging
+import uuid
 
 import stripe
 from django.conf import settings
@@ -39,7 +51,16 @@ CANCELLABLE_STATUSES = {"requires_payment_method", "requires_confirmation", "req
 
 
 class StripeClientError(Exception):
-    pass
+    def __init__(self, message, provider_message=""):
+        super().__init__(message)
+        self.provider_message = provider_message
+
+
+def _wrap(error_class, public_message, exc):
+    """error_class(public_message) carrying Stripe's own text for logs only."""
+    provider_message = getattr(exc, "user_message", None) or str(exc)
+    logger.warning("Stripe call failed (%s): %s", error_class.__name__, provider_message)
+    return error_class(public_message, provider_message=provider_message)
 
 
 class PaymentNotConfirmedError(StripeClientError):
@@ -94,7 +115,7 @@ def _api_key():
 
 # --- PaymentIntents ----------------------------------------------------------
 
-def create_service_fee_intent(*, amount_cents, metadata):
+def create_service_fee_intent(*, amount_cents, metadata, idempotency_key=None):
     """Platform-only PaymentIntent for the service fee of a cash/card
     order. allow_redirects="never" restricts automatic payment methods to
     ones that confirm in place (card, Apple Pay, Google Pay) — we have no
@@ -109,12 +130,13 @@ def create_service_fee_intent(*, amount_cents, metadata):
             capture_method="manual",
             automatic_payment_methods={"enabled": True, "allow_redirects": "never"},
             metadata=metadata,
+            idempotency_key=idempotency_key or f"cubeats-pi-{uuid.uuid4()}",
         )
     except stripe.error.StripeError as exc:
-        raise PaymentIntentCreationError(f"Could not start payment: {exc.user_message or exc}") from exc
+        raise _wrap(PaymentIntentCreationError, "Could not start payment", exc) from exc
 
 
-def create_order_payment_intent(*, amount_cents, application_fee_cents, connected_account_id, metadata):
+def create_order_payment_intent(*, amount_cents, application_fee_cents, connected_account_id, metadata, idempotency_key=None):
     """Destination charge for the full order. on_behalf_of makes the
     restaurant the settlement merchant (its name on the card statement,
     its country's fee schedule); transfer_data.destination sends
@@ -130,20 +152,21 @@ def create_order_payment_intent(*, amount_cents, application_fee_cents, connecte
         on_behalf_of=connected_account_id,
         transfer_data={"destination": connected_account_id},
         metadata=metadata,
+        idempotency_key=idempotency_key or f"cubeats-pi-{uuid.uuid4()}",
     )
     if application_fee_cents:
         params["application_fee_amount"] = application_fee_cents
     try:
         return stripe.PaymentIntent.create(**params)
     except stripe.error.StripeError as exc:
-        raise PaymentIntentCreationError(f"Could not start payment: {exc.user_message or exc}") from exc
+        raise _wrap(PaymentIntentCreationError, "Could not start payment", exc) from exc
 
 
 def retrieve_payment_intent(payment_intent_id):
     try:
         return stripe.PaymentIntent.retrieve(payment_intent_id, api_key=_api_key())
     except stripe.error.StripeError as exc:
-        raise PaymentNotConfirmedError(f"Could not verify payment: {exc}") from exc
+        raise _wrap(PaymentNotConfirmedError, "Could not verify payment", exc) from exc
 
 
 def _destination(intent):
@@ -155,7 +178,12 @@ def _destination(intent):
     return getattr(destination, "id", destination)
 
 
-def verify_authorized_intent(payment_intent_id, *, amount_cents, application_fee_cents=None, connected_account_id=""):
+def _metadata(intent):
+    metadata = getattr(intent, "metadata", None) or {}
+    return metadata if hasattr(metadata, "get") else {}
+
+
+def verify_authorized_intent(payment_intent_id, *, amount_cents, application_fee_cents=None, connected_account_id="", student_id=None):
     """Server-side check that the student really authorized exactly what
     this order costs, before the order is allowed to exist. Raises
     PaymentNotConfirmedError otherwise. Checks every field that matters,
@@ -168,9 +196,16 @@ def verify_authorized_intent(payment_intent_id, *, amount_cents, application_fee
     - amount + currency;
     - for a destination charge: destination == on_behalf_of == this
       restaurant's account, and the application fee;
-    - for a fee-only intent: no destination at all.
+    - for a fee-only intent: no destination at all;
+    - (student_id given) Stripe's own metadata binds it to this student —
+      defense in depth on top of the PaymentAttempt lookup.
     """
     intent = retrieve_payment_intent(payment_intent_id)
+
+    if getattr(intent, "id", payment_intent_id) != payment_intent_id:
+        raise PaymentNotConfirmedError("Payment does not match this order")
+    if student_id is not None and _metadata(intent).get("cubeats_student_id") != str(student_id):
+        raise PaymentNotConfirmedError("Payment does not belong to this student")
 
     if intent.status != "requires_capture":
         raise PaymentNotConfirmedError(f"Payment status is '{intent.status}', not authorized")
@@ -193,15 +228,20 @@ def verify_authorized_intent(payment_intent_id, *, amount_cents, application_fee
     return intent
 
 
-def capture_payment_intent(payment_intent_id):
+def capture_payment_intent(payment_intent_id, *, idempotency_key=None):
     """Captures an authorized intent. If Stripe errors, re-reads the
     intent once: a capture that actually went through (e.g. our request
     timed out after Stripe processed it, or a retry of an already-captured
     intent) is reported as success, not as a failure. The idempotency key
-    makes a retried capture of the same intent safe on Stripe's side too."""
+    makes a retried capture of the same intent safe on Stripe's side too.
+    Stripe replays a key's first *result* (errors included) for 24 h, so a
+    deliberate admin retry passes its own fresh key; a PaymentIntent can
+    only ever be captured once, whatever the key."""
     key = _api_key()
     try:
-        return stripe.PaymentIntent.capture(payment_intent_id, api_key=key, idempotency_key=f"capture-{payment_intent_id}")
+        return stripe.PaymentIntent.capture(
+            payment_intent_id, api_key=key, idempotency_key=idempotency_key or f"capture-{payment_intent_id}",
+        )
     except stripe.error.StripeError as exc:
         try:
             intent = stripe.PaymentIntent.retrieve(payment_intent_id, api_key=key)
@@ -209,7 +249,7 @@ def capture_payment_intent(payment_intent_id):
             intent = None
         if intent is not None and intent.status == "succeeded":
             return intent
-        raise PaymentCaptureError(f"Capture failed: {exc.user_message or exc}") from exc
+        raise _wrap(PaymentCaptureError, "Capture failed", exc) from exc
 
 
 def cancel_payment_intent(payment_intent_id):
@@ -217,7 +257,7 @@ def cancel_payment_intent(payment_intent_id):
     intent that is already canceled counts as success."""
     key = _api_key()
     try:
-        return stripe.PaymentIntent.cancel(payment_intent_id, api_key=key)
+        return stripe.PaymentIntent.cancel(payment_intent_id, api_key=key, idempotency_key=f"cancel-{payment_intent_id}")
     except stripe.error.StripeError as exc:
         try:
             intent = stripe.PaymentIntent.retrieve(payment_intent_id, api_key=key)
@@ -225,29 +265,34 @@ def cancel_payment_intent(payment_intent_id):
             intent = None
         if intent is not None and intent.status == "canceled":
             return intent
-        raise PaymentCancelError(f"Could not release the authorization: {exc.user_message or exc}") from exc
+        raise _wrap(PaymentCancelError, "Could not release the authorization", exc) from exc
 
 
-def refund_payment(payment_intent_id, *, connected=False):
+def refund_payment(payment_intent_id, *, connected=False, idempotency_key=None):
     """Full refund of a *captured* intent. For a destination charge
     (connected=True) the transfer to the restaurant is reversed and the
     application fee refunded, so the restaurant gives back the food money
     and the platform gives back its fee — the student gets everything back.
     Stripe's own processing fee is not returned by Stripe; the platform
     absorbs it."""
-    params = {"payment_intent": payment_intent_id, "api_key": _api_key()}
+    params = {
+        "payment_intent": payment_intent_id, "api_key": _api_key(),
+        # A full refund can only succeed once per intent anyway; the key
+        # makes a network-level retry return the same Refund.
+        "idempotency_key": idempotency_key or f"refund-{payment_intent_id}",
+    }
     if connected:
         params.update(reverse_transfer=True, refund_application_fee=True)
     try:
         return stripe.Refund.create(**params)
     except stripe.error.StripeError as exc:
-        raise RefundCreationError(f"Could not refund payment: {exc}") from exc
+        raise _wrap(RefundCreationError, "Could not refund payment", exc) from exc
 
 
-def refund_service_fee(payment_intent_id):
+def refund_service_fee(payment_intent_id, *, idempotency_key=None):
     """Legacy name: full refund of a captured fee-only intent (orders
     placed before authorize-then-capture, whose fee was charged at once)."""
-    return refund_payment(payment_intent_id, connected=False)
+    return refund_payment(payment_intent_id, connected=False, idempotency_key=idempotency_key)
 
 
 # --- Connect (Express accounts) ----------------------------------------------
@@ -268,14 +313,14 @@ def create_express_account(*, restaurant_id, restaurant_name):
             idempotency_key=f"cubeats-connect-account-{restaurant_id}",
         )
     except stripe.error.StripeError as exc:
-        raise ConnectAccountError(f"Could not create the Stripe account: {exc.user_message or exc}") from exc
+        raise _wrap(ConnectAccountError, "Could not create the Stripe account", exc) from exc
 
 
 def retrieve_account(account_id):
     try:
         return stripe.Account.retrieve(account_id, api_key=_api_key())
     except stripe.error.StripeError as exc:
-        raise ConnectAccountError(f"Could not read the Stripe account: {exc.user_message or exc}") from exc
+        raise _wrap(ConnectAccountError, "Could not read the Stripe account", exc) from exc
 
 
 def create_account_onboarding_link(account_id, *, refresh_url, return_url):
@@ -284,14 +329,14 @@ def create_account_onboarding_link(account_id, *, refresh_url, return_url):
             api_key=_api_key(), account=account_id, refresh_url=refresh_url, return_url=return_url, type="account_onboarding",
         )
     except stripe.error.StripeError as exc:
-        raise ConnectAccountError(f"Could not start Stripe onboarding: {exc.user_message or exc}") from exc
+        raise _wrap(ConnectAccountError, "Could not start Stripe onboarding", exc) from exc
 
 
 def create_express_login_link(account_id):
     try:
         return stripe.Account.create_login_link(account_id, api_key=_api_key())
     except stripe.error.StripeError as exc:
-        raise ConnectAccountError(f"Could not open the Stripe dashboard: {exc.user_message or exc}") from exc
+        raise _wrap(ConnectAccountError, "Could not open the Stripe dashboard", exc) from exc
 
 
 # --- Webhooks ----------------------------------------------------------------

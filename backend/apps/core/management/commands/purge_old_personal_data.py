@@ -21,9 +21,12 @@ and timestamps (needed for the restaurant's accounting / end-of-day
 reports and for tax retention — see PRIVACY_NOTES.md), and the student
 account (phone, name), which lives as long as the account does.
 
-Also deletes StudentSession rows older than STUDENT_SESSION_MAX_AGE_DAYS
-(default 90) — and, if the model has an `expires_at` field, every session
-already past it. A student whose session is purged just logs in again.
+Also deletes every StudentSession already past its (sliding) `expires_at`
+— those can never authenticate again; get_active() only drops them lazily
+when the dead token is presented — and, if STUDENT_SESSION_MAX_AGE_DAYS is
+set (> 0; default 0 = off), sessions created longer ago than that even if
+still in use (an optional absolute cap on top of the sliding TTL). A
+student whose session is purged just logs in again.
 
 Idempotent and safe to re-run; prints what it changed.
 """
@@ -33,6 +36,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -51,7 +55,7 @@ class Command(BaseCommand):
         now = timezone.now()
         months = settings.PERSONAL_DATA_RETENTION_MONTHS if months is None else months
         cutoff = now - timedelta(days=30 * months)
-        session_cutoff = now - timedelta(days=settings.STUDENT_SESSION_MAX_AGE_DAYS)
+        max_age_days = settings.STUDENT_SESSION_MAX_AGE_DAYS
 
         old_orders = Order.objects.filter(placed_at__lt=cutoff)
         old_groups = GroupOrder.objects.filter(created_at__lt=cutoff)
@@ -80,12 +84,10 @@ class Command(BaseCommand):
             ),
         }
 
-        session_field_names = {f.name for f in StudentSession._meta.get_fields()}
-        stale_sessions = StudentSession.objects.filter(created_at__lt=session_cutoff)
-        if "expires_at" in session_field_names:
-            stale_sessions = StudentSession.objects.filter(created_at__lt=session_cutoff) | StudentSession.objects.filter(
-                expires_at__lt=now
-            )
+        stale_filter = Q(expires_at__lte=now)
+        if max_age_days > 0:
+            stale_filter |= Q(created_at__lt=now - timedelta(days=max_age_days))
+        stale_sessions = StudentSession.objects.filter(stale_filter)
 
         with transaction.atomic():
             for label, (queryset, values) in plan.items():
@@ -99,5 +101,5 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"Retention cutoff: orders before {cutoff:%Y-%m-%d} ({months} months); "
-            f"sessions before {session_cutoff:%Y-%m-%d}."
+            "sessions: expired" + (f" or created more than {max_age_days} days ago." if max_age_days > 0 else ".")
         ))

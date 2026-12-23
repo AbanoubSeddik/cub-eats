@@ -60,13 +60,20 @@ class PaymentStatus(models.TextChoices):
     the fee of an on-delivery order). CAPTURED is also what legacy orders
     (placed before authorize-then-capture existed, when the fee was
     charged immediately) were backfilled to — they keep using the
-    refund path on refusal."""
+    refund path on refusal.
+
+    CAPTURE_REVIEW: Stripe reports the intent succeeded *after* we recorded
+    capture_failed (the restaurant was already told to collect at the door)
+    — possible double collection. Never auto-flipped to captured: the door
+    collection stands (amount_to_collect = food net), and an admin refunds
+    the online charge ("Refund captured payment") once confirmed."""
 
     NOT_APPLICABLE = "not_applicable", "Not applicable"
     AUTHORIZED = "authorized", "Authorized (not yet captured)"
     CAPTURE_PENDING = "capture_pending", "Capture pending"
     CAPTURED = "captured", "Captured"
     CAPTURE_FAILED = "capture_failed", "Capture failed"
+    CAPTURE_REVIEW = "capture_review", "Captured after failure — review (possible double collection)"
     CANCEL_PENDING = "cancel_pending", "Authorization release pending"
     CANCELLED = "cancelled", "Authorization released (nothing charged)"
     CANCEL_FAILED = "cancel_failed", "Authorization release failed"
@@ -161,6 +168,10 @@ class Order(models.Model):
         max_digits=5, decimal_places=2,
         help_text="Platform service fee in EUR (~0.50-1.00). Food payment itself is cash/card to driver, unaffected.",
     )
+    # True when a referral credit paid this order's service fee (consumed in
+    # place_order). The credit is given back if the order ends refused/
+    # cancelled/expired (services._apply_transition), exactly once.
+    referral_credit_used = models.BooleanField(default=False)
     stripe_payment_reference = models.CharField(
         max_length=255, blank=True, null=True, unique=True,
         help_text="Stripe PaymentIntent id (service fee only, or the full amount for 'Paid in app'). Unique so the same payment can't be replayed onto a second order.",

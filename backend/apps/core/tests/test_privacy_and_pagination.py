@@ -154,7 +154,7 @@ class DriverPositionClearedTests(TestCase):
         self.assertEqual(self.position(), (None, None, None))
 
 
-@override_settings(CACHES=LOCMEM_CACHES, PERSONAL_DATA_RETENTION_MONTHS=6, STUDENT_SESSION_MAX_AGE_DAYS=90)
+@override_settings(CACHES=LOCMEM_CACHES, PERSONAL_DATA_RETENTION_MONTHS=6, STUDENT_SESSION_MAX_AGE_DAYS=0)
 class PurgeCommandTests(TestCase):
     def setUp(self):
         self.restaurant = make_restaurant()
@@ -171,8 +171,12 @@ class PurgeCommandTests(TestCase):
         member = GroupMember.objects.create(group=self.old_group, student=self.student, position=1)
         GroupCartItem.objects.create(group=self.old_group, member=member, menu_item=item, notes="extra spicy for room 12")
 
-        self.old_session = StudentSession.objects.create(student=self.student)
-        StudentSession.objects.filter(pk=self.old_session.pk).update(created_at=timezone.now() - timedelta(days=120))
+        self.active_session = self.student.sessions.get()
+        # Old but still in use (sliding expiry in the future): kept unless the
+        # optional absolute cap is configured.
+        StudentSession.objects.filter(pk=self.active_session.pk).update(created_at=timezone.now() - timedelta(days=120))
+        self.expired_session = StudentSession.objects.create(student=self.student)
+        StudentSession.objects.filter(pk=self.expired_session.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
 
     def run_purge(self, *args):
         out = StringIO()
@@ -184,7 +188,7 @@ class PurgeCommandTests(TestCase):
         self.assertIn("would wipe 1 order custom locations", output)
         self.old.refresh_from_db()
         self.assertEqual(self.old.custom_address, "Campus Ring 1, Bremen")
-        self.assertTrue(StudentSession.objects.filter(pk=self.old_session.pk).exists())
+        self.assertTrue(StudentSession.objects.filter(pk=self.expired_session.pk).exists())
 
     def test_purges_old_keeps_recent(self):
         self.run_purge()
@@ -207,8 +211,13 @@ class PurgeCommandTests(TestCase):
         self.assertEqual(self.old_group.custom_address, "")
         self.assertEqual(self.old_group.cart_items.get().notes, "")
 
-        self.assertFalse(StudentSession.objects.filter(pk=self.old_session.pk).exists())
-        self.assertTrue(StudentSession.objects.filter(token=self.token).exists())
+        self.assertFalse(StudentSession.objects.filter(pk=self.expired_session.pk).exists())
+        self.assertTrue(StudentSession.objects.filter(pk=self.active_session.pk).exists())
+
+    def test_optional_absolute_session_cap(self):
+        with self.settings(STUDENT_SESSION_MAX_AGE_DAYS=90):
+            self.run_purge()
+        self.assertFalse(StudentSession.objects.exists())
 
     def test_idempotent(self):
         self.run_purge()

@@ -37,7 +37,7 @@ def refuse_non_positive_prices(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("restaurants", "0014_restaurant_stripe_account_id_and_more"),
+        ("restaurants", "0015_hash_dashboard_and_driver_tokens"),
     ]
 
     operations = [

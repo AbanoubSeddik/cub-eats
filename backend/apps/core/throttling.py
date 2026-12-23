@@ -13,7 +13,7 @@ Restaurant #1 would share one bucket. The principal throttle below keys
 on model + pk instead.
 
 Client IP (anon bucket) comes from DRF's get_ident(), which honours
-REST_FRAMEWORK["NUM_PROXIES"] (settings: DJANGO_TRUSTED_PROXY_COUNT). With
+REST_FRAMEWORK["NUM_PROXIES"] (settings: TRUSTED_PROXY_COUNT). With
 0 it uses REMOTE_ADDR only, so a client can't dodge the limit with a forged
 X-Forwarded-For — but behind a reverse proxy it MUST be set to the number
 of proxies, or every visitor shares the proxy's single bucket.

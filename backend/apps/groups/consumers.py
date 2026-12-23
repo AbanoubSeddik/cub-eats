@@ -1,63 +1,46 @@
 from channels.db import database_sync_to_async
-from channels.generic.websocket import AsyncJsonWebsocketConsumer
-from django.core.exceptions import ValidationError
 
-from apps.students.models import StudentSession
+from apps.realtime import principals
+from apps.realtime.consumers import TicketAuthConsumer, revoked_or_forbidden
 
 from .models import GroupMember
 from .realtime import group_channel_name
 
 
-class GroupOrderConsumer(AsyncJsonWebsocketConsumer):
+class GroupOrderConsumer(TicketAuthConsumer):
     """Live shared cart for one group order — members only.
 
-    Auth: the student's own session token in the URL path (browsers can't
-    set headers on a WS handshake — same constraint and same scheme as the
-    restaurant/driver consumers; UUID-shaped, so RedactTokensFilter scrubs
-    it from logs, and the group code is redacted there too). The
-    connection is accepted only if that session's student is a *current*
-    member of the group with that code; a non-member, an unknown code or a
-    bad token are all closed with the same 4004, so the socket can't be
-    used to probe which codes exist.
+    Auth: a single-use ticket from POST /api/ws-tickets/groups/<code>/
+    (student bearer token, members only — non-members get 404 there), so
+    neither the group code nor the session token is in the WebSocket URL.
+    A non-member, unknown group or bad ticket are all refused the same way.
 
-    Membership is re-checked on every push, not just at connect: a member
-    who leaves the group (or is otherwise removed) stops receiving the
-    cart immediately rather than for as long as their socket stays open.
+    Membership (and the student's session) is re-checked on every push and
+    periodically, not just at connect: a member who leaves the group (or is
+    otherwise removed) stops receiving the cart immediately (close 4004), a
+    logged-out session is dropped with 4401.
     """
 
-    async def connect(self):
-        kwargs = self.scope["url_route"]["kwargs"]
-        membership = await self._membership(kwargs["code"], kwargs["token"])
-        if membership is None:
-            await self.close(code=4004)
-            return
-        self.group_id, self.student_id = membership
-        self.channel_group = group_channel_name(self.group_id)
-        await self.channel_layer.group_add(self.channel_group, self.channel_name)
-        await self.accept()
+    ticket_kind = "group"
 
-    async def disconnect(self, close_code):
-        if hasattr(self, "channel_group"):
-            await self.channel_layer.group_discard(self.channel_group, self.channel_name)
+    async def authorize(self, ticket_data):
+        self.group_id = ticket_data["r"]
+        self.student_id = ticket_data["p"]
+        self.session_id = ticket_data["c"]
+        return await self.access_close_code() is None
 
     @database_sync_to_async
-    def _membership(self, code, token):
-        try:
-            session = StudentSession.objects.filter(token=token).first()
-        except ValidationError:
-            # Same malformed-UUID handling as the other consumers.
-            return None
-        if session is None:
-            return None
-        member = GroupMember.objects.filter(group__code=code, student_id=session.student_id).first()
-        return (member.group_id, session.student_id) if member else None
+    def access_close_code(self):
+        if not principals.student_session_still_valid(self.session_id, self.student_id):
+            return revoked_or_forbidden(True)
+        if not GroupMember.objects.filter(group_id=self.group_id, student_id=self.student_id).exists():
+            return revoked_or_forbidden(False)
+        return None
 
-    @database_sync_to_async
-    def _still_member(self):
-        return GroupMember.objects.filter(group_id=self.group_id, student_id=self.student_id).exists()
+    async def joined_groups(self):
+        return [group_channel_name(self.group_id)]
 
     async def group_state(self, event):
-        if not await self._still_member():
-            await self.close(code=4004)
+        if await self.close_if_unauthorized():
             return
         await self.send_json(event["payload"])

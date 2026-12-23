@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "apps.orders",
     "apps.payments",
     "apps.groups",
+    "apps.metrics",
 ]
 
 MIDDLEWARE = [
@@ -194,7 +195,7 @@ REST_FRAMEWORK = {
     # How many reverse proxies sit in front of Django — DRF then takes the
     # client IP from X-Forwarded-For accordingly. 0 = use REMOTE_ADDR only
     # (a client-supplied X-Forwarded-For can't dodge throttles).
-    "NUM_PROXIES": env.int("DJANGO_TRUSTED_PROXY_COUNT", default=0),
+    "NUM_PROXIES": env.int("TRUSTED_PROXY_COUNT", default=0),
     "DEFAULT_THROTTLE_RATES": {
         # Generous: campus Wi-Fi puts many students behind few IPs, and the
         # public menu endpoints are fetched unauthenticated.
@@ -207,6 +208,12 @@ REST_FRAMEWORK = {
         # it's worth a cap well above any real use).
         "group_create": "10/hour",
         "group_cart": "120/min",
+        # PaymentIntent creation (solo + group): per student and, as a
+        # backstop, per client IP — card-testing protection (see CLAUDE.md
+        # "Security hardening: payments & order input"). The IP rate is
+        # higher because campus Wi-Fi NATs many students behind one IP.
+        "payment_intent": env("PAYMENT_INTENT_RATE_STUDENT", default="10/hour"),
+        "payment_intent_ip": env("PAYMENT_INTENT_RATE_IP", default="60/hour"),
     },
 }
 
@@ -258,6 +265,14 @@ STRIPE_MINIMUM_CHARGE_CENTS = 50
 # (payments.services.release_abandoned_authorizations) instead of
 # holding money on the card for Stripe's 7-day authorization window.
 PAYMENT_ABANDONED_AUTH_MINUTES = env.int("PAYMENT_ABANDONED_AUTH_MINUTES", default=15)
+
+# Order input bounds (every order-creating path, incl. group carts and
+# "Pay now" intent creation) — validated before any payment is created or
+# used, so oversized input is a 400, never a 500 after authorization.
+ORDER_MAX_LINES = env.int("ORDER_MAX_LINES", default=50)
+ORDER_MAX_LINE_QUANTITY = env.int("ORDER_MAX_LINE_QUANTITY", default=20)
+ORDER_NOTES_MAX_LENGTH = 200
+ORDER_ADDRESS_MAX_LENGTH = 255  # = Order.custom_address max_length
 
 # Never let the test suite reach the real Stripe API, whatever .env holds:
 # with a placeholder key, stripe_client fails fast without a network call
@@ -312,8 +327,10 @@ DASHBOARD_APP_BASE_URL = env("DASHBOARD_APP_BASE_URL", default="http://localhost
 GROUP_MAX_MEMBERS = env.int("GROUP_MAX_MEMBERS", default=10)
 GROUP_IDLE_EXPIRY_MINUTES = env.int("GROUP_IDLE_EXPIRY_MINUTES", default=120)
 GROUP_MAX_OPEN_HOSTED = env.int("GROUP_MAX_OPEN_HOSTED", default=3)
-GROUP_MAX_CART_LINES = env.int("GROUP_MAX_CART_LINES", default=60)
-GROUP_MAX_LINE_QUANTITY = env.int("GROUP_MAX_LINE_QUANTITY", default=20)
+# Never above the order bounds: a locked cart must pass checkout's normal
+# order validation.
+GROUP_MAX_CART_LINES = min(env.int("GROUP_MAX_CART_LINES", default=ORDER_MAX_LINES), ORDER_MAX_LINES)
+GROUP_MAX_LINE_QUANTITY = min(env.int("GROUP_MAX_LINE_QUANTITY", default=ORDER_MAX_LINE_QUANTITY), ORDER_MAX_LINE_QUANTITY)
 
 # --- Custom student location (see CLAUDE.md's "Custom student location"
 # section) — un-defers the original "no free-text other address" MVP
@@ -353,10 +370,11 @@ VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", default="")
 VAPID_PUBLIC_KEY = env("VAPID_PUBLIC_KEY", default="")
 VAPID_SUBJECT = env("VAPID_SUBJECT", default="mailto:admin@cubeats.app")
 
-# Redacts Restaurant.dashboard_token out of connection/request logs. It rides
-# in the WebSocket URL (browsers can't set custom headers on the WS
-# handshake) — HTTP endpoints instead take it via Authorization header,
-# which isn't logged by Daphne/Django's dev server by default.
+# Defence in depth for connection/request logs: no bearer token is ever put
+# in a URL any more (HTTP uses the Authorization header, WebSockets a
+# single-use ticket, magic links a #fragment), but RedactTokensFilter still
+# scrubs UUID-shaped tokens (e.g. legacy /login/<token> links), group codes
+# and ticket=/token= query values from msg, dict args and tuple args.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -374,6 +392,105 @@ LOGGING = {
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+# ============================================================================
+# --- Security hardening: student auth / SMS / push (BEGIN) ---
+# See CLAUDE.md "Security hardening: student auth/SMS/push". Kept as one
+# appended block (rather than edits scattered through this file) so it
+# merges cleanly alongside other concurrent settings changes.
+
+# SMS destinations (apps/students/phones.py). ISO 3166-1 alpha-2 region
+# codes, comma-separated. Students may only log in with a number from these
+# countries; anything else is a 400 before Twilio is ever called (SMS
+# pumping, audit H2). An empty value fails closed (no SMS anywhere).
+OTP_ALLOWED_COUNTRY_CODES = env.list("OTP_ALLOWED_COUNTRY_CODES", default=["DE"])
+# Restaurant missed-order escalation SMS (Restaurant.alert_phone, audit L3).
+# Defaults to the OTP list.
+ALERT_PHONE_ALLOWED_COUNTRY_CODES = env.list("ALERT_PHONE_ALLOWED_COUNTRY_CODES", default=OTP_ALLOWED_COUNTRY_CODES)
+
+# Global circuit breaker: max OTP SMS sends per local calendar day across
+# everyone. Fails closed (503) once reached or if Redis is unreachable.
+OTP_DAILY_GLOBAL_CAP = env.int("OTP_DAILY_GLOBAL_CAP", default=500)
+
+# How many reverse proxies sit in front of Django and append to
+# X-Forwarded-For. 0 (default) = trust only REMOTE_ADDR, which is correct
+# for direct exposure / local dev. Behind exactly one load balancer that
+# overwrites/appends XFF, set 1 — otherwise every client shares the LB's IP
+# for the per-IP OTP throttle. Without NUM_PROXIES DRF uses the *whole*
+# client-supplied X-Forwarded-For header as the identity, which an attacker
+# can vary per request to dodge any per-IP limit. setdefault: never
+# overrides a value configured elsewhere.
+REST_FRAMEWORK.setdefault("NUM_PROXIES", env.int("TRUSTED_PROXY_COUNT", default=0))
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update(
+    {
+        # otp_request (per normalized phone, 3/hour) is defined above.
+        # Per-IP: campus NAT means many students can share one public IP —
+        # raise OTP_IP_RATE if real students hit it during a rush.
+        "otp_request_ip": env("OTP_IP_RATE", default="10/hour"),
+        "otp_verify": env("OTP_VERIFY_RATE", default="10/hour"),
+        "otp_verify_ip": env("OTP_VERIFY_IP_RATE", default="10/hour"),
+    }
+)
+
+# Student sessions (apps/students/models.StudentSession, audit H4): sliding
+# expiry — a session dies after this many days *without use*. last_used_at/
+# expires_at are refreshed at most once per TOUCH_INTERVAL per session so
+# authenticated reads don't each cost a DB write.
+STUDENT_SESSION_TTL_DAYS = env.int("STUDENT_SESSION_TTL_DAYS", default=30)
+STUDENT_SESSION_TOUCH_INTERVAL_SECONDS = env.int("STUDENT_SESSION_TOUCH_INTERVAL_SECONDS", default=3600)
+
+# Web Push endpoint allowlist (apps/students/push_endpoints.py, audit H1
+# SSRF). Exact hostnames or "*.suffix" (strict subdomains). Default = the
+# real browser push services (FCM, Mozilla, WNS, Apple).
+PUSH_ENDPOINT_ALLOWED_HOSTS = env.list(
+    "PUSH_ENDPOINT_ALLOWED_HOSTS",
+    default=["fcm.googleapis.com", "*.push.services.mozilla.com", "*.notify.windows.com", "web.push.apple.com", "*.push.apple.com"],
+)
+PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT = env.int("PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT", default=5)
+
+# Happy Hour announcement pushes (DashboardDealsView, audit M7): at most
+# this many announcement broadcasts per restaurant per rolling 24h. The deal
+# itself always saves; over the limit the push is skipped and the response
+# says so (announcement_skipped).
+DEAL_ANNOUNCEMENTS_PER_DAY = env.int("DEAL_ANNOUNCEMENTS_PER_DAY", default=2)
+# --- Security hardening: student auth / SMS / push (END) ---
+# ============================================================================
+# ===========================================================================
+# BEGIN security hardening: tokens & realtime (WebSocket tickets, origin
+# validation, link URLs). See CLAUDE.md "Security hardening: tokens &
+# realtime". Kept as one appended block so it merges cleanly.
+# ===========================================================================
+# Lifetime of a single-use WebSocket ticket (apps/realtime/tickets.py).
+# Hard-capped at 60 s in code whatever this says.
+WS_TICKET_MAX_AGE_SECONDS = env.int("WS_TICKET_MAX_AGE_SECONDS", default=30)
+# How often a connected consumer re-validates its principal (driver still
+# active, token not regenerated, student session still valid, still a group
+# member). Revocations are also pushed immediately; this is the backstop.
+WS_AUTH_RECHECK_SECONDS = env.int("WS_AUTH_RECHECK_SECONDS", default=30)
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["ws_ticket"] = env("WS_TICKET_RATE", default="60/min")
+
+# Origins allowed to open a WebSocket (config/asgi.py wraps the router in
+# channels' OriginValidator; a browser on any other site — or a request
+# with no Origin header — is refused at the handshake). The same origins as
+# CORS, plus the Capacitor WebView origins: capacitor://localhost (iOS),
+# https://localhost (Android, Capacitor >= 6 default androidScheme
+# "https"; the student app is on Capacitor 8) and http://localhost (Android
+# with the legacy androidScheme "http"). Override with WS_ALLOWED_ORIGINS
+# when deploying (scheme://host[:port] entries).
+_CAPACITOR_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost"]
+WS_ALLOWED_ORIGINS = env.list(
+    "WS_ALLOWED_ORIGINS",
+    default=list(dict.fromkeys([*CORS_ALLOWED_ORIGINS, *_CAPACITOR_ORIGINS])),
+)
+
+# Where the driver app lives — used to build the magic links returned when a
+# restaurant creates a driver or regenerates a driver's link
+# (<DRIVER_APP_BASE_URL>/login#t=<token>). The dashboard's own link uses
+# DASHBOARD_APP_BASE_URL above.
+DRIVER_APP_BASE_URL = env("DRIVER_APP_BASE_URL", default="http://localhost:5175").rstrip("/")
+# ===========================================================================
+# END security hardening: tokens & realtime
+# ===========================================================================
 
 # =============================================================================
 # Security / production hardening (H5, M8) — see CLAUDE.md's "Security
@@ -412,9 +529,11 @@ DASHBOARD_PHONE_VISIBLE_DAYS = env.int("DASHBOARD_PHONE_VISIBLE_DAYS", default=7
 # (custom addresses/coordinates, item notes, decline messages, group-cart
 # notes) is wiped from orders older than this many months...
 PERSONAL_DATA_RETENTION_MONTHS = env.int("PERSONAL_DATA_RETENTION_MONTHS", default=6)
-# ...and student login sessions older than this are deleted (the student
-# just logs in again with an OTP).
-STUDENT_SESSION_MAX_AGE_DAYS = env.int("STUDENT_SESSION_MAX_AGE_DAYS", default=90)
+# ...and it deletes every student session past its sliding expiry
+# (STUDENT_SESSION_TTL_DAYS above). Optional absolute cap on top: sessions
+# created more than this many days ago are deleted even if still in use
+# (forces a fresh OTP login). 0 = off (default).
+STUDENT_SESSION_MAX_AGE_DAYS = env.int("STUDENT_SESSION_MAX_AGE_DAYS", default=0)
 
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True

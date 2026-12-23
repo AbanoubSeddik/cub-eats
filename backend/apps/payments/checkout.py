@@ -23,7 +23,9 @@ The service fee is the same amount for every payment method (no card
 surcharge — §270a BGB); a referral credit waives it for any method.
 """
 
+import hashlib
 import logging
+import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -41,10 +43,21 @@ logger = logging.getLogger(__name__)
 
 
 class CheckoutPaymentError(Exception):
-    def __init__(self, detail, status_code=status.HTTP_400_BAD_REQUEST):
+    """`detail` is always our own user-facing text (never Stripe's — see
+    stripe_client's module docstring); `code` is a stable machine-readable
+    error code the frontends branch on."""
+
+    def __init__(self, detail, status_code=status.HTTP_400_BAD_REQUEST, code="payment_error"):
         super().__init__(detail)
         self.detail = detail
         self.status_code = status_code
+        self.code = code
+
+    def response_data(self):
+        return {"detail": self.detail, "code": self.code}
+
+
+PROVIDER_ERROR_DETAIL = "We couldn't reach the payment provider — nothing was charged. Please try again in a moment."
 
 
 @dataclass(frozen=True)
@@ -86,11 +99,30 @@ def _cents_to_decimal(cents):
 
 # --- 1. Creating the PaymentIntent -------------------------------------------
 
-def start_payment(*, student, restaurant, mode, pricing=None, group=None):
+def cart_fingerprint(lines):
+    """Short, order-independent hash of a cart's (kind, id, quantity) lines
+    — written into the PaymentIntent's metadata so a Pay-now intent is
+    traceable to the exact cart it was priced from (Radar rules, disputes,
+    forensics). `lines`: (sellable, quantity, ...) tuples."""
+    from apps.restaurants.models import Bundle
+
+    parts = sorted(
+        f"{'b' if isinstance(line[0], Bundle) else 'm'}{line[0].pk}x{line[1]}" for line in lines
+    )
+    return hashlib.sha256(",".join(parts).encode()).hexdigest()[:16]
+
+
+def start_payment(*, student, restaurant, mode, pricing=None, group=None, lines=None):
     """Creates the PaymentIntent for a checkout and records it. `mode` is
     "service_fee" (cash/card on delivery) or "pay_now" (`pricing` — a
-    totals.CartPricing of the cart — required). Returns (intent, attempt);
-    raises CheckoutPaymentError."""
+    totals.CartPricing of the cart — required; `lines`, the priced cart,
+    for the metadata fingerprint). Returns (intent, attempt); raises
+    CheckoutPaymentError.
+
+    Callers are authenticated-student only and throttled per student and
+    per IP (payments.throttling) — card-testing protection. The intent's
+    metadata binds it to the student, restaurant, kind, group and cart, and
+    placement re-checks the student binding against Stripe's own copy."""
     fee_cents, use_credit = service_fee_for(student)
     metadata = {
         "cubeats_student_id": str(student.id),
@@ -98,35 +130,47 @@ def start_payment(*, student, restaurant, mode, pricing=None, group=None):
     }
     if group is not None:
         metadata["cubeats_group_id"] = str(group.id)
+    if lines:
+        metadata["cubeats_cart"] = cart_fingerprint(lines)
+    idempotency_key = f"cubeats-pi-{student.id}-{uuid.uuid4()}"
 
     if mode == "pay_now":
         if not restaurant.accepts_online_payment:
-            raise CheckoutPaymentError("This restaurant doesn't accept online payment yet — choose cash or card on delivery.")
+            raise CheckoutPaymentError(
+                "This restaurant doesn't accept online payment yet — choose cash or card on delivery.",
+                code="online_payment_unavailable",
+            )
         amount_cents = pricing.net_cents + fee_cents
         if amount_cents < settings.STRIPE_MINIMUM_CHARGE_CENTS:
-            raise CheckoutPaymentError("This order is too small to pay online — choose cash or card on delivery.")
+            raise CheckoutPaymentError(
+                "This order is too small to pay online — choose cash or card on delivery.", code="amount_too_small",
+            )
         kind = PaymentAttemptKind.ORDER_TOTAL
         metadata["cubeats_kind"] = kind
         try:
             intent = stripe_client.create_order_payment_intent(
                 amount_cents=amount_cents, application_fee_cents=fee_cents,
-                connected_account_id=restaurant.stripe_account_id, metadata=metadata,
+                connected_account_id=restaurant.stripe_account_id, metadata=metadata, idempotency_key=idempotency_key,
             )
-        except stripe_client.PaymentIntentCreationError as exc:
-            raise CheckoutPaymentError(str(exc), status.HTTP_502_BAD_GATEWAY)
+        except stripe_client.PaymentIntentCreationError:
+            raise CheckoutPaymentError(PROVIDER_ERROR_DETAIL, status.HTTP_502_BAD_GATEWAY, code="payment_provider_error")
         application_fee_cents, connected = fee_cents, restaurant.stripe_account_id
     else:
         if use_credit:
             # Stripe can't create a zero-amount intent; checkout places a
             # credit-covered cash/card order with no payment step at all.
-            raise CheckoutPaymentError("Your referral credit covers the service fee — no payment needed.")
+            raise CheckoutPaymentError(
+                "Your referral credit covers the service fee — no payment needed.", code="credit_covers_fee",
+            )
         amount_cents = fee_cents
         kind = PaymentAttemptKind.SERVICE_FEE
         metadata["cubeats_kind"] = kind
         try:
-            intent = stripe_client.create_service_fee_intent(amount_cents=amount_cents, metadata=metadata)
-        except stripe_client.PaymentIntentCreationError as exc:
-            raise CheckoutPaymentError(str(exc), status.HTTP_502_BAD_GATEWAY)
+            intent = stripe_client.create_service_fee_intent(
+                amount_cents=amount_cents, metadata=metadata, idempotency_key=idempotency_key,
+            )
+        except stripe_client.PaymentIntentCreationError:
+            raise CheckoutPaymentError(PROVIDER_ERROR_DETAIL, status.HTTP_502_BAD_GATEWAY, code="payment_provider_error")
         application_fee_cents, connected = None, ""
 
     attempt = PaymentAttempt.objects.create(
@@ -147,25 +191,36 @@ def _verify(*, student, restaurant, group, payment_intent_id, kind, amount_cents
     that isn't ours, or is already used, is never touched."""
     attempt = PaymentAttempt.objects.filter(payment_intent_id=payment_intent_id, student=student).first()
     if attempt is None:
-        raise CheckoutPaymentError("We couldn't find that payment — please pay again.", status.HTTP_402_PAYMENT_REQUIRED)
+        # Unknown, or another student's intent — same answer either way,
+        # and the intent is never touched.
+        raise CheckoutPaymentError(
+            "We couldn't find that payment — please pay again.", status.HTTP_402_PAYMENT_REQUIRED, code="payment_not_found",
+        )
     if attempt.outcome != PaymentAttemptOutcome.OPEN:
-        raise CheckoutPaymentError("This payment is no longer valid — please pay again.", status.HTTP_402_PAYMENT_REQUIRED)
+        raise CheckoutPaymentError(
+            "This payment is no longer valid — please pay again.", status.HTTP_402_PAYMENT_REQUIRED, code="payment_not_open",
+        )
 
-    def reject(detail):
+    def reject(detail, code):
         release_attempt(attempt)
-        raise CheckoutPaymentError(detail, status.HTTP_402_PAYMENT_REQUIRED)
+        raise CheckoutPaymentError(detail, status.HTTP_402_PAYMENT_REQUIRED, code=code)
 
     if attempt.kind != kind or attempt.restaurant_id != restaurant.id or attempt.group_id != (group.id if group else None):
-        reject("That payment was started for a different checkout — please pay again.")
+        reject("That payment was started for a different checkout — please pay again.", "payment_mismatch")
     if attempt.amount_cents != amount_cents or (attempt.application_fee_cents or 0) != (application_fee_cents or 0):
-        reject("The order total changed since you started paying (nothing was charged) — please pay again.")
+        reject(
+            "The order total changed since you started paying (nothing was charged) — please pay again.", "total_changed",
+        )
     try:
         stripe_client.verify_authorized_intent(
             payment_intent_id, amount_cents=amount_cents,
             application_fee_cents=application_fee_cents, connected_account_id=connected_account_id,
+            student_id=student.id,
         )
     except stripe_client.PaymentNotConfirmedError as exc:
-        reject(str(exc))
+        # Our own reason goes to the log; the client gets a generic message.
+        logger.warning("PaymentIntent %s failed verification: %s", payment_intent_id, exc)
+        reject("We couldn't confirm your payment (nothing was charged) — please pay again.", "payment_not_confirmed")
     return attempt
 
 
@@ -180,7 +235,10 @@ def resolve_payment(*, student, restaurant, payment_method, payment_intent_id, p
     if payment_method == PaymentMethod.ONLINE:
         if not restaurant.accepts_online_payment:
             release_unused_authorization(payment_intent_id, student)
-            raise CheckoutPaymentError("This restaurant doesn't accept online payment right now — choose cash or card on delivery.")
+            raise CheckoutPaymentError(
+                "This restaurant doesn't accept online payment right now — choose cash or card on delivery.",
+                code="online_payment_unavailable",
+            )
         kind = PaymentAttemptKind.ORDER_TOTAL
         amount_cents = pricing.net_cents + fee_cents
         application_fee_cents, connected = fee_cents, restaurant.stripe_account_id
@@ -195,9 +253,13 @@ def resolve_payment(*, student, restaurant, payment_method, payment_intent_id, p
         application_fee_cents, connected = None, ""
 
     if not payment_intent_id:
-        raise CheckoutPaymentError("payment_intent_id is required")
+        raise CheckoutPaymentError("payment_intent_id is required", code="payment_required")
     if Order.objects.filter(stripe_payment_reference=payment_intent_id).exists():
-        raise CheckoutPaymentError("This payment has already been used for an order")
+        # (The caller returns the existing order instead when it is this
+        # student's — see orders.views.place_order_with_payment.)
+        raise CheckoutPaymentError(
+            "This payment has already been used for an order.", status.HTTP_409_CONFLICT, code="payment_already_used",
+        )
 
     _verify(
         student=student, restaurant=restaurant, group=group, payment_intent_id=payment_intent_id, kind=kind,

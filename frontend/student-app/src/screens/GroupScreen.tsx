@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, WS_BASE_URL, type GroupLineInput } from "../lib/api";
+import { api, ApiError, type GroupLineInput } from "../lib/api";
+import { openTicketedSocket } from "../lib/ws";
 import type { GroupLine, GroupPreview, GroupState, RestaurantMenu } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { formatSlot } from "../lib/slotTime";
@@ -88,39 +89,31 @@ export function GroupScreen() {
   }, [restaurantId]);
 
   // Members-only live socket (the server closes it with 4004 for anyone
-  // else). Opened only once we know we're a member.
+  // else). Opened only once we know we're a member. Every connect attempt
+  // first POSTs for a fresh single-use ticket (lib/ws.ts) — the group code
+  // is no longer in the WS path, it's bound into the ticket. Ticket 404 /
+  // close 4004 = no longer a member → stop; ticket 401 / close 4401 =
+  // session ended → logged out.
+  const sessionToken = auth?.token;
   useEffect(() => {
-    if (!auth || !isMember) return;
-    let socket: WebSocket | null = null;
-    let attempt = 0;
-    let stopped = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-
-    const connect = () => {
-      socket = new WebSocket(`${WS_BASE_URL}/ws/groups/${encodeURIComponent(code)}/${auth.token}/`);
-      socket.onopen = () => {
+    if (!sessionToken || !isMember) return;
+    return openTicketedSocket({
+      token: sessionToken,
+      fetchTicket: () => api.getGroupWsTicket(sessionToken, code),
+      path: "/ws/groups/",
+      backoffMs: (attempt) => Math.min(1000 * 2 ** attempt, MAX_BACKOFF_MS),
+      onOpen: ({ reconnected }) => {
         setLive(true);
-        if (attempt > 0) load(); // catch up on anything missed while disconnected
-        attempt = 0;
-      };
-      socket.onmessage = (event) => {
+        if (reconnected) load(); // catch up on anything missed while disconnected
+      },
+      onMessage: (event) => {
         const msg = JSON.parse(event.data);
         if (msg.event === "group.state") applyState(msg.group as GroupState);
-      };
-      socket.onclose = (event) => {
-        setLive(false);
-        if (stopped || event.code === 4004) return; // 4004 = no longer a member
-        attempt += 1;
-        retry = setTimeout(connect, Math.min(1000 * 2 ** attempt, MAX_BACKOFF_MS));
-      };
-    };
-    connect();
-    return () => {
-      stopped = true;
-      clearTimeout(retry);
-      socket?.close();
-    };
-  }, [auth, isMember, code, load, applyState]);
+      },
+      onDisconnect: () => setLive(false),
+      onStop: () => setLive(false),
+    });
+  }, [sessionToken, isMember, code, load, applyState]);
 
   if (!auth) return null;
   const token = auth.token;

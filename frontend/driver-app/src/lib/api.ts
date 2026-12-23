@@ -14,6 +14,19 @@ export class ApiError extends Error {
   }
 }
 
+// Invalid/revoked driver tokens come back as 401 (link regenerated, driver
+// deactivated or deleted). AuthProvider registers a handler here so *every*
+// authenticated call — not just the ones a screen happens to check — sends
+// the driver back to /login. The handler receives the token the failing
+// request used, so a 401 for a *candidate* token on the login screen (not
+// the stored one) doesn't log anyone out.
+type UnauthorizedHandler = (token: string) => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
+  unauthorizedHandler = handler;
+}
+
 async function request<T>(token: string, path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -32,6 +45,7 @@ async function request<T>(token: string, path: string, init?: RequestInit): Prom
     } catch {
       // response had no JSON body
     }
+    if (response.status === 401) unauthorizedHandler?.(token);
     throw new ApiError(response.status, detail);
   }
 
@@ -42,6 +56,10 @@ async function request<T>(token: string, path: string, init?: RequestInit): Prom
 }
 
 export const api = {
+  // Single-use, 60s WebSocket ticket — fetched fresh before every connect
+  // attempt (see lib/ws.ts); never reused across reconnects.
+  wsTicket: (token: string) =>
+    request<{ ticket: string; expires_in: number }>(token, "/api/ws-tickets/driver/", { method: "POST" }),
   whoAmI: (token: string) => request<WhoAmI>(token, "/api/driver/me/"),
   listMyOrders: (token: string) => request<Order[]>(token, "/api/driver/orders/"),
   markDelivered: (token: string, orderId: number) =>

@@ -33,8 +33,23 @@ class StripeWebhookView(View):
         except stripe_client.WebhookVerificationError as exc:
             logger.warning("Rejected Stripe webhook: %s", exc)
             return HttpResponse(status=400)
-        handled = webhooks.process_event(event)
+        try:
+            handled = webhooks.process_event(event)
+        except Exception:
+            # Rolled back (incl. the idempotency record) — a bare 500 makes
+            # Stripe retry later. Never echo the error.
+            logger.exception("Stripe webhook %s (%s) failed", event["id"], event["type"])
+            return HttpResponse(status=500)
         return JsonResponse({"received": True, "handled": handled})
+
+
+def _provider_error(exc):
+    """Stripe's text is logged by stripe_client; the dashboard gets a fixed
+    message + stable code (security hardening M9)."""
+    return Response(
+        {"detail": f"{exc} — please try again in a moment.", "code": "payment_provider_error"},
+        status=status.HTTP_502_BAD_GATEWAY,
+    )
 
 
 class _DashboardPaymentsView(APIView):
@@ -60,7 +75,7 @@ class DashboardPaymentsRefreshView(_DashboardPaymentsView):
         try:
             restaurant = connect.refresh_status(request.user)
         except stripe_client.ConnectAccountError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+            return _provider_error(exc)
         return Response(connect.status_payload(restaurant))
 
 
@@ -72,7 +87,7 @@ class DashboardPaymentsOnboardingLinkView(_DashboardPaymentsView):
         try:
             url = connect.onboarding_url(request.user)
         except stripe_client.ConnectAccountError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+            return _provider_error(exc)
         return Response({"url": url})
 
 
@@ -81,9 +96,11 @@ class DashboardPaymentsLoginLinkView(_DashboardPaymentsView):
 
     def post(self, request):
         if not request.user.stripe_account_id:
-            return Response({"detail": "Set up online payments first."}, status=status.HTTP_409_CONFLICT)
+            return Response(
+                {"detail": "Set up online payments first.", "code": "not_connected"}, status=status.HTTP_409_CONFLICT,
+            )
         try:
             url = connect.login_url(request.user)
         except stripe_client.ConnectAccountError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+            return _provider_error(exc)
         return Response({"url": url})

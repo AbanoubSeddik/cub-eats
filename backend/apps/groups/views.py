@@ -5,9 +5,16 @@ from rest_framework.views import APIView
 from apps.orders.serializers import OrderCreateSerializer
 from apps.orders.throttling import OrderPlacementThrottle
 from apps.orders.totals import price_cart
-from apps.orders.views import payment_intent_response, place_order_with_payment, resolve_validated_items
+from apps.orders.views import (
+    client_payment_intent_id,
+    payment_intent_response,
+    place_order_with_payment,
+    releasing_on_error,
+    resolve_validated_items,
+)
 from apps.payments import checkout as payment_checkout
 from apps.payments.checkout import CheckoutPaymentError, release_unused_authorization
+from apps.payments.throttling import PAYMENT_INTENT_THROTTLES
 from apps.students.authentication import StudentTokenAuthentication
 from apps.students.permissions import IsAuthenticatedStudent
 
@@ -243,10 +250,14 @@ class GroupCheckoutView(_GroupView):
     throttle_classes = [OrderPlacementThrottle]
 
     def post(self, request, code):
+        payment_intent_id = client_payment_intent_id(request)
+        with releasing_on_error(payment_intent_id, request.user):
+            return self._checkout(request, code, payment_intent_id)
+
+    def _checkout(self, request, code, payment_intent_id):
         group, member = self.member_or_404(request, code)
         if member is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        payment_intent_id = request.data.get("payment_intent_id") if hasattr(request.data, "get") else None
 
         def fail(response):
             release_unused_authorization(payment_intent_id, request.user)
@@ -314,7 +325,10 @@ class GroupPaymentIntentView(_GroupView):
     Body: {"mode": "service_fee"|"pay_now"}. Pay now is priced from the
     group's own locked cart (validated exactly like checkout will), never
     from client-supplied items; the intent is recorded against this group
-    so only this group's checkout can use it."""
+    so only this group's checkout can use it. Throttled like the solo
+    endpoint (per student + per IP)."""
+
+    throttle_classes = PAYMENT_INTENT_THROTTLES
 
     def post(self, request, code):
         group, member = self.member_or_404(request, code)
@@ -332,15 +346,17 @@ class GroupPaymentIntentView(_GroupView):
         mode_serializer.is_valid(raise_exception=True)
         mode = mode_serializer.validated_data["mode"]
 
-        pricing = None
+        pricing = priced_lines = None
         if mode == "pay_now":
             serializer = OrderCreateSerializer(data=order_payload(group, lines, {"payment_method": "online"}))
             serializer.is_valid(raise_exception=True)
-            pricing = price_cart(group.restaurant_id, resolve_validated_items(serializer))
+            priced_lines = resolve_validated_items(serializer)
+            pricing = price_cart(group.restaurant_id, priced_lines)
         try:
             intent, attempt = payment_checkout.start_payment(
                 student=request.user, restaurant=group.restaurant, mode=mode, pricing=pricing, group=group,
+                lines=priced_lines,
             )
         except CheckoutPaymentError as exc:
-            return Response({"detail": exc.detail}, status=exc.status_code)
+            return Response(exc.response_data(), status=exc.status_code)
         return Response(payment_intent_response(intent, attempt, pricing))

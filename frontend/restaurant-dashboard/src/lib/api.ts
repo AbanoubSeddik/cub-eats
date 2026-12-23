@@ -1,4 +1,4 @@
-import type { OnlinePaymentsStatus, AlertSettings, Bundle, DailyReport, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Order, OrderStatus, Paginated, TopItemsResponse, WhoAmI } from "./types";
+import type { OnlinePaymentsStatus, AlertSettings, Bundle, DailyReport, DashboardLinkResponse, Deal, DeliverySlot, DiscountType, Driver, DriverWithLink, MenuItem, Order, OrderStatus, Paginated, TopItemsResponse, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -14,7 +14,26 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+// Invalid/revoked dashboard token → 401 (the backend used to answer 403).
+// Every authenticated call funnels through request(), so a single
+// registered handler (AuthContext) gets told about every 401 together with
+// the token that was rejected, and decides whether that really means "this
+// tab's session is gone" (see AuthContext.handleUnauthorized — a token that
+// was just rotated by this tab must NOT log it out). 403 is deliberately
+// not routed here: it now means "authenticated, but not allowed".
+type UnauthorizedHandler = (rejectedToken: string) => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
+  unauthorizedHandler = handler;
+}
+
+interface RequestOptions {
+  /** Don't notify the unauthorized handler (the handler's own re-check, and the login screen trying a candidate token). */
+  silentUnauthorized?: boolean;
+}
+
+async function request<T>(token: string, path: string, init?: RequestInit, options?: RequestOptions): Promise<T> {
   // FormData bodies (menu-item create/update, when an image is attached)
   // must NOT get an explicit Content-Type — the browser sets its own with
   // the multipart boundary the server needs to parse it. Every other call
@@ -37,6 +56,7 @@ async function request<T>(token: string, path: string, init?: RequestInit): Prom
     } catch {
       // response had no JSON body
     }
+    if (response.status === 401 && !options?.silentUnauthorized) unauthorizedHandler?.(token);
     throw new ApiError(response.status, detail);
   }
 
@@ -48,6 +68,22 @@ async function request<T>(token: string, path: string, init?: RequestInit): Prom
 
 export const api = {
   whoAmI: (token: string) => request<WhoAmI>(token, "/api/dashboard/me/"),
+  // Same endpoint, but a 401 is only reported to the caller — for the
+  // login screen (trying a candidate token) and AuthContext's own
+  // "is this token really revoked?" re-check.
+  whoAmISilent: (token: string) => request<WhoAmI>(token, "/api/dashboard/me/", undefined, { silentUnauthorized: true }),
+
+  // Single-use, 60s ticket for opening /ws/restaurant/ (see lib/ws.ts).
+  // Fetched fresh before every connect attempt, never reused.
+  createWsTicket: (token: string) =>
+    request<{ ticket: string; expires_in: number }>(token, "/api/ws-tickets/restaurant/", { method: "POST" }),
+
+  // Rotates this restaurant's own dashboard token. The old token dies
+  // immediately everywhere (other tabs/devices get WS close 4401). Call it
+  // through AuthContext.rotateToken, which swaps the new token in and keeps
+  // this tab from logging itself out on the 4401 its own old sockets get.
+  regenerateDashboardLink: (token: string) =>
+    request<DashboardLinkResponse>(token, "/api/dashboard/regenerate-link/", { method: "POST" }),
   listQueue: (token: string) => request<Order[]>(token, "/api/dashboard/queue/"),
   // `q` free-text OR-matches order number/student name/phone/driver name
   // server-side (see apps/orders/views.DashboardOrderHistoryView) — one
@@ -193,8 +229,13 @@ export const api = {
 
   listDrivers: (token: string) => request<Driver[]>(token, "/api/dashboard/drivers/"),
 
+  // The only two responses that ever carry a driver's login link — tokens
+  // are stored hashed server-side, so the roster can't show them again.
   createDriver: (token: string, data: { name: string }) =>
-    request<Driver>(token, "/api/dashboard/drivers/", { method: "POST", body: JSON.stringify(data) }),
+    request<DriverWithLink>(token, "/api/dashboard/drivers/", { method: "POST", body: JSON.stringify(data) }),
+
+  regenerateDriverLink: (token: string, id: number) =>
+    request<DriverWithLink>(token, `/api/dashboard/drivers/${id}/regenerate-link/`, { method: "POST" }),
 
   updateDriver: (token: string, id: number, changes: Partial<{ name: string; is_active: boolean }>) =>
     request<Driver>(token, `/api/dashboard/drivers/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }),

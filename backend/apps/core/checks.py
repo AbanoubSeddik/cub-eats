@@ -150,8 +150,8 @@ def production_config_errors():
 
     if getattr(settings, "SECURE_PROXY_SSL_HEADER", None) and not getattr(settings, "TRUSTED_PROXY_COUNT", 0):
         warning(
-            "SECURE_PROXY_SSL_HEADER is set but DJANGO_TRUSTED_PROXY_COUNT is 0.",
-            "Behind a reverse proxy, set DJANGO_TRUSTED_PROXY_COUNT (usually 1) so rate limits and admin "
+            "SECURE_PROXY_SSL_HEADER is set but TRUSTED_PROXY_COUNT is 0.",
+            "Behind a reverse proxy, set TRUSTED_PROXY_COUNT (usually 1) so rate limits and admin "
             "lockouts key on the real client IP, not the proxy's.",
             12,
         )
