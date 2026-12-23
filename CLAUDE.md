@@ -1182,7 +1182,7 @@ Decisions:
   native-speaker review. Count strings deliberately avoid i18next plurals (`{{n}}`, not
   `{{count}}`), so Arabic's six plural forms can't fall back to English.
 
-**Tests: the repo's first Django test suite**, in `apps/orders/tests/test_daily_report.py`, with 20
+**Tests**, in `apps/orders/test_daily_report.py` (a sibling module, deliberately not a `tests/` package, so it coexists with an `apps/orders/tests.py` from a parallel branch), with 20
 tests. Fixtures go through the real `place_order` / `transition_order_status` /
 `assign_order_to_driver` / `batch_dispatch`, and then the timestamps are pinned. The expected
 numbers are hand-computed in a table in the module docstring. Coverage: mixed statuses, three
