@@ -1,6 +1,8 @@
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
+from .totals import amount_to_collect
+
 
 def restaurant_group_name(restaurant_id):
     return f"restaurant_{restaurant_id}"
@@ -52,6 +54,13 @@ def notify_status_changed(order):
         "order_number": order.order_number,
         "status": order.status,
         "refund_status": order.refund_status,
+        # Online payment lifecycle (see models.PaymentStatus) — changes on
+        # its own after accept/refuse once the post-commit Stripe call
+        # resolves, pushed through this same event so the dashboard can flag
+        # a failed capture and the student screen can say "no money was
+        # taken" when an authorization is released.
+        "payment_status": order.payment_status,
+        "amount_to_collect": str(amount_to_collect(order)),
         # Empty string for every non-refusal transition — harmless to
         # always include (see Order.decline_message's docstring for the
         # bug this closes: this was never reaching the student before).

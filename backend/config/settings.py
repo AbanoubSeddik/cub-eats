@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import environ
@@ -170,12 +171,42 @@ CORS_ALLOWED_ORIGINS = env.list(
     ],
 )
 
-# --- Stripe (service fee only — see CLAUDE.md Payment section) ---
+# --- Stripe (service fee + Stripe Connect "Pay now" — see CLAUDE.md's
+# "Online payment (Stripe Connect)" section) ---
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 STRIPE_PUBLISHABLE_KEY = env("STRIPE_PUBLISHABLE_KEY", default="")
+# Signing secret of the platform webhook endpoint (payment_intent.*).
 STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
+# Signing secret of the *Connect* webhook endpoint (account.updated for
+# connected accounts is delivered there). Optional: `stripe listen` signs
+# both kinds with one secret, so in local dev STRIPE_WEBHOOK_SECRET alone
+# is enough. Blank/placeholder secrets are ignored; with none usable the
+# webhook rejects every request (fails closed).
+STRIPE_CONNECT_WEBHOOK_SECRET = env("STRIPE_CONNECT_WEBHOOK_SECRET", default="")
+# The platform service fee — one amount for every payment method (cash,
+# card on delivery, or paid in the app). Deliberately never varied by
+# payment method: a card-specific surcharge is banned in Germany/EU
+# (§270a BGB / PSD2), and the platform's Stripe processing cost on "Pay
+# now" orders comes out of this same fee instead.
 SERVICE_FEE_CENTS = env.int("SERVICE_FEE_CENTS", default=75)
 SERVICE_FEE_CURRENCY = env("SERVICE_FEE_CURRENCY", default="eur")
+# Stripe's minimum charge in EUR — a "Pay now" total below this (e.g. a
+# 100%-off deal plus a referral credit) can't be charged online.
+STRIPE_MINIMUM_CHARGE_CENTS = 50
+# An authorized PaymentIntent that still has no order after this long
+# (student closed the tab between authorizing and placing) gets its
+# authorization released by the background sweep
+# (payments.services.release_abandoned_authorizations) instead of
+# holding money on the card for Stripe's 7-day authorization window.
+PAYMENT_ABANDONED_AUTH_MINUTES = env.int("PAYMENT_ABANDONED_AUTH_MINUTES", default=15)
+
+# Never let the test suite reach the real Stripe API, whatever .env holds:
+# with a placeholder key, stripe_client fails fast without a network call
+# (tests mock the calls they exercise).
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    STRIPE_SECRET_KEY = "sk_test_placeholder_tests"
+    STRIPE_WEBHOOK_SECRET = ""
+    STRIPE_CONNECT_WEBHOOK_SECRET = ""
 
 # How long an order can sit in `placed` before the background sweep
 # auto-expires it (see apps/orders/scheduler.py) — 8 minutes per the
@@ -209,6 +240,11 @@ ANALYTICS_TOP_ITEMS_WINDOW_DAYS = env.int("ANALYTICS_TOP_ITEMS_WINDOW_DAYS", def
 # URL students actually open (the real deployed domain in production, a
 # tunnel hostname when testing on phones); trailing slash is tolerated.
 STUDENT_APP_BASE_URL = env("STUDENT_APP_BASE_URL", default="http://localhost:5173").rstrip("/")
+
+# Public origin of the restaurant dashboard — Stripe Connect onboarding's
+# return/refresh URLs (<this>/manage?stripe=return|refresh) point back
+# here. Same "must be the real deployed origin" caveat as above.
+DASHBOARD_APP_BASE_URL = env("DASHBOARD_APP_BASE_URL", default="http://localhost:5174").rstrip("/")
 
 # Group orders / shared cart (apps.groups) — abuse/limit knobs. Idle
 # expiry keys on the group's last activity (any join or cart change), and

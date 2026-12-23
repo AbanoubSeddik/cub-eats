@@ -224,10 +224,10 @@ class BuildDailyReportTests(DailyReportTestBase):
         self.assertEqual(alice["deliveries"], 2)
         self.assertEqual(alice["cash_to_collect"], "15.00")
         self.assertEqual(alice["net"], "28.50")
-        self.assertEqual({m["method"]: m["net"] for m in alice["by_method"]}, {"cash": "15.00", "card": "13.50"})
+        self.assertEqual({m["method"]: m["net"] for m in alice["by_method"]}, {"cash": "15.00", "card": "13.50", "online": "0.00"})
         # Bob: O3 cash net 7.00 (after the €2 deal), no card
         self.assertEqual((bob["deliveries"], bob["cash_to_collect"], bob["net"]), (1, "7.00", "7.00"))
-        self.assertEqual({m["method"]: m["net"] for m in bob["by_method"]}, {"cash": "7.00", "card": "0.00"})
+        self.assertEqual({m["method"]: m["net"] for m in bob["by_method"]}, {"cash": "7.00", "card": "0.00", "online": "0.00"})
         # No driver: O4 cash 24.00
         self.assertIsNone(none["driver_id"])
         self.assertEqual((none["deliveries"], none["cash_to_collect"], none["net"]), (1, "24.00", "24.00"))

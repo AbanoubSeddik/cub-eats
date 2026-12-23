@@ -33,9 +33,9 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Max, Sum
+from django.db.models import Avg, Case, CharField, Count, DurationField, ExpressionWrapper, F, Max, Q, Sum, Value, When
 
-from .models import Order, OrderStatus, PaymentMethod
+from .models import Order, OrderStatus, PaymentMethod, PaymentStatus
 from .totals import with_totals
 
 # Explicit rather than read from settings.TIME_ZONE (which is the same value
@@ -53,6 +53,15 @@ IN_PROGRESS_STATUSES = [OrderStatus.PLACED, OrderStatus.CONFIRMED, OrderStatus.O
 # future online/in-app method must NOT be added here (that money never
 # passes through the driver's hands).
 COLLECTED_ON_DELIVERY_METHODS = {PaymentMethod.CASH, PaymentMethod.CARD}
+
+# A "Paid in app" order whose capture failed (see services._attempt_capture)
+# was collected at the door after all — it gets its own row, counted as
+# collected on delivery, so it never hides inside the online total the
+# restaurant receives via Stripe. Not a PaymentMethod value: it's derived
+# per report from (payment_method, payment_status).
+ONLINE_CAPTURE_FAILED = "online_capture_failed"
+COLLECTED_ON_DELIVERY_METHODS = COLLECTED_ON_DELIVERY_METHODS | {ONLINE_CAPTURE_FAILED}
+EXTRA_METHOD_LABELS = {ONLINE_CAPTURE_FAILED: "Paid in app — payment failed, collected at the door"}
 
 ZERO = Decimal("0.00")
 
@@ -84,6 +93,8 @@ def _method_label(method: str) -> str:
     # English fallback label straight from the model's choices — the
     # dashboard prefers its own localized string per method, and only uses
     # this for a method it doesn't know yet.
+    if method in EXTRA_METHOD_LABELS:
+        return EXTRA_METHOD_LABELS[method]
     return PaymentMethod(method).label if method in PaymentMethod.values else method
 
 
@@ -111,9 +122,18 @@ def build_daily_report(restaurant, day: date) -> dict:
     # one aggregate query; every other money figure below is a sum over
     # these groups, so the per-method, per-driver and overall totals are
     # guaranteed to reconcile with each other to the cent. ---
+    effective_method = Case(
+        When(
+            Q(payment_method=PaymentMethod.ONLINE) & Q(payment_status=PaymentStatus.CAPTURE_FAILED),
+            then=Value(ONLINE_CAPTURE_FAILED),
+        ),
+        default=F("payment_method"),
+        output_field=CharField(),
+    )
     groups = list(
         with_totals(day_orders.filter(status=OrderStatus.DELIVERED))
-        .values("driver_id", "driver__name", "payment_method")
+        .annotate(report_method=effective_method)
+        .values("driver_id", "driver__name", "report_method")
         .annotate(
             n=Count("id"),
             gross=Sum("food_subtotal"),
@@ -123,6 +143,8 @@ def build_daily_report(restaurant, day: date) -> dict:
         .order_by()
     )
 
+    for g in groups:
+        g["payment_method"] = g.pop("report_method")
     methods = _ordered_methods({g["payment_method"] for g in groups})
 
     by_method = {m: {"orders": 0, "gross": ZERO, "discounts": ZERO, "net": ZERO} for m in methods}

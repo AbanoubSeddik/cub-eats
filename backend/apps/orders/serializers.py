@@ -11,7 +11,8 @@ from apps.restaurants.models import Bundle, MenuItem, Restaurant
 from apps.restaurants.serializers import resolve_image_url
 from apps.restaurants.slots import SlotUnavailableError, resolve_slot_occurrence
 
-from .models import Order, OrderItem, PaymentMethod
+from .models import Order, OrderItem, OrderSource, PaymentMethod
+from .totals import amount_to_collect, food_net
 
 
 def validate_drop_off(attrs):
@@ -142,6 +143,8 @@ class OrderCreateSerializer(serializers.Serializer):
     # — never trusted just because the client was offered it a minute ago.
     delivery_slot_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     scheduled_for = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    # Attribution tag (OrderSource) — see validate_source.
+    source = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="", max_length=20)
 
     def validate_restaurant_id(self, value):
         try:
@@ -162,37 +165,85 @@ class OrderCreateSerializer(serializers.Serializer):
         return attrs
 
     def validate_items(self, value):
-        restaurant_id = self.initial_data.get("restaurant_id")
-        menu_item_ids = [entry["menu_item_id"] for entry in value if entry.get("menu_item_id") is not None]
-        bundle_ids = [entry["bundle_id"] for entry in value if entry.get("bundle_id") is not None]
-
-        available_items = MenuItem.objects.filter(pk__in=menu_item_ids, restaurant_id=restaurant_id, is_available=True)
-        found_items_by_id = {menu_item.id: menu_item for menu_item in available_items}
-        missing_items = set(menu_item_ids) - set(found_items_by_id)
-
-        # Same time-window re-check as the public menu endpoint (see
-        # apps.restaurants.serializers.RestaurantMenuSerializer.get_bundles)
-        # — never trust that a bundle_id reaching this endpoint was actually
-        # visible when the client fetched the menu; a stale cart or a
-        # crafted request could submit one from outside its window.
-        now = timezone.now()
-        available_bundles = (
-            Bundle.objects.filter(pk__in=bundle_ids, restaurant_id=restaurant_id, is_available=True)
-            .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
-            .filter(Q(ends_at__isnull=True) | Q(ends_at__gte=now))
-            .prefetch_related("bundle_items__menu_item")
-        )
-        found_bundles_by_id = {bundle.id: bundle for bundle in available_bundles}
-        missing_bundles = set(bundle_ids) - set(found_bundles_by_id)
-
-        if missing_items or missing_bundles:
-            raise serializers.ValidationError(
-                f"Not available from this restaurant — menu items: {sorted(missing_items)}, bundles: {sorted(missing_bundles)}"
-            )
-
-        self._menu_items_by_id = found_items_by_id
-        self._bundles_by_id = found_bundles_by_id
+        self._menu_items_by_id, self._bundles_by_id = resolve_sellables(self.initial_data.get("restaurant_id"), value)
         return value
+
+    def validate_source(self, value):
+        # Attribution only (e.g. "wa" from the WhatsApp share link, read
+        # from sessionStorage at checkout) — an unknown/garbage value is
+        # dropped rather than failing an otherwise-valid order.
+        return value if value in OrderSource.values else ""
+
+
+def resolve_sellables(restaurant_id, entries):
+    """Validated item lines → ({menu_item_id: MenuItem}, {bundle_id: Bundle})
+    of what's currently orderable from `restaurant_id`. Shared by order
+    placement and "Pay now" PaymentIntent creation (which has to price the
+    exact same cart before the order exists). Raises ValidationError if any
+    line isn't available."""
+    menu_item_ids = [entry["menu_item_id"] for entry in entries if entry.get("menu_item_id") is not None]
+    bundle_ids = [entry["bundle_id"] for entry in entries if entry.get("bundle_id") is not None]
+
+    available_items = MenuItem.objects.filter(pk__in=menu_item_ids, restaurant_id=restaurant_id, is_available=True)
+    found_items_by_id = {menu_item.id: menu_item for menu_item in available_items}
+    missing_items = set(menu_item_ids) - set(found_items_by_id)
+
+    # Same time-window re-check as the public menu endpoint (see
+    # apps.restaurants.serializers.RestaurantMenuSerializer.get_bundles)
+    # — never trust that a bundle_id reaching this endpoint was actually
+    # visible when the client fetched the menu; a stale cart or a
+    # crafted request could submit one from outside its window.
+    now = timezone.now()
+    available_bundles = (
+        Bundle.objects.filter(pk__in=bundle_ids, restaurant_id=restaurant_id, is_available=True)
+        .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gte=now))
+        .prefetch_related("bundle_items__menu_item")
+    )
+    found_bundles_by_id = {bundle.id: bundle for bundle in available_bundles}
+    missing_bundles = set(bundle_ids) - set(found_bundles_by_id)
+
+    if missing_items or missing_bundles:
+        raise serializers.ValidationError(
+            f"Not available from this restaurant — menu items: {sorted(missing_items)}, bundles: {sorted(missing_bundles)}"
+        )
+    return found_items_by_id, found_bundles_by_id
+
+
+def sellable_lines(entries, menu_items_by_id, bundles_by_id):
+    """(sellable, quantity) pairs for totals.price_cart from validated
+    item entries + resolve_sellables' lookup tables."""
+    return [
+        (bundles_by_id[e["bundle_id"]] if e.get("bundle_id") is not None else menu_items_by_id[e["menu_item_id"]], e["quantity"])
+        for e in entries
+    ]
+
+
+class PaymentIntentRequestSerializer(serializers.Serializer):
+    """POST /api/payments/create-intent/ input. mode "service_fee" (cash/
+    card on delivery: only the platform fee is authorized) needs just the
+    restaurant; mode "pay_now" also needs the cart, which is priced
+    server-side (never a client-supplied amount)."""
+
+    mode = serializers.ChoiceField(choices=["service_fee", "pay_now"], default="service_fee")
+    restaurant_id = serializers.IntegerField()
+    items = OrderItemInputSerializer(many=True, required=False)
+
+    def validate_restaurant_id(self, value):
+        try:
+            self._restaurant = Restaurant.objects.get(pk=value, is_active=True)
+        except Restaurant.DoesNotExist:
+            raise serializers.ValidationError("Restaurant not found or not currently accepting orders")
+        return value
+
+    def validate(self, attrs):
+        if attrs["mode"] == "pay_now":
+            if not attrs.get("items"):
+                raise serializers.ValidationError({"items": "The cart is required to pay now."})
+            items_by_id, bundles_by_id = resolve_sellables(self._restaurant.id, attrs["items"])
+            attrs["lines"] = sellable_lines(attrs["items"], items_by_id, bundles_by_id)
+        attrs["restaurant"] = self._restaurant
+        return attrs
 
 
 class OrderRefuseSerializer(serializers.Serializer):
@@ -267,6 +318,12 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "payment_method",
             "service_fee_amount",
             "refund_status",
+            # What was authorized/charged online and where it stands (see
+            # models.PaymentStatus) — the tracking screen says "no money was
+            # taken" for a released authorization. Amounts only, no Stripe
+            # ids, on this public endpoint.
+            "payment_status",
+            "online_amount",
             "decline_message",
             "deal_title",
             "discount_amount",
@@ -367,6 +424,11 @@ class OrderDashboardSerializer(OrderDetailSerializer):
 
     items = OrderItemWithContributorSerializer(many=True, read_only=True)
     group = serializers.SerializerMethodField()
+    # Food net (what the restaurant is owed, after the deal) and what the
+    # driver must collect at the door — 0.00 for a "Paid in app" order,
+    # the food net again if its capture failed (see totals.amount_to_collect).
+    food_net = serializers.SerializerMethodField()
+    amount_to_collect = serializers.SerializerMethodField()
 
     def get_driver_name(self, order):
         return order.driver.name if order.driver_id else None
@@ -374,8 +436,17 @@ class OrderDashboardSerializer(OrderDetailSerializer):
     def get_group(self, order):
         return group_summary(order)
 
+    def get_food_net(self, order):
+        return str(food_net(order))
+
+    def get_amount_to_collect(self, order):
+        return str(amount_to_collect(order))
+
     class Meta(OrderDetailSerializer.Meta):
-        fields = OrderDetailSerializer.Meta.fields + ["student_phone_number", "student_name", "driver_id", "driver_name", "group"]
+        fields = OrderDetailSerializer.Meta.fields + [
+            "student_phone_number", "student_name", "driver_id", "driver_name", "group", "food_net", "amount_to_collect",
+            "source",
+        ]
 
 
 class DriverDropPointSerializer(serializers.ModelSerializer):
@@ -421,14 +492,20 @@ class DriverOrderSerializer(serializers.ModelSerializer):
     # docstring. Same dotted-source safety as OrderDashboardSerializer's
     # own student_name field above (student itself is never null).
     student_name = serializers.CharField(source="student.name", read_only=True)
+    # The driver must know whether to collect money at all: 0.00 = paid in
+    # the app, don't ask for money (see totals.amount_to_collect).
+    amount_to_collect = serializers.SerializerMethodField()
 
     def get_group(self, order):
         return group_summary(order)
 
+    def get_amount_to_collect(self, order):
+        return str(amount_to_collect(order))
+
     class Meta:
         model = Order
         fields = [
-            "id", "order_number", "status", "payment_method", "drop_point",
+            "id", "order_number", "status", "payment_method", "payment_status", "amount_to_collect", "drop_point",
             "custom_lat", "custom_lng", "custom_address", "items",
             "student_phone_number", "student_name", "scheduled_for", "group",
         ]

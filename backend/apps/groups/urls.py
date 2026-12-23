@@ -14,4 +14,5 @@ urlpatterns = [
     path("groups/<str:code>/unlock/", views.GroupUnlockView.as_view(), name="group-unlock"),
     path("groups/<str:code>/cancel/", views.GroupCancelView.as_view(), name="group-cancel"),
     path("groups/<str:code>/checkout/", views.GroupCheckoutView.as_view(), name="group-checkout"),
+    path("groups/<str:code>/payment-intent/", views.GroupPaymentIntentView.as_view(), name="group-payment-intent"),
 ]

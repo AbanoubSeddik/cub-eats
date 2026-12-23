@@ -73,9 +73,13 @@ def auth(token):
 
 
 def stripe_ok():
-    """Patch only the Stripe network call; everything else (replay
-    protection, amount bookkeeping, order creation) runs for real."""
-    return mock.patch("apps.orders.views.verify_payment_succeeded", return_value=None)
+    """Patch only the PaymentIntent verification (our PaymentAttempt record
+    + Stripe's copy, apps.payments.checkout._verify); everything else
+    (replay protection, amount bookkeeping, order creation) runs for real.
+    Orders placed this way are payment_status=authorized; accepting one
+    attempts a capture, which fails fast without network (placeholder key
+    in tests) unless the test patches stripe_client."""
+    return mock.patch("apps.payments.checkout._verify", return_value=None)
 
 
 LOCMEM_CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "cubeats-tests"}}
