@@ -151,6 +151,9 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+# `manage.py collectstatic` target (admin CSS/JS) — served by the reverse
+# proxy/CDN in production, never by Django. Gitignored.
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Restaurant/MenuItem image uploads (see apps/restaurants/models.py). Served
 # via Django itself in dev (config/urls.py adds the static() helper only

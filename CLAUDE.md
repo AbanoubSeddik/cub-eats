@@ -1695,6 +1695,99 @@ food to a live shared cart.
   Stripe's fee on credit-covered Pay-now orders; capture failure loses the fee; per-member split
   payment for groups not built; ESP32/printer stays in the backlog.
 
+## Security hardening: settings, uploads, privacy
+
+**DONE** (from the security audit: H5, M2, M4, M8, L7, L8). New cross-cutting app **`apps/core`**
+(checks, DRF permission/throttles, pagination, image sanitizing, privacy helpers, health view, purge
+command). Production steps live in HANDOFF §9 "Production checklist"; data inventory in
+`PRIVACY_NOTES.md`.
+
+- **Fail-closed settings.** `DJANGO_DEBUG` defaults to False; `DJANGO_SECRET_KEY` has no default
+  (clear `ImproperlyConfigured` at startup). `.env.example` carries explicit dev-only values.
+  `settings.DEBUG_CONFIGURED` keeps the env value because the test runner forces `DEBUG=False`
+  before running checks — the production check keys on it, not on `DEBUG`.
+- **Production-config system check** (`apps/core/checks.py`, ids `cubeats.E001–E013`, `W003/W006/W012`):
+  with DEBUG off, the process refuses to start on a weak/default/short secret key, `*`/empty
+  `ALLOWED_HOSTS`, placeholder/empty Stripe/Twilio/VAPID values, localhost or `http://` CORS origins
+  (only `capacitor://localhost` and `https://localhost` — the Capacitor 8 native shells — are
+  allowed), non-`https` `STUDENT_APP_BASE_URL`/`DASHBOARD_APP_BASE_URL`, or the default `admin/`
+  path. A deploy-tagged twin reports the same under `check --deploy` even in dev.
+- **DEBUG=False flags** come from `config/security.py:production_security_settings(env)` (a function so
+  tests can apply the exact production values via `override_settings`): SSL redirect (health exempt),
+  env-gated `SECURE_PROXY_SSL_HEADER`, HSTS 3600 s with a documented ramp, secure session/CSRF
+  cookies, `CSRF_TRUSTED_ORIGINS` from env, `same-origin` referrer policy, nosniff, `X-Frame-Options:
+  DENY`, COOP. `check --deploy` with a prod-like env leaves only security.W005/W021 (the deliberate
+  HSTS ramp) — asserted by a subprocess test.
+- **DRF deny-by-default.** `DEFAULT_PERMISSION_CLASSES = DenyByDefault` (stricter than
+  `IsAuthenticated`, because three unrelated principal types exist). Every view already declared its
+  classes; public ones say `AllowAny` explicitly. Default throttles `AnonBurstThrottle` (IP,
+  `600/min`) + `PrincipalBurstThrottle` (model+pk — DRF's `UserRateThrottle` would let Student #1
+  and Restaurant #1 share a bucket, `1200/min`); views with their own scoped throttle replace them.
+  `NUM_PROXIES` = `DJANGO_TRUSTED_PROXY_COUNT` (0 = REMOTE_ADDR only, so a forged X-Forwarded-For
+  can't dodge limits; must be 1 behind a proxy).
+- **Route walk** (`apps/core/tests/test_route_walk.py`): every URL pattern × every implemented method,
+  anonymous, must be 401/403 unless in `PUBLIC_ROUTES` (health, colleges, restaurant list/menu/
+  by-slug/active-deal/slots, push config, OTP request/verify, Stripe webhook — each with a reason);
+  public ones must not 5xx; admin routes must redirect to login; every DRF view must declare its own
+  permission + (non-public) authentication classes. **Adding a route fails the suite until you
+  classify it.** `order-detail` is `AllowAny` on this branch — a parallel branch makes it
+  authenticated; its test accepts 404 only while the view is still `AllowAny`, and enforces 401/403
+  automatically once it isn't.
+- **Admin**: mounted at `DJANGO_ADMIN_URL` (`admin/` default, rejected in production). `django-axes`
+  (`AxesStandaloneBackend` first, `AxesMiddleware` last): 5 failures per **username+IP** → 1 h lock,
+  HTTP 429; reset on success. Keyed on the pair so a stranger can't lock the founder out. 2FA
+  deliberately not added (see HANDOFF §9: IP allowlist/access proxy instead; `django-otp` if the admin
+  must be internet-reachable).
+- **`GET /api/health/`** — DB ping, public, unthrottled, exempt from the SSL redirect.
+- **M4 uploads.** The >2.5 MB 500 was `request.data.copy()` deep-copying a `TemporaryUploadedFile`
+  (`cannot pickle 'BufferedRandom'`) — replaced by `plain_request_data()` (shallow plain dict, also
+  sidesteps the QueryDict/ListSerializer quirk) in menu-item and bundle create/update.
+  `apps/core/images.py`: ≤ `MAX_IMAGE_UPLOAD_BYTES` (5 MB), format decided from decoded content
+  (JPEG/PNG/WebP only; SVG/HTML/GIF → 400), `verify()` + pixel cap, `exif_transpose` then re-encode
+  **without metadata** (GPS gone; trailing polyglot bytes gone), long edge ≤ 2048, random filename.
+  Pillow works on its own `BytesIO` copy — PNG `verify()` closes the stream it's handed, which
+  broke the upload object for later validators. The serializers' `validate_image` sanitizes; the
+  model fields carry `validate_image_upload` (size+format) so the **admin path validates but does not
+  re-encode** (flagged). `DATA_UPLOAD_MAX_MEMORY_SIZE` = 1 MB (non-file bodies),
+  `FILE_UPLOAD_MAX_MEMORY_SIZE` = 2.5 MB explicit; cap bodies at the proxy too.
+- **M2 prices.** `MenuItem.price`/`Bundle.price`: `MinValueValidator(0.01)` + serializer `min_value` +
+  DB `CheckConstraint(price > 0)`; `Deal`: `discount_value > 0` and percentage ≤ 100 as DB constraints
+  (serializer already validated). Migration `restaurants/0015` first **refuses to run** and lists any
+  violating rows (deliberately not auto-fixing a restaurant's prices) — fix them in admin, re-run.
+  Constraints use `condition=` (Django 5.1+).
+- **M8 privacy.** Dashboard History masks `student_phone_number` (`+49•••••••••89`, plus
+  `student_phone_masked: true`) on orders older than `DASHBOARD_PHONE_VISIBLE_DAYS` (7) and phone
+  search only matches inside that window; Queue/driver views untouched. Driver GPS is cleared by
+  `apps/core/privacy.clear_driver_position_if_idle` — one call in `services._apply_transition` (when
+  leaving `out_for_delivery`) and one in `unassign_order_from_driver`. `purge_old_personal_data`
+  (daily cron; `--dry-run`, `--months`) wipes custom address/lat/lng, item notes, decline messages,
+  status-event reasons and group-cart notes older than `PERSONAL_DATA_RETENTION_MONTHS` (6) and
+  deletes sessions older than `STUDENT_SESSION_MAX_AGE_DAYS` (90) — and, if `StudentSession` gains an
+  `expires_at` field (parallel sessions work), every expired one. Orders/totals are kept (accounting).
+- **L7 pagination.** `/api/orders/mine/` and `/api/dashboard/orders/` return DRF
+  `{count, next, previous, results}` (`HistoryPagination`, 20/page, `page_size` ≤ 100); dashboard
+  `q` > 100 chars → 400. Both frontends got a de-duplicating "Show older orders" button; "order my
+  usual" reads the 50 most recent orders. New dashboard strings in EN/DE/TR/AR (machine-drafted).
+- **L8 sweeps.** Docs only: HANDOFF §9 has the cron table for `escalate_unaccepted_orders`,
+  `expire_stale_orders`, `expire_idle_groups`, `release_abandoned_authorizations`,
+  `purge_old_personal_data`.
+- **Tests:** `apps/core/tests/` (50): check fires per bad setting / silent in dev / no double report;
+  flags + real response headers under `override_settings`; subprocess `check --deploy` passes with a
+  prod-like env, a bad prod env refuses to start, missing key fails fast; route walk (+ mutation-
+  checked: removing an allowlist entry fails it); axes lockout/per-IP/reset; pagination; q cap;
+  masking + search window; GPS cleared (service + driver endpoint); purge (dry run, scope,
+  idempotent); 3–4 MB JPEG → 201 with EXIF/GPS gone; 10 MB → 400; SVG/HTML/GIF → 400; PNG alpha
+  kept; negative/zero prices → 400; DB constraints raise.
+- **Verified live** (127.0.0.1:8114, own DB, dashboard on 127.0.0.1:5308, headless Chrome DOM dump):
+  a 3.6 MB phone-style JPEG with GPS → 201 and the stored file has 0 EXIF entries; SVG → 400; −€50 →
+  400; anonymous queue → 403; admin → login redirect; History tab showed 20 rows, 7 full / 13 masked
+  numbers, the hint line and "Show older orders". **Not verified in a browser:** clicking load-more
+  (DOM dump only), the student-app history screen (needs an OTP session), a real DEBUG=False deploy
+  behind TLS.
+- **Open decisions:** retention periods (6 months / 90 days / 7 days) are placeholders for the
+  founder + privacy policy; admin-path uploads aren't re-encoded; 2FA not built; throttle rates are
+  guesses sized for campus NAT — watch for 429s in the pilot.
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only
