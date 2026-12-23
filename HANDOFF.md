@@ -1,0 +1,380 @@
+# CUB Eats — Handoff Document
+
+Campus food delivery platform for Constructor University Bremen. This document takes you from
+**why the project exists** to **exactly what is built, how it was verified, and what is still open**.
+It is a narrative overview; the exhaustive, per-feature engineering log (every bug found, every
+judgment call) lives in [`CLAUDE.md`](./CLAUDE.md). Read this first, then `CLAUDE.md` when you need
+the detail behind a specific area.
+
+- **State of the code:** last commit at time of writing is `dbfe785` (2026-08-23). 50 commits, built
+  between 2026-08-09 and 2026-08-23.
+- **Maturity:** feature-complete for a pilot, verified by live end-to-end testing, **not yet
+  launched** and **with no automated test suite** (see §9).
+
+---
+
+## 1. The idea
+
+### The problem
+At Constructor University Bremen, students order food from 5–6 local restaurants through informal
+**WhatsApp groups** (one per restaurant):
+
+1. Student posts order + drop-off location + payment method (cash/card) in the group.
+2. A restaurant admin manually replies "ok".
+3. A driver phones the student on arrival; the student walks down to collect.
+
+Uber Eats, Wolt and Lieferando don't reliably serve the campus — their economics need citywide
+driver density. So the gap is **coverage and reliability, not UX polish**. The WhatsApp workaround
+persists because it has zero onboarding, no app install, no card requirement, and a human confirms
+every order.
+
+### The vision
+A centralized platform that beats the WhatsApp system for **both** students and restaurants, so both
+switch voluntarily. Long-term viability threshold: ~300+ orders/day. Revenue modelling is
+deliberately deprioritized until the product is validated; only a tiny per-order **service fee**
+(€0.50–1, currently €0.75) is in scope.
+
+### The governing constraint
+It must stay **faster and clearer than posting in a WhatsApp group**. The design system, pacing
+and feature choices all trace back to this (no onboarding carousel, no cinematic transitions, no
+hidden gestures, every primary action visibly tappable).
+
+### Why it's tractable
+Everything is geographically tiny: 4 colleges, ~a dozen drop points, a handful of restaurants, all
+within a few hundred metres. The product is framed around that — "The Short Walk" design concept
+(fixed points, short legible routes, status as a route filling in).
+
+---
+
+## 2. Key decisions and scope calls (and their reversals)
+
+Read these before assuming anything about scope — several early decisions were later deliberately
+reversed.
+
+| Topic | Decision |
+|---|---|
+| **Food payment** | **Never processed by the platform.** Food stays cash/card to the driver/restaurant on delivery, exactly as with WhatsApp. Only the service fee goes through Stripe. This avoids Stripe Connect, payouts and merchant KYC. |
+| **Auth (students)** | Phone number + SMS OTP via **Twilio Verify**. No passwords/accounts. Built behind `apps/students/otp_client.py` so the provider is swappable. |
+| **Auth (restaurants/drivers)** | Per-entity **magic-link token** (`Restaurant.dashboard_token`, `Driver.token`), sent as `Authorization: Bearer`. No account system. Treat tokens as secrets. |
+| **Hardware** | An ESP32 order-acceptance device (OLED, buttons, thermal printer) was designed, then **paused**. Not in this repo's scope. |
+| **Driver app** | Originally deferred → **later fully built** (4 stages). |
+| **Admin panel** | Founder-facing cross-restaurant admin/analytics **still deferred**. Only the *restaurant-manages-its-own-data* slice was built (Manage, History, Analytics tabs). Restaurant onboarding (creating a `Restaurant` row, issuing its token) still happens in Django admin. |
+| **PWA vs native** | Started as PWA ("zero install"). Later decided the **student app should be a real downloadable app** via **Capacitor** (needed for proper push + eventually iOS Live Activities). The restaurant dashboard stays web-only. Native push is **on hold** pending the paid Apple Developer account. |
+| **Push notifications** | Built real **Web Push (VAPID)** — free, no Apple account — which also fixed a gap: the old "out for delivery" notification only worked while the app was open. |
+| **Imagery** | Originally "no AI/stock photos". **Reversed by the founder:** AI-generated and Google-sourced images are allowed. The copyright risk of Google-sourced images was raised and **knowingly accepted**. |
+| **Student-app languages** | English only (Constructor is English-instruction). The **restaurant dashboard** is localized EN/DE/TR/AR with real RTL — translations are **machine-drafted and need native-speaker review**. |
+| **Rush-hour alert** | Built, then **retired** and replaced by **Happy Hour** (a reframed `Deal`) — the founder's original request was a scheduled discount window, which the first build had misread. |
+| **Custom drop-off address** | Initially "fixed colleges only, no free text". **Un-deferred**: students can search an address or drop a pin, geofenced to 15 km of campus, enforced server-side. |
+| **Group ordering / shared cart** | **Paused.** A scoped-down design (one payer, shared live cart, items tagged by contributor) is written up in `CLAUDE.md`. |
+
+---
+
+## 3. Architecture
+
+### Stack
+- **Backend:** Django 5 + Django REST Framework + **Django Channels** (WebSockets, Redis channel
+  layer, served by Daphne) + **Postgres** (psycopg 3). Chosen over FastAPI because Channels gives
+  WebSockets without a second framework and the ORM/migrations suit the audit-heavy relational model.
+- **Frontends:** three separate Vite + React + TypeScript + Tailwind v4 apps.
+- **Maps:** Leaflet + OpenStreetMap tiles (no API key). Geocoding via **Photon** (komoot, free public
+  instance). Driver navigation is a plain Google Maps deep link (no SDK, no key).
+- **Payments:** Stripe (PaymentIntent, service fee only, auto-refunds).
+- **Infra:** `docker-compose.yml` runs Postgres 16 + Redis 7 for local dev. No production
+  deployment exists yet.
+
+### Repo layout
+```
+backend/                Django project (config/) + apps: locations, orders, payments, restaurants, students
+frontend/student-app/        Student PWA + Capacitor iOS/Android shells        (dev port 5173)
+frontend/restaurant-dashboard/ Restaurant web dashboard                       (dev port 5174)
+frontend/driver-app/         Driver web app                                    (dev port 5175)
+docker-compose.yml      Postgres + Redis
+CLAUDE.md               Detailed engineering log + project spec (authoritative for fine detail)
+HANDOFF.md              This file
+```
+
+### Core data model
+`College` → `DropPoint` (lat/lng, nullable block label) · `Restaurant` (dashboard token, open/closed)
+· `MenuItem` · `Bundle`/`BundleItem` · `Deal` · `Driver` (token, live position) · `Student` (phone,
+name, referral code, credits, notification prefs) · `Order` · `OrderItem` · `OrderStatusEvent` ·
+`PushSubscription` · `StudentSession`.
+
+Notable modelling choices:
+- **Snapshotting everywhere.** `OrderItem` copies name/price/qty (and a bundle's constituents);
+  `Order` freezes the applied deal title/discount and the decline message. Later menu/deal/bundle
+  edits or deletions never rewrite history. `menu_item`/`bundle`/`deal` FKs are `SET_NULL`,
+  reference-only.
+- **`Order.drop_point` XOR custom location** (`custom_lat/lng/address`) — a discriminated choice,
+  same pattern as menu-item-vs-bundle on `OrderItem`.
+- **No separate `DriverAssignment` model** — a nullable `Order.driver` FK is enough for v1 (no
+  multi-driver handoff or assignment history). Revisit if that need appears.
+
+### Order state machine
+```
+placed ─► confirmed ─► out_for_delivery ─► delivered
+placed ─► refused | cancelled (student) | expired (timeout)
+```
+- One function, `transition_order_status()`, is the **only** place status changes: idempotent,
+  row-locked, audit-logged to `OrderStatusEvent`.
+- Refund-eligible terminal states (`refused`/`cancelled`/`expired`) commit the transition
+  **first**, then attempt the Stripe refund after commit — a Stripe outage can never block or undo
+  the transition. Failures set `refund_status=failed`, are logged at ERROR and filterable in admin.
+- Realtime + push side-effects are deferred to `transaction.on_commit`.
+
+### Realtime
+WebSocket consumers: restaurant dashboard (`order.new`, status/assignment changes, driver
+locations), per-order student channel (status + live driver position), driver channel (new
+dispatches). Auth by token; malformed tokens are rejected cleanly.
+
+### Notable cross-cutting rules
+- **Server re-verifies everything the client "pre-checks"** — Stripe amount/status/currency,
+  the 15 km geofence, bundle availability windows, cross-restaurant scoping (404-not-403).
+- **Restaurant-scoped endpoints** all filter on `request.user` and return 404 for other
+  restaurants' objects.
+- Phone numbers are exposed only on dashboard/driver serializers, never on the public order
+  endpoint.
+
+---
+
+## 4. Build history
+
+| Dates (2026) | Phase | What landed |
+|---|---|---|
+| Aug 9 | **Foundation** | Django/Channels project, all core models, state machine, WebSocket channel, token auth, order placement, Stripe service-fee checkout, student PWA (location picker, menu, cart, checkout), Twilio OTP, restaurant dashboard, real Leaflet map. |
+| Aug 10–12 | **Design system + polish** | "The Short Walk" design system (Inter, tokens, primitives), retrofitted onto every screen (Slices A–F): route-fill tracking, add-to-cart hop, restaurant identity system, checkout restructured into 3 steps, order-confirmed screen. Dashboard ported to the same system. Bug-fix pass (cart race, WS reconnect, security-relevant malformed-token crash). |
+| Aug 16–18 | **Pre-pilot hardening** | Order history/reorder, student phone on dashboard, **auto-refund on refusal**, **dark mode**, **Capacitor Stage 1** (iOS verified, safe-area fixed), restaurant open/closed, real image uploads, swipe gestures, photo-led visuals, **cancellation + auto-expiry**, per-item notes, abuse guardrails (rate limits), "order my usual", **referral mechanic**. |
+| Aug 19 | **Push, Deals, Driver flow** | Web Push infra, notification Settings, dashboard **Manage tab** (menu CRUD), **Deals/Offers**, Driver flow stages 1–3 (backend, dashboard drag-and-drop dispatch UI, driver app). |
+| Aug 20 | **Driver GPS + i18n** | Driver flow stage 4 (live GPS on student map + dashboard map), restaurant-dashboard EN/DE/TR/AR with RTL, ETA + route line, Rush-hour alert → **Happy Hour**, **Bundle meals**. |
+| Aug 21 | **Custom location + driver nav** | Custom student location (Photon search + pin-drop + 15 km server-side geofence), driver "Open in Google Maps" button. |
+| Aug 23 | **First external testing + follow-ons** | Fixed two bugs found by friend testing; student **name** at signup; **time-limited bundles**; restaurant **Order History** tab; restaurant **Analytics** tab (most-ordered items). |
+
+---
+
+## 5. What exists today, by surface
+
+### Student app (`frontend/student-app`)
+Flow: **Login (OTP) → Restaurant → Drop-off → Checkout**.
+- Phone OTP login, name collection at first login, referral code at signup.
+- Restaurant list + menu (items, bundles incl. time-windowed, active Happy Hour banner), cart with
+  per-item notes, swipe-to-add/remove.
+- Location: map + list of colleges/blocks **or** a custom address (Photon type-ahead search, or
+  tap/drag a pin with reverse-geocoded label), ≤ 15 km from campus.
+- Checkout: confirm drop-off → payment method (cash/card, informational) → Stripe Payment Element
+  for the service fee (skipped when a referral credit covers it).
+- Order confirmation screen → live tracking: 4-waypoint route-fill, `out_for_delivery` takeover
+  banner, live driver map with ETA + route line, cancel (while `placed`), clear refused/expired
+  copy including the restaurant's actual decline message and refund outcome.
+- History + reorder (+ "order my usual"), Profile (name, referral code, credits), Settings (dark
+  mode, per-category notification preferences), dark mode, installable PWA, real server-sent
+  Web Push, Capacitor iOS/Android shells.
+
+### Restaurant dashboard (`frontend/restaurant-dashboard`)
+Magic-link login. Four tabs:
+- **Queue** — live order cards (accept / refuse-with-reason / dispatch); 3-region layout: new
+  orders, accepted-awaiting-driver, one drop zone per driver (native HTML5 drag-and-drop to assign,
+  per-driver batch "Out for Delivery"); live drivers map.
+- **Manage** — open/closed toggle, Happy Hour (deals), driver roster (with tokens), menu-item CRUD
+  with image upload, bundle CRUD with optional one-time availability window.
+- **Analytics** — most-ordered items over the last 30 days (stock-planning oriented; bundles are
+  expanded into their constituent items; unfulfilled orders excluded).
+- **History** — every terminal-state order with search (order #, student, phone, driver) and
+  status filter, tap-to-expand detail.
+- EN/DE/TR/AR with RTL.
+
+### Driver app (`frontend/driver-app`)
+Magic-link login; one screen. Active orders grouped and colour-coded by college, sorted by block,
+large block letter, icon-only tap-to-call, **Open in Google Maps** deep link, **Delivered** action.
+Foreground-only GPS sharing (every 5 s, only while holding an active dispatched order) with a
+real-context permission prompt.
+
+### Backend highlights
+Order placement (Stripe verified server-side, replay-protected), state machine + audit log, refund
+pipeline, WS fan-out, rate limiting (OTP 3/h per phone, orders 10/h per student), Web Push sender,
+auto-expiry sweep, Django admin for all models (with refund-status and cancel/refuse-count columns
+for manual fraud visibility).
+
+---
+
+## 6. Running it locally
+
+**Prerequisites:** Docker, Python 3.12+ (project was developed on 3.14), Node 20+.
+
+```bash
+# 1. Infra
+cp .env.example .env            # then fill in real keys (see §7)
+docker compose up -d            # Postgres + Redis
+
+# 2. Backend
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_locations          # the 4 colleges + real drop-point coordinates/colours
+python manage.py seed_dev_restaurants    # extra dev restaurants (combine with your own via admin)
+python manage.py createsuperuser
+python manage.py runserver 0.0.0.0:8000  # Daphne serves HTTP + WebSocket
+
+# 3. Frontends (each in its own terminal)
+cd frontend/student-app          && npm install && npm run dev   # :5173
+cd frontend/restaurant-dashboard && npm install && npm run dev   # :5174
+cd frontend/driver-app           && npm install && npm run dev   # :5175
+```
+Each frontend has a `.env.example` (`VITE_API_BASE_URL`, `VITE_WS_BASE_URL`).
+
+**Getting tokens for the dashboard/driver apps:** open Django admin (`/admin/`), copy a
+restaurant's `dashboard_token` or a driver's `token`, then visit `http://localhost:5174/login/<token>`
+or `http://localhost:5175/login/<token>`. (A restaurant manages its own drivers from Manage.)
+
+**Quality checks used throughout:** `python manage.py check`,
+`python manage.py makemigrations --check --dry-run`, and `npm run build` (`tsc -b && vite build`)
+in each frontend.
+
+**Important:** `runserver` also starts the order-expiry background thread. If Daphne is ever run
+directly instead, expiry will not run — use the `expire_stale_orders` management command from a
+cron/scheduler (see §9).
+
+### Testing on real phones / with friends (tunnels)
+Cloudflare quick tunnels worked well (`brew install cloudflared`,
+`cloudflared tunnel --url http://localhost:<port>`). You need **four** tunnels (backend + three
+apps) and, for each run: add the three frontend origins to `CORS_ALLOWED_ORIGINS` and the backend
+hostname to `DJANGO_ALLOWED_HOSTS` in `.env`; point each frontend's `VITE_API_BASE_URL` /
+`VITE_WS_BASE_URL` at the backend tunnel (`https://…` / `wss://…`); add
+`server.allowedHosts: ['.trycloudflare.com']` to each app's `vite.config.ts` (Vite blocks unknown
+hosts by default); restart everything. Hostnames are random per run. (Those `allowedHosts` edits
+were kept out of the committed code — they exist only as uncommitted local changes.)
+
+---
+
+## 7. Configuration and external accounts
+
+Keys in `.env.example`: Postgres/Redis, `DJANGO_*`, `STRIPE_*`, `TWILIO_*`, `VAPID_*`, order-expiry
+timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
+`MAX_CUSTOM_LOCATION_DISTANCE_KM`). `.env` is gitignored and was **never committed**
+(verified against full git history before publishing).
+
+| Service | Status |
+|---|---|
+| **Stripe** | Test mode works end-to-end. A verified German business account is required before real money. |
+| **Twilio Verify** | Integration is real and was verified against the live API, **but sending SMS requires paid account credit** — real OTP delivery has not been exercised. Until topped up, OTP-gated flows were tested by creating student sessions directly or by stubbing only the two Twilio-dependent calls. |
+| **VAPID (Web Push)** | Keys are generated locally (regenerate command in `.env.example`). Real browser-to-device delivery was not observable in the dev sandbox; the send pipeline was verified against the real FCM endpoint. |
+| **Photon / OSM tiles** | Free public services, fine at pilot scale. Both are one-line swaps to a dedicated/self-hosted provider if usage grows. |
+| **Apple Developer ($99/yr) / Google Play ($25)** | Not purchased. Needed for store distribution, native push and Live Activities. |
+
+⚠️ `DJANGO_SECRET_KEY` defaults to `dev-secret-key-change-me` and `DJANGO_DEBUG` to `True` in
+`.env.example` — both must be changed for any shared/production deployment.
+
+---
+
+## 8. How it was verified
+
+Every feature was verified **live against the real running stack** (real Postgres/Redis/Stripe test
+API/WebSockets), not just unit-level. Typical pattern: drive state through the real services
+(`place_order()`, `transition_order_status()`, etc.) or the real HTTP API, then confirm in the real
+browser UI via DOM/network inspection. Hand-computed expectations were used where numbers mattered
+(e.g. the analytics totals). Several real bugs were caught this way and are recorded in `CLAUDE.md`
+(DRF multipart checkbox default, ListSerializer/QueryDict quirk, a StrictMode effect wedge in
+checkout, a precision ceiling that rejected orders *after* a successful charge, and others).
+
+**Known limits of that verification:**
+- Stripe's PCI-isolated iframe blocks automation, so the actual `stripe.confirmPayment()` click was
+  never automated — **do a manual test-card click-through** (`4242 4242 4242 4242`) on the current
+  checkout.
+- Real SMS OTP delivery and real device push delivery were not observable (see §7).
+- **Android** was scaffolded but never built (no Android SDK on the dev machine). iOS was built and
+  run in the simulator.
+- The Browser-pane tooling used for UI checks has quirks (coordinate scaling, hung scrolls); those
+  were tooling issues, not app bugs.
+
+---
+
+## 9. Known gaps, risks and open items
+
+### Must-do before a real launch
+1. **There is no automated test suite** (zero tracked test files). All confidence is from manual /
+   scripted live verification. Adding tests — at least around the state machine, order placement
+   validation, refund flow, and serializers' scoping — is the highest-value engineering task.
+2. **GDPR privacy policy** — real phone numbers + payments from EU students; needed before pilot.
+3. **Top up Twilio**, verify a real OTP end-to-end; do the manual Stripe click-through.
+4. **Production deployment** — none exists. Decide hosting; run Daphne/ASGI properly, and move the
+   order-expiry sweep to a scheduler (the in-process thread only starts under `runserver`). Set
+   real `SECRET_KEY`, `DEBUG=False`, tighten `ALLOWED_HOSTS`/CORS, serve media from real storage
+   (uploads currently go to local `backend/media/`, which is gitignored).
+5. **Stripe business verification** (German legal entity) before real payouts/charges.
+6. **Orphaned charges:** before the custom-location payment fix, a charge could succeed while order
+   creation failed, leaving a PaymentIntent with no `Order` (so the auto-refund never ran). Check the
+   Stripe dashboard for succeeded PaymentIntents with no matching `Order.stripe_payment_reference`
+   from the friend-testing session and refund manually. (Test mode, so no real money — but the same
+   bug class in production would need this recovery.)
+7. **Native-speaker review** of the DE/TR/AR translations before restaurant staff see them.
+8. **Image rights:** Google-sourced imagery was knowingly approved; revisit before scale.
+
+### Deliberate gaps / flagged decisions
+- A referral **credit is not restored** if the order it covered is later cancelled.
+- **Reorder skips bundle lines** rather than reconstructing them.
+- Order history and analytics endpoints are **unpaginated** (fine at pilot scale).
+- Only **one active Deal per restaurant** at a time (overlaps rejected at creation).
+- Bundle windows are a **one-time manual window**, not recurring.
+- Driver GPS is **foreground-only** (a locked/backgrounded browser stops sharing); the Capacitor wrap
+  of the driver app is the possible later upgrade. ETA is straight-line Haversine at an assumed
+  12 km/h, not routed.
+- Restaurant onboarding and founder-facing metrics remain **Django-admin-only**.
+- The legacy `image_url` text fields on `Restaurant`/`MenuItem`/`Bundle` still exist alongside the
+  real `ImageField`s (kept for backward compatibility; the upload wins when both are set).
+- A few stale docstrings in `RestaurantAvatar.tsx` / `lib/identity.ts` still reference the old
+  "no AI/stock photos" policy.
+- The repo's `CLAUDE.md` was hand-trimmed at one point; it is a good log but not guaranteed to
+  contain every historical detail.
+
+---
+
+## 10. Paused / future roadmap
+
+- **Capacitor native push (Stage 2)** and **iOS Live Activities (Stage 3):** blocked on the paid
+  Apple Developer account (free "personal team" accounts cannot use Push Notifications at all). Live
+  Activities additionally needs a Swift Widget Extension + custom Capacitor plugin + APNs
+  Live-Activity payloads — treat as its own multi-session effort.
+- **Group ordering / shared cart** (scoped design in `CLAUDE.md`).
+- Contact/support channel, lightweight ratings, founder-facing metrics view.
+- **Custom location Stage 2:** richer downstream display. Custom pins work end-to-end today, but the
+  dashboard card just shows the address and the driver app puts them in a synthetic "Custom
+  locations" group (no per-pin colour/sorting like the fixed colleges get).
+- **ESP32 hardware device** track (separate, paused).
+- More restaurant analytics views once the first one proves useful.
+
+---
+
+## 11. Conventions worth knowing before you change things
+
+- **Colour rules** (full detail in `CLAUDE.md`): Navy `#00204D` is the base; **Mobility Blue
+  `#00B2FF`** only for the single primary CTA per screen and things genuinely *in motion*; **Healthy
+  Green** only for confirmed/out_for_delivery/delivered; **Diversity Red** only for refused +
+  destructive; **Shiny Yellow** for placed/pending; college colours stay confined to the
+  location/map context. Deviations (e.g. the green call button) are flagged inline as deliberate.
+- **Design system** primitives live in each frontend's `components/ui/`; tokens are CSS variables so
+  dark mode re-themes without per-component edits.
+- **Patterns to reuse:** the audit-snapshot pattern for anything historical; discriminated
+  "exactly one of A or B" fields; commit-then-side-effect for anything touching Stripe/push/WS;
+  `scheduleStatus`/`toDatetimeLocal` (`restaurant-dashboard/src/lib/schedule.ts`) for any
+  starts/ends window UI.
+- **Migrations:** 27 across apps; keep `makemigrations --check` clean.
+- **Comments are intentionally verbose** — the code carries its own rationale for non-obvious
+  choices. Read the comment before "simplifying" something.
+
+---
+
+## 12. Where to look first
+
+| If you need… | Start at |
+|---|---|
+| The full feature-by-feature log and every flagged decision | `CLAUDE.md` |
+| Order lifecycle + refunds | `backend/apps/orders/services.py` |
+| Order placement validation (geofence, bundles, items) | `backend/apps/orders/serializers.py` |
+| All order/dashboard/driver endpoints | `backend/apps/orders/views.py`, `urls.py` |
+| WebSocket fan-out | `backend/apps/orders/realtime.py`, `consumers.py` |
+| Restaurant models (Deal, Bundle, Driver…) | `backend/apps/restaurants/models.py` |
+| Student auth + push | `backend/apps/students/` |
+| Stripe wrapper | `backend/apps/payments/stripe_client.py` |
+| Student cart/location/checkout state | `frontend/student-app/src/context/` |
+| Tracking screen | `frontend/student-app/src/screens/OrderStatusScreen.tsx` |
+| Dashboard queue + driver zones | `frontend/restaurant-dashboard/src/screens/QueueScreen.tsx` |
+| Driver app | `frontend/driver-app/src/` |
