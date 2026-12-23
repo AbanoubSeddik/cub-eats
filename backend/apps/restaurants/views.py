@@ -27,6 +27,8 @@ from .serializers import (
     DashboardMenuItemWriteSerializer,
     DealSerializer,
     DriverSerializer,
+    DriverWithLinkSerializer,
+    dashboard_login_url,
     DriverWriteSerializer,
     MenuItemSerializer,
     RestaurantBySlugSerializer,
@@ -395,7 +397,8 @@ class DashboardDriversView(APIView):
         serializer = DriverWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         driver = serializer.save(restaurant=request.user)
-        return Response(DriverSerializer(driver).data, status=status.HTTP_201_CREATED)
+        # The new driver's raw token/link is returned this once only.
+        return Response(DriverWithLinkSerializer(driver).data, status=status.HTTP_201_CREATED)
 
 
 class DashboardDriverDetailView(APIView):
@@ -425,6 +428,41 @@ class DashboardDriverDetailView(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
         driver.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DashboardDriverRegenerateLinkView(APIView):
+    """POST /api/dashboard/drivers/<id>/regenerate-link/ — issue a new magic
+    link for one of the restaurant's own drivers (lost phone, link shared
+    too widely, or simply "share again" — the old link can't be shown any
+    more since only its hash is stored). The old link stops working at once
+    and the driver's open app is disconnected (WS close 4401). Same
+    404-not-403 scoping as the other driver endpoints."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request, pk):
+        driver = Driver.objects.filter(pk=pk, restaurant=request.user).first()
+        if driver is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        driver.regenerate_token()
+        return Response(DriverWithLinkSerializer(driver).data)
+
+
+class DashboardRegenerateLinkView(APIView):
+    """POST /api/dashboard/regenerate-link/ — the restaurant replaces its own
+    dashboard link (previously only possible via Django admin). The token
+    used for this very request stops working immediately; every other
+    device/tab is disconnected (WS close 4401) and must use the new link.
+    Returns the new token (so the calling tab can keep working) and its
+    login link — shown once, never retrievable again."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request):
+        raw = request.user.regenerate_dashboard_token()
+        return Response({"token": raw, "login_url": dashboard_login_url(raw)})
 
 
 class DashboardAlertSettingsView(APIView):

@@ -28,11 +28,12 @@
     "title": "CUB Eats",
     "subtitle": "Restaurant dashboard",
     "tokenLabel": "Dashboard link/token",
-    "tokenPlaceholder": "Paste your dashboard token",
+    "tokenPlaceholder": "Paste your dashboard link or token",
     "invalidToken": "That dashboard link isn't valid. Check it and try again.",
     "serverError": "Couldn't reach the server. Try again.",
     "checking": "Checking…",
-    "openDashboard": "Open dashboard"
+    "openDashboard": "Open dashboard",
+    "linkNoLongerValid": "This link is no longer valid — ask for a new link."
   },
   "queue": {
     "live": "Live",
@@ -164,7 +165,12 @@
     "updateError": "Couldn't update this driver. Try again.",
     "removeError": "Couldn't remove this driver. Try again.",
     "activeLabel": "{{name}} active",
-    "tokenHint": "Driver token — send via WhatsApp/text (no driver app yet)"
+    "linkHint": "Login links are only shown once. Use “Regenerate & share link” if this driver needs a new one.",
+    "regenerateLink": "Regenerate & share link",
+    "confirmRegenerate": "{{name}}'s current link will stop working and they'll be logged out of the driver app.",
+    "confirmRegenerateButton": "Regenerate link",
+    "regenerating": "Regenerating…",
+    "regenerateError": "Couldn't create a new link. Try again."
   },
   "menuItemForm": {
     "editTitle": "Edit item",
@@ -331,5 +337,25 @@
     "redirecting": "Opening Stripe…",
     "loadError": "Couldn't load your online payment status.",
     "actionError": "Something went wrong with Stripe. Try again."
+  },
+  "driverLink": {
+    "label": "Login link for {{name}}",
+    "message": "Hi {{name}}, here's your CUB Eats driver link for {{restaurant}}. Open it on your phone to see your deliveries:\n{{url}}"
+  },
+  "oneTimeLink": {
+    "shownOnce": "Copy or share it now — for security it won't be shown again.",
+    "copy": "Copy link",
+    "shareWhatsApp": "Share on WhatsApp",
+    "done": "Done"
+  },
+  "dashboardLink": {
+    "title": "Dashboard link",
+    "hint": "Anyone with your dashboard link can run this dashboard — accept orders, edit the menu and manage drivers. Only share it with your staff. If it got into the wrong hands, generate a new one.",
+    "generate": "Generate new link",
+    "confirm": "All devices using the current link will be logged out. This tab stays logged in.",
+    "confirmButton": "Yes, generate new link",
+    "generating": "Generating…",
+    "error": "Couldn't generate a new link. Try again.",
+    "newLinkLabel": "Your new dashboard link"
   }
 }

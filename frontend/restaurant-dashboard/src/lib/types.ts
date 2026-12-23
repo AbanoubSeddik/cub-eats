@@ -133,11 +133,25 @@ export interface Deal {
   ends_at: string;
 }
 
+// Driver tokens are stored hashed server-side, so the roster never
+// carries one — a login link only exists in the create/regenerate
+// responses below, and is shown to staff exactly once.
 export interface Driver {
   id: number;
   name: string;
-  token: string;
   is_active: boolean;
+}
+
+// POST /api/dashboard/drivers/ and POST /api/dashboard/drivers/<id>/regenerate-link/.
+export interface DriverWithLink extends Driver {
+  token: string;
+  login_url: string;
+}
+
+// POST /api/dashboard/regenerate-link/ — this restaurant's own new link.
+export interface DashboardLinkResponse {
+  token: string;
+  login_url: string;
 }
 
 export interface BundleItem {

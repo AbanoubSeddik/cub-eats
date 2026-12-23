@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { api, WS_BASE_URL } from "../lib/api";
+import { api } from "../lib/api";
+import { openRestaurantSocket } from "../lib/ws";
 import type { Order } from "../lib/types";
 import { useAuth } from "./AuthContext";
 import {
@@ -57,7 +58,7 @@ interface EscalationValue {
 const EscalationContext = createContext<EscalationValue | null>(null);
 
 export function EscalationProvider({ children }: { children: ReactNode }) {
-  const { auth } = useAuth();
+  const { auth, handleUnauthorized } = useAuth();
   const { t } = useTranslation();
   const [soundPref, setSoundPref] = useState(() => localStorage.getItem(SOUND_PREF_KEY) === "on");
   const [audioRunning, setAudioRunning] = useState(isAudioRunning);
@@ -140,19 +141,17 @@ export function EscalationProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!auth) return;
-    let ws: WebSocket | null = null;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let attempt = 0;
-    let closed = false;
-
-    const connect = () => {
-      ws = new WebSocket(`${WS_BASE_URL}/ws/restaurant/${auth.token}/`);
-      ws.onopen = () => {
-        if (attempt > 0) refetch(); // catch up on anything missed while down
-        attempt = 0;
-      };
-      ws.onmessage = (event) => {
-        const msg = JSON.parse(event.data);
+    // Same capped exponential backoff as before, now with a fresh
+    // single-use ticket fetched before every attempt (lib/ws.ts). A 4401
+    // goes through AuthContext.handleUnauthorized, which doesn't log out
+    // when this tab itself just rotated the token.
+    return openRestaurantSocket({
+      token: auth.token,
+      onUnauthorized: handleUnauthorized,
+      onOpen: (isReconnect) => {
+        if (isReconnect) refetch(); // catch up on anything missed while down
+      },
+      onMessage: (msg) => {
         if (msg.event === "order.new") {
           const o: Order = msg.order;
           setPlaced((prev) => ({ ...prev, [o.id]: { id: o.id, order_number: o.order_number, placed_at: o.placed_at } }));
@@ -165,21 +164,9 @@ export function EscalationProvider({ children }: { children: ReactNode }) {
             return next;
           });
         }
-      };
-      ws.onclose = () => {
-        if (closed) return;
-        // Capped exponential backoff, same idea as the student tracking
-        // screen's reconnect.
-        retry = setTimeout(connect, Math.min(30000, 1000 * 2 ** attempt++));
-      };
-    };
-    connect();
-    return () => {
-      closed = true;
-      clearTimeout(retry);
-      ws?.close();
-    };
-  }, [auth, refetch]);
+      },
+    });
+  }, [auth, refetch, handleUnauthorized]);
 
   // Re-evaluate "overdue" every second — it's a function of time passing,
   // not just of incoming events.

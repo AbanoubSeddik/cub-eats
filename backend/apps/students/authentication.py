@@ -36,4 +36,5 @@ class StudentTokenAuthentication(BaseAuthentication):
         return (session.student, session)
 
     def authenticate_header(self, request):
+        # 401 + WWW-Authenticate (not 403) for a missing/invalid token.
         return self.keyword

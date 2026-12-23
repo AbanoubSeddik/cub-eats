@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
@@ -196,16 +197,42 @@ class DashboardDealWriteSerializer(serializers.ModelSerializer):
 
 
 class DriverSerializer(serializers.ModelSerializer):
-    """Full driver detail for the restaurant's own dashboard — includes the
-    driver's magic-link token so staff can copy it to hand to the driver.
-    Same "treat as a secret, only ever shown to the owning restaurant"
-    posture as Restaurant.dashboard_token, which Django admin already
-    exposes the same way (a readonly field visible for copying, never
-    logged)."""
+    """A driver on the restaurant's own roster. No token: only its SHA-256
+    is stored, so an existing driver's link can't be shown again — the
+    roster offers "regenerate & share" instead (DriverWithLinkSerializer
+    below is returned exactly once, on create/regenerate)."""
 
     class Meta:
         model = Driver
-        fields = ["id", "name", "token", "is_active"]
+        fields = ["id", "name", "is_active"]
+
+
+def driver_login_url(raw_token):
+    # Token in the URL *fragment*: never sent to any server, so it can't
+    # land in access logs; the driver app reads it and strips it from the
+    # address bar/history immediately.
+    return f"{settings.DRIVER_APP_BASE_URL}/login#t={raw_token}"
+
+
+def dashboard_login_url(raw_token):
+    return f"{settings.DASHBOARD_APP_BASE_URL}/login#t={raw_token}"
+
+
+class DriverWithLinkSerializer(DriverSerializer):
+    """Create/regenerate response: includes the new raw token + magic link,
+    the only time either is ever available."""
+
+    token = serializers.SerializerMethodField()
+    login_url = serializers.SerializerMethodField()
+
+    class Meta(DriverSerializer.Meta):
+        fields = DriverSerializer.Meta.fields + ["token", "login_url"]
+
+    def get_token(self, driver):
+        return driver.token
+
+    def get_login_url(self, driver):
+        return driver_login_url(driver.token) if driver.token else None
 
 
 class DriverWriteSerializer(serializers.ModelSerializer):

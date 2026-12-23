@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { api, ApiError, WS_BASE_URL } from "../lib/api";
+import { api, ApiError } from "../lib/api";
+import { openTicketedSocket } from "../lib/ws";
 import type { Order } from "../lib/types";
 import type { LatLng } from "../lib/mapLayout";
 import { formatEta, haversineDistanceMeters } from "../lib/geo";
@@ -60,44 +61,53 @@ export function OrderStatusScreen() {
   const { auth } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "reconnecting">("connecting");
+  const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "reconnecting" | "stopped">("connecting");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [driverPosition, setDriverPosition] = useState<LatLng | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
   const permissionRequestedRef = useRef(false);
 
+  // The order endpoint is student-authenticated now (401 without a valid
+  // session → api.ts logs out; 404 if it isn't this student's order or
+  // group order).
+  const token = auth?.token;
+
   useEffect(() => {
+    if (!token) return;
+    let active = true;
     api
-      .getOrder(orderId)
-      .then(setOrder)
-      .catch(() => setError("Couldn't load this order."));
-  }, [orderId]);
+      .getOrder(token, orderId)
+      .then((o) => {
+        if (active) setOrder(o);
+      })
+      .catch(() => {
+        if (active) setError("Couldn't load this order.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, orderId]);
 
   // No reconnect meant a dropped connection (phone locks, wifi blip) left
   // tracking silently stalled with no way to recover short of a manual
   // reload. Reconnects with capped exponential backoff and re-fetches the
-  // order on each reconnect, since a status change that arrived while
-  // disconnected would otherwise never be reflected.
+  // order on each (re)connect, since a status change that arrived while
+  // disconnected would otherwise never be reflected. Each attempt first
+  // POSTs for a fresh single-use ticket (lib/ws.ts); 4401 / ticket 401 log
+  // out, 404 / 4004 stop retrying.
   useEffect(() => {
-    let active = true;
-    let socket: WebSocket | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-
-    const connect = () => {
-      if (!active) return;
-      socket = new WebSocket(`${WS_BASE_URL}/ws/orders/${orderId}/`);
-      wsRef.current = socket;
-
-      socket.onopen = () => {
-        attempt = 0;
+    if (!token) return;
+    return openTicketedSocket({
+      token,
+      fetchTicket: () => api.getOrderWsTicket(token, orderId),
+      path: `/ws/orders/${orderId}/`,
+      backoffMs: (attempt) => Math.min(1000 * 2 ** (attempt - 1), 15000),
+      onOpen: () => {
         setWsStatus("connected");
-        api.getOrder(orderId).then(setOrder).catch(() => {});
-      };
-
-      socket.onmessage = (event) => {
+        api.getOrder(token, orderId).then(setOrder).catch(() => {});
+      },
+      onMessage: (event) => {
         const msg = JSON.parse(event.data);
         if (msg.event === "order.status_changed") {
           // Also carries refund_status: refusing an order triggers an
@@ -127,25 +137,11 @@ export function OrderStatusScreen() {
           // gating needed here beyond where the map itself renders, below.
           setDriverPosition([parseFloat(msg.lat), parseFloat(msg.lng)]);
         }
-      };
-
-      socket.onclose = () => {
-        if (!active) return;
-        setWsStatus("reconnecting");
-        const delay = Math.min(1000 * 2 ** attempt, 15000);
-        attempt += 1;
-        reconnectTimer = setTimeout(connect, delay);
-      };
-    };
-
-    connect();
-
-    return () => {
-      active = false;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      socket?.close();
-    };
-  }, [orderId]);
+      },
+      onDisconnect: () => setWsStatus("reconnecting"),
+      onStop: () => setWsStatus("stopped"),
+    });
+  }, [token, orderId]);
 
   // Ask for notification permission at a sensible moment — right when the
   // order gets confirmed, not on page load — so it's already resolved by

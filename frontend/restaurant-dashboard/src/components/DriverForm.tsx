@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
-import type { Driver } from "../lib/types";
+import type { Driver, DriverWithLink } from "../lib/types";
 import { Button, Card, Input } from "./ui";
 
 interface Props {
   token: string;
   driver?: Driver; // undefined = create mode
-  onSaved: (driver: Driver) => void;
+  // Create mode receives the one-time login link too (DriverWithLink);
+  // a rename only gets the plain roster entry back.
+  onSaved: (driver: Driver | DriverWithLink) => void;
   onCancel: () => void;
 }
 

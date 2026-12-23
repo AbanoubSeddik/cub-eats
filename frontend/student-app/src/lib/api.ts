@@ -34,21 +34,27 @@ export class ApiError extends Error {
   }
 }
 
-// Session-ended hook (security hardening H4): student sessions now expire
-// server-side (sliding 30 days) and can be revoked by logout, so any
-// authenticated call can come back 401. AuthProvider registers a handler
-// that drops the stored login, and RequireAuth then bounces to /login. The
-// handler gets the *token that was rejected*, so a slow request made with
-// an old token can never log out a newer session.
-type UnauthorizedHandler = (rejectedToken: string) => void;
-let unauthorizedHandler: UnauthorizedHandler | null = null;
+// A 401 on a request that carried a student session token means that token
+// is no longer valid (revoked / expired session) — the backend returns 401,
+// not 403, for that now. AuthContext registers a handler that logs out, and
+// RequireAuth then bounces to /login (same path as a manual log-out). 403 is
+// deliberately NOT treated as logged-out: it's also a legitimate "you're
+// not allowed to do that" answer for a valid session.
+// The handler gets the token that was rejected, so a late 401 for an old
+// session can't log out a newer one.
+let unauthorizedHandler: ((rejectedToken: string) => void) | null = null;
 
-export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
+export function setUnauthorizedHandler(handler: ((rejectedToken: string) => void) | null) {
   unauthorizedHandler = handler;
 }
 
-function bearerTokenOf(init?: RequestInit): string | null {
-  const value = new Headers(init?.headers).get("Authorization");
+export function notifyUnauthorized(rejectedToken: string) {
+  unauthorizedHandler?.(rejectedToken);
+}
+
+function bearerToken(headers: HeadersInit | undefined): string | null {
+  if (!headers) return null;
+  const value = new Headers(headers).get("Authorization");
   return value?.startsWith("Bearer ") ? value.slice("Bearer ".length) : null;
 }
 
@@ -60,11 +66,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
-
-  if (response.status === 401) {
-    const rejected = bearerTokenOf(init);
-    if (rejected) unauthorizedHandler?.(rejected);
-  }
 
   if (!response.ok) {
     let detail = response.statusText;
@@ -86,6 +87,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // response had no JSON body
     }
+    const sentToken = bearerToken(init?.headers);
+    if (response.status === 401 && sentToken) notifyUnauthorized(sentToken);
     throw new ApiError(response.status, detail);
   }
 
@@ -223,7 +226,17 @@ export const api = {
       headers: authHeader(token),
     }),
 
-  getOrder: (orderId: number) => request<Order>(`/api/orders/${orderId}/`),
+  // Student-authenticated: 401 without/with a dead token, 404 unless the
+  // caller placed the order or is a member of its group order.
+  getOrder: (token: string, orderId: number) =>
+    request<Order>(`/api/orders/${orderId}/`, { headers: authHeader(token) }),
+
+  // Single-use, 60 s WebSocket tickets (see lib/ws.ts). One per connect
+  // attempt — never reused across reconnects.
+  getOrderWsTicket: (token: string, orderId: number) =>
+    request<WsTicket>(`/api/ws-tickets/orders/${orderId}/`, { method: "POST", headers: authHeader(token) }),
+  getGroupWsTicket: (token: string, code: string) =>
+    request<WsTicket>(`/api/ws-tickets/groups/${encodeURIComponent(code)}/`, { method: "POST", headers: authHeader(token) }),
 
   cancelOrder: (token: string, orderId: number) =>
     request<Order>(`/api/orders/${orderId}/cancel/`, { method: "POST", headers: authHeader(token) }),
@@ -290,6 +303,11 @@ export const api = {
       headers: authHeader(token),
     }),
 };
+
+export interface WsTicket {
+  ticket: string;
+  expires_in: number;
+}
 
 export type GroupLineInput =
   | { menu_item_id: number; bundle_id?: undefined; quantity: number; notes?: string }

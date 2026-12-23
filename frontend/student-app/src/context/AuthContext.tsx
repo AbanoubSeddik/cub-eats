@@ -37,14 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [auth]);
 
-  // Any authenticated API call answered 401 (session expired server-side,
-  // logged out on another path, or revoked in admin) drops the stored
-  // login, which sends RequireAuth-guarded screens back to /login. Only if
-  // the rejected token is still the current one — see setUnauthorizedHandler.
+  // Any authenticated API call / WS ticket fetch answered 401, or a live
+  // socket closed with 4401 (session ended server-side) → log out; the
+  // RequireAuth guard then sends the student to /login. Only if the
+  // rejected token is still the current one.
   useEffect(() => {
-    setUnauthorizedHandler((rejectedToken) =>
-      setAuth((current) => (current && current.token === rejectedToken ? null : current)),
-    );
+    setUnauthorizedHandler((rejectedToken) => {
+      setAuth((current) => (current && current.token === rejectedToken ? null : current));
+    });
     return () => setUnauthorizedHandler(null);
   }, []);
 
