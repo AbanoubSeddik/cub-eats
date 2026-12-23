@@ -445,5 +445,23 @@
       "network": "Keine Verbindung zum Server. Prüfen Sie Ihr Internet und versuchen Sie es erneut.",
       "unknown": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."
     }
+  },
+  "prep": {
+    "acceptGroup": "Mit Zubereitungszeit annehmen",
+    "acceptReadyIn": "Annehmen · fertig in",
+    "acceptWith": "Annehmen, fertig in {{n}} Minuten",
+    "minutes": "{{n}} Min.",
+    "readyIn": "Fertig {{time}} · in {{n}} Min.",
+    "readyNow": "Fertig {{time}} · jetzt",
+    "readyOverdue": "Fertig {{time}} · {{n}} Min. überfällig",
+    "arriving": "Studierende sehen: Ankunft ca. {{time}}",
+    "plusTen": "+10 Min.",
+    "markReady": "Jetzt fertig",
+    "tooManyChanges": "Die Fertigzeit dieser Bestellung wurde zu oft geändert.",
+    "settingsTitle": "Standard-Zubereitungszeit",
+    "settingsDescription": "Wird beim Annehmen einer Bestellung vorausgewählt. Jedes Gerät merkt sich die zuletzt gewählte Zeit.",
+    "saved": "Gespeichert.",
+    "loadError": "Zubereitungszeit konnte nicht geladen werden.",
+    "saveError": "Speichern fehlgeschlagen. Bitte erneut versuchen."
   }
 }

@@ -433,6 +433,51 @@ def slot_metrics(period: Period) -> dict:
     }
 
 
+# Within this many minutes after ready_at counts as "on time".
+READY_ON_TIME_MINUTES = 5
+
+
+def ready_time_metrics(period: Period) -> dict:
+    """Prep-time accuracy (see CLAUDE.md "Prep time & estimated arrival"):
+    how late food actually left (out_for_delivery_at) versus the ready time.
+    Two baselines: the **promised** ready time chosen at accept (the first
+    OrderReadyTimeEvent) — the honest one, "+10 min" can't hide misses — and
+    the **final** Order.ready_at after any adjustments. Medians in minutes,
+    negative = early. Only orders placed in the period that were accepted
+    with a ready time and dispatched."""
+    from apps.orders.models import OrderReadyTimeEvent, ReadyTimeEventKind
+
+    promised = OrderReadyTimeEvent.objects.filter(
+        order=OuterRef("pk"), kind=ReadyTimeEventKind.ACCEPTED,
+    ).order_by("created_at").values("ready_at")[:1]
+    qs = period_orders(period).filter(ready_at__isnull=False, out_for_delivery_at__isnull=False).annotate(
+        promised_ready_at=Subquery(promised),
+    )
+    late_final = ExpressionWrapper(F("out_for_delivery_at") - F("ready_at"), output_field=DurationField())
+    late_promised = ExpressionWrapper(F("out_for_delivery_at") - F("promised_ready_at"), output_field=DurationField())
+    on_time = timedelta(minutes=READY_ON_TIME_MINUTES)
+    c = qs.aggregate(
+        orders=Count("id"),
+        median_late_promised=Median(late_promised),
+        median_late_final=Median(late_final),
+        on_time=Count("id", filter=Q(out_for_delivery_at__lte=F("promised_ready_at") + on_time)),
+        adjusted=Count("id", filter=~Q(ready_at=F("promised_ready_at"))),
+    )
+
+    def minutes(duration):
+        return None if duration is None else round(duration.total_seconds() / 60, 1)
+
+    return {
+        "orders": c["orders"],
+        "median_late_promised_minutes": minutes(c["median_late_promised"]),
+        "median_late_final_minutes": minutes(c["median_late_final"]),
+        "on_time": c["on_time"],
+        "on_time_share": _rate(c["on_time"], c["orders"]),
+        "adjusted": c["adjusted"],
+        "on_time_minutes": READY_ON_TIME_MINUTES,
+    }
+
+
 def stripe_fee_expression():
     pct = Value(STRIPE_FEE_PERCENT / 100, output_field=DecimalField(max_digits=6, decimal_places=4))
     fixed = Value(STRIPE_FEE_FIXED, output_field=MONEY_FIELD)
@@ -578,6 +623,7 @@ def build_dashboard(period: Period, now: datetime | None = None) -> dict:
         "restaurant_totals": restaurant_totals(table),
         "groups": group_metrics(period),
         "slots": slot_metrics(period),
+        "ready_time": ready_time_metrics(period),
         "money": money_metrics(period),
         "health": health(now=now),
         "generated_at": now,

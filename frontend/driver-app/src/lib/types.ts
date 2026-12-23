@@ -68,9 +68,25 @@ export interface Order {
   scheduled_for: string | null;
   // Set for a group order (shared cart) — one payer, several people's food.
   group?: { member_count: number; host_name: string | null } | null;
+  // Prep time & estimated arrival (backend apps/orders/eta.py).
+  ready_at?: string | null;
+  estimated_delivery_at?: string | null;
 }
 
 export interface WhoAmI {
   id: number;
   name: string;
+}
+
+// GET /api/driver/upcoming/ — assigned to this driver, accepted, not yet
+// dispatched: when to come to the restaurant (prep time & estimated
+// arrival). Deliberately minimal — no phone/address/items until dispatch.
+export interface UpcomingPickup {
+  id: number;
+  order_number: string;
+  ready_at: string | null;
+  scheduled_for: string | null;
+  drop_point: DropPoint | null;
+  custom_address: string | null;
+  item_count: number;
 }

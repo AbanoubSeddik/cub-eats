@@ -101,6 +101,11 @@ export interface Order {
   // Set when the order came from a group order (shared cart): one payer
   // (the student on this order), several contributors on the lines.
   group?: { member_count: number; host_name: string | null } | null;
+  // Prep time & estimated arrival (backend apps/orders/eta.py): when the
+  // kitchen said it'd be ready (set on accept, moved by "+10 min" / "Ready
+  // now") and the derived arrival estimate. Null until accepted.
+  ready_at: string | null;
+  estimated_delivery_at: string | null;
 }
 
 export interface OnlinePaymentsStatus {
@@ -130,6 +135,8 @@ export interface WhoAmI {
   // built server-side from STUDENT_APP_BASE_URL (never hardcoded here).
   slug: string;
   share_url: string;
+  // Pre-selected prep time on the accept buttons (Manage → Prep time).
+  default_prep_minutes: number;
 }
 
 export interface MenuItem {

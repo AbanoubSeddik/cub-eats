@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Q
 
@@ -19,6 +19,15 @@ E164_PHONE_VALIDATOR = RegexValidator(
     regex=r"^\+[1-9]\d{6,14}$",
     message="Enter the number in international E.164 format, e.g. +4915123456789 (no spaces).",
 )
+
+
+# Prep time on accept (see CLAUDE.md "Prep time & estimated arrival"): the
+# accept endpoint and the restaurant's own default are both bounded to this
+# range. Fixed in code, not settings — the dashboard's one-tap buttons
+# (10/15/20/30/45/60) and the validation must agree.
+PREP_MINUTES_MIN = 5
+PREP_MINUTES_MAX = 120
+DEFAULT_PREP_MINUTES = 20
 
 
 class Restaurant(models.Model):
@@ -95,6 +104,30 @@ class Restaurant(models.Model):
     stripe_payouts_enabled = models.BooleanField(default=False, help_text="Cached from Stripe.")
     stripe_details_submitted = models.BooleanField(default=False, help_text="Cached from Stripe.")
     stripe_status_updated_at = models.DateTimeField(null=True, blank=True)
+
+    # Prep time & estimated arrival (see CLAUDE.md). The default the
+    # dashboard's accept buttons pre-select (a device's own last choice wins
+    # over it client-side) and what the accept endpoint uses when no
+    # prep_minutes is sent. Editable in the dashboard's Manage tab.
+    default_prep_minutes = models.PositiveSmallIntegerField(
+        default=DEFAULT_PREP_MINUTES,
+        validators=[MinValueValidator(PREP_MINUTES_MIN), MaxValueValidator(PREP_MINUTES_MAX)],
+        help_text=f"Default kitchen prep time when accepting an order ({PREP_MINUTES_MIN}–{PREP_MINUTES_MAX} min).",
+    )
+    # Where drivers pick orders up — origin of the straight-line travel
+    # estimate (apps/orders/eta.py). Optional: blank = a flat
+    # ETA_DEFAULT_TRAVEL_MINUTES is assumed instead. Not public (never on a
+    # student-facing restaurant serializer); set in Django admin.
+    pickup_lat = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True,
+        validators=[MinValueValidator(-90), MaxValueValidator(90)],
+        help_text="Pickup location latitude, for estimated arrival times. Set both or neither.",
+    )
+    pickup_lng = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True,
+        validators=[MinValueValidator(-180), MaxValueValidator(180)],
+        help_text="Pickup location longitude.",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
 

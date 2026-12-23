@@ -51,6 +51,9 @@ class RestaurantDashboardConsumer(TicketAuthConsumer):
     async def order_assignment_changed(self, event):
         await self.send_json(event["payload"])
 
+    async def order_eta_changed(self, event):
+        await self.send_json(event["payload"])
+
     async def driver_location(self, event):
         await self.send_json(event["payload"])
 
@@ -76,6 +79,9 @@ class DriverConsumer(TicketAuthConsumer):
         return [driver_group_name(self.driver_id)]
 
     async def order_updated(self, event):
+        await self.send_json(event["payload"])
+
+    async def order_upcoming_changed(self, event):
         await self.send_json(event["payload"])
 
 
@@ -108,6 +114,9 @@ class OrderStatusConsumer(TicketAuthConsumer):
         return [order_group_name(self.order_id)]
 
     async def order_status_changed(self, event):
+        await self.send_json(event["payload"])
+
+    async def order_eta_changed(self, event):
         await self.send_json(event["payload"])
 
     async def driver_location(self, event):

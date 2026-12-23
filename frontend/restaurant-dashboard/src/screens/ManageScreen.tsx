@@ -17,6 +17,7 @@ import { OneTimeLinkCard } from "../components/OneTimeLinkCard";
 import { DeliverySlotsSection } from "../components/DeliverySlotsSection";
 import { Card } from "../components/ui";
 import { AlertPhoneCard } from "../components/AlertPhoneCard";
+import { PrepTimeCard } from "../components/PrepTimeCard";
 import { OnlinePaymentsCard } from "../components/OnlinePaymentsCard";
 import { MenuImportCard } from "../components/MenuImportCard";
 
@@ -218,6 +219,8 @@ export function ManageScreen() {
       <OnlinePaymentsCard />
 
       <AlertPhoneCard />
+
+      <PrepTimeCard />
 
       <ShareLinkCard token={auth.token} />
 

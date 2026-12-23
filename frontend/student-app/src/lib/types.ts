@@ -145,6 +145,12 @@ export interface Order {
   // True if this order came from a group order (shared cart) — the public
   // order endpoint deliberately doesn't say who was in the group.
   is_group_order: boolean;
+  // Prep time & estimated arrival (backend apps/orders/eta.py): the
+  // kitchen's ready time (set when the restaurant accepts, may move with
+  // "+10 min" / "Ready now") and the derived arrival estimate. Null until
+  // accepted.
+  ready_at: string | null;
+  estimated_delivery_at: string | null;
   placed_at: string;
   confirmed_at: string | null;
   out_for_delivery_at: string | null;

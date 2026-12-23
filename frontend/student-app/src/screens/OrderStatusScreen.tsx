@@ -5,6 +5,7 @@ import { openTicketedSocket } from "../lib/ws";
 import type { Order } from "../lib/types";
 import type { LatLng } from "../lib/mapLayout";
 import { formatEta, haversineDistanceMeters } from "../lib/geo";
+import { ArrivalEstimate } from "../components/ArrivalEstimate";
 import { useAuth } from "../context/AuthContext";
 import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
@@ -130,8 +131,14 @@ export function OrderStatusScreen() {
                   // (hold released), in a second push.
                   payment_status: msg.payment_status ?? prev.payment_status,
                   decline_message: msg.decline_message,
+                  ...("ready_at" in msg ? { ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : {}),
                 }
               : prev,
+          );
+        } else if (msg.event === "order.eta_changed") {
+          // The restaurant tapped "+10 min" / "Ready now".
+          setOrder((prev) =>
+            prev ? { ...prev, ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : prev,
           );
         } else if (msg.event === "driver.location") {
           // Backend only ever sends this while the order is genuinely
@@ -283,6 +290,8 @@ export function OrderStatusScreen() {
       {order.is_group_order && <p className="text-label text-navy/50 -mt-4 mb-4">Group order</p>}
 
       <RouteProgress status={order.status} />
+
+      <ArrivalEstimate order={order} hasLiveDriverEta={!!etaLabel} />
 
       {wsStatus === "reconnecting" && (
         <p className="text-xs text-navy/40 mb-2">Reconnecting to live updates&hellip;</p>

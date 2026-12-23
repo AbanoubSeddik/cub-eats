@@ -13,8 +13,11 @@ from apps.restaurants.models import Bundle, Driver
 from apps.students.models import Referral, Student
 from apps.students.push import send_push_to_students
 
-from . import realtime, sms_client
-from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent, PaymentStatus, RefundStatus
+from . import eta, realtime, sms_client
+from .models import (
+    Order, OrderActor, OrderItem, OrderReadyTimeEvent, OrderStatus, OrderStatusEvent, PaymentStatus,
+    ReadyTimeEventKind, RefundStatus,
+)
 from .totals import price_cart
 
 logger = logging.getLogger(__name__)
@@ -248,7 +251,7 @@ def _maybe_grant_referral_reward(student):
     Student.objects.filter(pk=student.pk).update(free_service_fee_credits=F("free_service_fee_credits") + 1)
 
 
-def transition_order_status(*, order_id, to_status, actor, reason=""):
+def transition_order_status(*, order_id, to_status, actor, reason="", prep_minutes=None):
     """The only place an Order's status is ever changed.
 
     The DB transition itself (_apply_transition) is atomic and always
@@ -270,8 +273,14 @@ def transition_order_status(*, order_id, to_status, actor, reason=""):
     `to_status` with a payment step still *_pending re-attempts it — the
     capture is idempotency-keyed and a release of a released intent counts
     as success, so a double-tapped Accept can't double-charge.
+
+    `prep_minutes` (accept only, already validated 5–120 by the caller;
+    None = the restaurant's default_prep_minutes): snapshotted as
+    Order.ready_at inside the same transition (see eta.compute_ready_at).
     """
-    order = _apply_transition(order_id=order_id, to_status=to_status, actor=actor, reason=reason)
+    order = _apply_transition(
+        order_id=order_id, to_status=to_status, actor=actor, reason=reason, prep_minutes=prep_minutes,
+    )
 
     if to_status == OrderStatus.CONFIRMED and order.payment_status == PaymentStatus.CAPTURE_PENDING:
         _attempt_capture(order)
@@ -285,7 +294,7 @@ def transition_order_status(*, order_id, to_status, actor, reason=""):
 
 
 @transaction.atomic
-def _apply_transition(*, order_id, to_status, actor, reason):
+def _apply_transition(*, order_id, to_status, actor, reason, prep_minutes=None):
     """Locks the order row, validates the transition against
     ALLOWED_TRANSITIONS, updates Order.status (+ its denormalized timestamp
     field, + refund_status when refusing), and writes an OrderStatusEvent
@@ -299,6 +308,8 @@ def _apply_transition(*, order_id, to_status, actor, reason):
     order = Order.objects.select_for_update().get(pk=order_id)
 
     if order.status == to_status:
+        # Idempotent re-accept: the first accept's ready_at (and prep time)
+        # stands — a double-tap with a different button changes nothing.
         return order
 
     allowed = ALLOWED_TRANSITIONS.get(order.status, set())
@@ -315,6 +326,17 @@ def _apply_transition(*, order_id, to_status, actor, reason):
     if timestamp_field:
         setattr(order, timestamp_field, timezone.now())
         update_fields.append(timestamp_field)
+
+    ready_event = None
+    if to_status == OrderStatus.CONFIRMED:
+        # Prep time & estimated arrival: the ready-time snapshot is part of
+        # the acceptance itself, so it commits (or rolls back) with it.
+        chosen_prep = prep_minutes if prep_minutes is not None else order.restaurant.default_prep_minutes
+        order.ready_at = eta.compute_ready_at(order, chosen_prep, now=getattr(order, timestamp_field))
+        update_fields.append("ready_at")
+        ready_event = OrderReadyTimeEvent(
+            order=order, kind=ReadyTimeEventKind.ACCEPTED, actor=actor, prep_minutes=chosen_prep, ready_at=order.ready_at,
+        )
 
     if to_status == OrderStatus.CONFIRMED and order.payment_status == PaymentStatus.AUTHORIZED:
         # The restaurant has committed to the order → take the money. Only
@@ -348,6 +370,8 @@ def _apply_transition(*, order_id, to_status, actor, reason):
         update_fields.append("decline_message")
 
     order.save(update_fields=update_fields)
+    if ready_event is not None:
+        ready_event.save()
 
     if to_status == OrderStatus.DELIVERED:
         _maybe_grant_referral_reward(order.student)
@@ -676,9 +700,14 @@ def assign_order_to_driver(*, order_id, driver_id, restaurant):
         raise InvalidTransitionError(f"Order #{order.order_number} must be confirmed before it can be assigned to a driver.")
 
     driver = Driver.objects.get(pk=driver_id, restaurant=restaurant, is_active=True)
+    previous_driver_id = order.driver_id
     order.driver = driver
     order.save(update_fields=["driver"])
     realtime.notify_assignment_changed(order)
+    # Driver app "upcoming pickups" (ready time per order) — both the new
+    # and a replaced driver refetch.
+    for affected in {previous_driver_id, driver.id} - {None}:
+        transaction.on_commit(lambda affected=affected: realtime.notify_driver_upcoming_changed(affected))
     return order
 
 
@@ -694,6 +723,7 @@ def unassign_order_from_driver(*, order_id, restaurant):
         order.save(update_fields=["driver"])
         clear_driver_position_if_idle(previous_driver_id)  # privacy, see apps/core/privacy.py
         realtime.notify_assignment_changed(order)
+        transaction.on_commit(lambda: realtime.notify_driver_upcoming_changed(previous_driver_id))
     return order
 
 
@@ -763,3 +793,95 @@ def update_driver_location(*, driver, lat, lng):
     ]
     realtime.notify_driver_location(driver, order_ids, drop_points)
     return True
+
+
+# --- Prep time & estimated arrival: restaurant adjustments -----------------
+
+class ReadyTimeAdjustmentError(Exception):
+    """Maps to an HTTP status in the view (`status_code`)."""
+
+    def __init__(self, message, status_code=400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def adjust_ready_time(*, order_id, restaurant, action, delay_minutes=10, actor=OrderActor.RESTAURANT):
+    """The only place Order.ready_at changes after acceptance.
+
+    `action` = "delay" (ready_at += delay_minutes, from max(ready_at, now)
+    so delaying an already-overdue order means "delay_minutes from now") or
+    "ready_now" (ready_at = now; a no-op if it's already due — nothing is
+    logged or sent). Scoped to `restaurant` (Order.DoesNotExist → 404);
+    only while `confirmed` (400 — before accept there is no ready time,
+    after dispatch the live driver ETA owns the estimate).
+
+    Rate limits, counted from OrderReadyTimeEvent under the order row lock
+    (so two staff tabs can't race past them):
+    - at most READY_TIME_MAX_ADJUSTMENTS_PER_ORDER adjustments per order
+      (429), and a delay may not push ready_at past now + PREP_MINUTES_MAX;
+    - the student push ("new ready time") goes out at most once per
+      READY_TIME_PUSH_MIN_INTERVAL_SECONDS per order and only if the
+      student kept "Order updates" on; the WS update always goes out.
+
+    Commit-then-side-effect: the WS/push fan-out is deferred to on_commit.
+    Returns the updated order."""
+    from apps.restaurants.models import PREP_MINUTES_MAX
+
+    with transaction.atomic():
+        order = (
+            Order.objects.select_for_update(of=("self",))
+            .select_related("restaurant", "drop_point", "driver")
+            .get(pk=order_id, restaurant=restaurant)
+        )
+        if order.status != OrderStatus.CONFIRMED or order.ready_at is None:
+            raise ReadyTimeAdjustmentError("The ready time can only be changed while the order is accepted and not yet out for delivery.")
+
+        adjustments = order.ready_time_events.exclude(kind=ReadyTimeEventKind.ACCEPTED)
+        if adjustments.count() >= settings.READY_TIME_MAX_ADJUSTMENTS_PER_ORDER:
+            raise ReadyTimeAdjustmentError("This order's ready time has been changed too often.", status_code=429)
+
+        now = timezone.now()
+        previous = order.ready_at
+        if action == "ready_now":
+            if previous <= now:
+                return order
+            new_ready_at, kind = now, ReadyTimeEventKind.READY_NOW
+        elif action == "delay":
+            new_ready_at = max(previous, now) + timezone.timedelta(minutes=delay_minutes)
+            if new_ready_at > now + timezone.timedelta(minutes=PREP_MINUTES_MAX):
+                raise ReadyTimeAdjustmentError(f"Ready time can't be more than {PREP_MINUTES_MAX} minutes from now.")
+            kind = ReadyTimeEventKind.DELAYED
+        else:
+            raise ReadyTimeAdjustmentError("Unknown action.")
+
+        last_push = (
+            order.ready_time_events.filter(student_notified=True).order_by("-created_at").values_list("created_at", flat=True).first()
+        )
+        push_allowed = last_push is None or (now - last_push).total_seconds() >= settings.READY_TIME_PUSH_MIN_INTERVAL_SECONDS
+        notify_student = push_allowed and Student.objects.filter(pk=order.student_id, order_status_notifications=True).exists()
+
+        order.ready_at = new_ready_at
+        order.save(update_fields=["ready_at"])
+        OrderReadyTimeEvent.objects.create(
+            order=order, kind=kind, actor=actor, previous_ready_at=previous, ready_at=new_ready_at,
+            delay_minutes=delay_minutes if kind == ReadyTimeEventKind.DELAYED else None,
+            student_notified=notify_student,
+        )
+
+        transaction.on_commit(lambda order=order: realtime.notify_eta_changed(order))
+        if notify_student:
+            transaction.on_commit(lambda order=order: _push_ready_time(order))
+    return order
+
+
+def _push_ready_time(order):
+    """Best-effort (send_push_to_students swallows per-subscription
+    failures). Times in Europe/Berlin, like every other campus time."""
+    local = timezone.localtime
+    estimate = eta.estimated_delivery_at(order)
+    body = f"Order #{order.order_number} is now ready around {local(order.ready_at):%H:%M}"
+    if estimate:
+        body += f" · arriving ~{local(estimate):%H:%M}"
+    send_push_to_students(
+        Student.objects.filter(pk=order.student_id, order_status_notifications=True), "New ready time", body + ".",
+    )

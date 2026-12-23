@@ -1,4 +1,4 @@
-import type { Order, WhoAmI } from "./types";
+import type { Order, UpcomingPickup, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -62,6 +62,7 @@ export const api = {
     request<{ ticket: string; expires_in: number }>(token, "/api/ws-tickets/driver/", { method: "POST" }),
   whoAmI: (token: string) => request<WhoAmI>(token, "/api/driver/me/"),
   listMyOrders: (token: string) => request<Order[]>(token, "/api/driver/orders/"),
+  listUpcoming: (token: string) => request<UpcomingPickup[]>(token, "/api/driver/upcoming/"),
   markDelivered: (token: string, orderId: number) =>
     request<Order>(token, `/api/driver/orders/${orderId}/delivered/`, { method: "POST" }),
   // Backend silently no-ops (stores/broadcasts nothing) if this driver has

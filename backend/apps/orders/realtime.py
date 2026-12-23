@@ -1,6 +1,7 @@
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
+from .eta import eta_fields
 from .totals import amount_to_collect
 
 
@@ -65,6 +66,11 @@ def notify_status_changed(order):
         # always include (see Order.decline_message's docstring for the
         # bug this closes: this was never reaching the student before).
         "decline_message": order.decline_message,
+        # Prep time & estimated arrival: ready_at is set by the accept
+        # itself, estimated_delivery_at is derived (see eta.py). Only ever
+        # sent to the restaurant's and this order's own (ticket-authorized)
+        # groups.
+        **eta_fields(order),
     }
     async_to_sync(channel_layer.group_send)(
         restaurant_group_name(order.restaurant_id),
@@ -148,4 +154,34 @@ def notify_driver_location(driver, order_ids, drop_points):
     async_to_sync(channel_layer.group_send)(
         restaurant_group_name(driver.restaurant_id),
         {"type": "driver.location", "payload": payload},
+    )
+
+
+def notify_eta_changed(order):
+    """A restaurant moved ready_at ("+10 min" / "Ready now") — push the new
+    ready/arrival times to the dashboard tabs, the student's tracking
+    channel and, if one is assigned, the driver (so they know when to come).
+    Status is unchanged, so this is its own event rather than a fake
+    status_changed."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    payload = {"event": "order.eta_changed", "id": order.id, "order_number": order.order_number, **eta_fields(order)}
+    for group in (restaurant_group_name(order.restaurant_id), order_group_name(order.id)):
+        async_to_sync(channel_layer.group_send)(group, {"type": "order.eta_changed", "payload": payload})
+    if order.driver_id:
+        notify_driver_upcoming_changed(order.driver_id)
+
+
+def notify_driver_upcoming_changed(driver_id):
+    """Tell a driver app its "upcoming pickups" list (confirmed orders
+    assigned to it, with their ready times) changed — the app refetches
+    GET /api/driver/upcoming/. No order data in the payload, so nothing
+    leaks to a driver an order was just taken away from."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    async_to_sync(channel_layer.group_send)(
+        driver_group_name(driver_id),
+        {"type": "order.upcoming_changed", "payload": {"event": "order.upcoming_changed"}},
     )

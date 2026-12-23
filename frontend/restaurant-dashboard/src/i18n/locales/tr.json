@@ -445,5 +445,23 @@
       "network": "Sunucuya bağlantı yok. İnternetinizi kontrol edip tekrar deneyin.",
       "unknown": "Bir şeyler ters gitti. Lütfen tekrar deneyin."
     }
+  },
+  "prep": {
+    "acceptGroup": "Hazırlık süresiyle kabul et",
+    "acceptReadyIn": "Kabul et · hazır olacağı süre",
+    "acceptWith": "Kabul et, {{n}} dakikada hazır",
+    "minutes": "{{n}} dk",
+    "readyIn": "Hazır {{time}} · {{n}} dk sonra",
+    "readyNow": "Hazır {{time}} · şimdi",
+    "readyOverdue": "Hazır {{time}} · {{n}} dk gecikti",
+    "arriving": "Öğrenci görür: tahmini varış ~{{time}}",
+    "plusTen": "+10 dk",
+    "markReady": "Şimdi hazır",
+    "tooManyChanges": "Bu siparişin hazır olma saati çok sık değiştirildi.",
+    "settingsTitle": "Varsayılan hazırlık süresi",
+    "settingsDescription": "Sipariş kabul edilirken önceden seçilir. Her cihaz en son seçtiğiniz süreyi hatırlar.",
+    "saved": "Kaydedildi.",
+    "loadError": "Hazırlık süresi yüklenemedi.",
+    "saveError": "Kaydedilemedi. Tekrar deneyin."
   }
 }
