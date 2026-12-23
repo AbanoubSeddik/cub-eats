@@ -85,7 +85,21 @@ export function QueueScreen() {
           // fired from a different tab.
           setOrders((prev) => prev.filter((o) => o.id !== msg.id));
         } else {
-          setOrders((prev) => prev.map((o) => (o.id === msg.id ? { ...o, status: msg.status } : o)));
+          // payment_status/amount_to_collect too: the capture result after
+          // an accept arrives as a second status_changed (same status, new
+          // payment state), so a failed capture flags the card live.
+          setOrders((prev) =>
+            prev.map((o) =>
+              o.id === msg.id
+                ? {
+                    ...o,
+                    status: msg.status,
+                    ...(msg.payment_status ? { payment_status: msg.payment_status } : {}),
+                    ...(msg.amount_to_collect ? { amount_to_collect: msg.amount_to_collect } : {}),
+                  }
+                : o,
+            ),
+          );
         }
       } else if (msg.event === "order.assignment_changed") {
         // Cross-tab drag/drop sync (Stage 2) — an order dragged into or

@@ -93,9 +93,7 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
           ))}
         </ul>
 
-        <p className="text-sm text-navy/60">
-          <span className="font-semibold capitalize">{order.payment_method}</span>
-        </p>
+        <PaymentLine order={order} />
 
         {error && <p className="text-sm text-diversity-red">{error}</p>}
 
@@ -169,4 +167,36 @@ export function OrderCard({ token, order, onDelivered }: { token: string; order:
 // the backend's DeliverySlot), not the phone's own timezone.
 function formatSlotTime(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+
+// What the driver does about money at the door — the one thing on this
+// card a mistake here costs real money for (charging a student twice, or
+// handing over food unpaid).
+// Colour calls (CLAUDE.md colour rules): PAID is Navy-solid, not Healthy
+// Green (reserved for order states). A failed online payment is Diversity
+// Red: it needs destructive-level attention, because the driver must
+// collect money they'd otherwise assume was already paid.
+function PaymentLine({ order }: { order: Order }) {
+  if (order.payment_method === "online" && order.payment_status === "capture_failed") {
+    return (
+      <p role="alert" className="rounded-xl bg-diversity-red px-3 py-2 text-base font-bold text-white">
+        Payment failed — collect €{order.amount_to_collect}
+      </p>
+    );
+  }
+  if (order.payment_method === "online") {
+    return (
+      <p className="rounded-xl bg-navy px-3 py-2 text-base text-white">
+        <span className="font-extrabold tracking-wide">PAID</span>
+        <span className="font-medium"> — don't collect money</span>
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm text-navy/60">
+      <span className="font-semibold">{order.payment_method === "cash" ? "Cash" : "Card"}</span>
+      <span> · Collect </span>
+      <span className="font-semibold text-navy tabular-nums">€{order.amount_to_collect}</span>
+    </p>
+  );
 }

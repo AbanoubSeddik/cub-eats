@@ -99,7 +99,8 @@
   },
   "paymentMethod": {
     "cash": "cash",
-    "card": "card"
+    "card": "card",
+    "online": "paid in app"
   },
   "status": {
     "placed": "New",
@@ -243,7 +244,9 @@
     "orders": "Orders",
     "method": {
       "cash": "Cash",
-      "card": "Card on delivery"
+      "card": "Card on delivery",
+      "online": "Paid in app",
+      "online_capture_failed": "Paid in app — failed, collected at the door"
     },
     "driversTitle": "Drivers",
     "driversNote": "What each driver should hand over at closing (net of discounts).",
@@ -252,7 +255,9 @@
     "deliveries": "Deliveries",
     "driverColumn": {
       "cash": "Cash to collect",
-      "card": "Card on delivery"
+      "card": "Card on delivery",
+      "online": "Paid in app (not collected)",
+      "online_capture_failed": "Failed online payment — collect"
     },
     "total": "Total",
     "noDriver": "No driver",
@@ -263,7 +268,8 @@
     "max": "Longest",
     "basedOn": "Based on {{n}} orders",
     "durationMinSec": "{{min}} min {{sec}} s",
-    "durationSec": "{{sec}} s"
+    "durationSec": "{{sec}} s",
+    "notCollected": "Paid online straight to your Stripe account — drivers don't collect this."
   },
   "shareLink": {
     "title": "Share your ordering link",
@@ -300,5 +306,29 @@
     "tag_one": "Group order · {{count}} person",
     "tag_other": "Group order · {{count}} people",
     "forPerson": "for {{name}}"
+  },
+  "payment": {
+    "paid": "PAID",
+    "paidHint": "Paid in the app — don't collect money",
+    "processing": "Online payment processing…",
+    "captureFailed": "Online payment failed — collect €{{amount}} at the door",
+    "source_wa": "via WhatsApp link"
+  },
+  "onlinePayments": {
+    "title": "Online payments",
+    "intro": "Let students pay for the whole order in the app. The food money goes directly to your bank account through Stripe — CUB Eats never holds it. The service fee students pay stays the same.",
+    "setUp": "Set up online payments",
+    "continueSetup": "Continue setup",
+    "refresh": "Refresh status",
+    "incomplete": "Setup incomplete — Stripe still needs some details before students can pay online.",
+    "enabledNote": "Students can now choose “Pay now” at checkout. Stripe pays the money out to your bank automatically.",
+    "payments": "Payments",
+    "payouts": "Payouts to your bank",
+    "enabled": "Enabled",
+    "pending": "Pending",
+    "openDashboard": "Open Stripe dashboard",
+    "redirecting": "Opening Stripe…",
+    "loadError": "Couldn't load your online payment status.",
+    "actionError": "Something went wrong with Stripe. Try again."
   }
 }

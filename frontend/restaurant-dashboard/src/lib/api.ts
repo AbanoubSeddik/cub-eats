@@ -1,4 +1,4 @@
-import type { AlertSettings, Bundle, DailyReport, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
+import type { OnlinePaymentsStatus, AlertSettings, Bundle, DailyReport, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -234,4 +234,14 @@ export const api = {
     request<DeliverySlot>(token, `/api/dashboard/slots/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }),
 
   deleteSlot: (token: string, id: number) => request<void>(token, `/api/dashboard/slots/${id}/`, { method: "DELETE" }),
+
+  // Stripe Connect (Manage tab "Online payments"). Always the
+  // authenticated restaurant's own account — no id in any of these.
+  getOnlinePayments: (token: string) => request<OnlinePaymentsStatus>(token, "/api/dashboard/payments/"),
+  refreshOnlinePayments: (token: string) =>
+    request<OnlinePaymentsStatus>(token, "/api/dashboard/payments/refresh/", { method: "POST" }),
+  createOnboardingLink: (token: string) =>
+    request<{ url: string }>(token, "/api/dashboard/payments/onboarding-link/", { method: "POST" }),
+  createStripeLoginLink: (token: string) =>
+    request<{ url: string }>(token, "/api/dashboard/payments/login-link/", { method: "POST" }),
 };

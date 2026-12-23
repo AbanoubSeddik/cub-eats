@@ -1,5 +1,18 @@
 export type OrderStatus = "placed" | "confirmed" | "out_for_delivery" | "delivered" | "refused" | "cancelled" | "expired";
-export type PaymentMethod = "cash" | "card";
+// "online" = "Paid in app" (Stripe Connect — food money goes straight to
+// the restaurant's connected account; see CLAUDE.md's "Online payment").
+export type PaymentMethod = "cash" | "card" | "online";
+// Lifecycle of whatever was charged online (service fee alone, or the full
+// order for "online") — see the backend's PaymentStatus.
+export type PaymentStatus =
+  | "not_applicable"
+  | "authorized"
+  | "capture_pending"
+  | "captured"
+  | "capture_failed"
+  | "cancel_pending"
+  | "cancelled"
+  | "cancel_failed";
 export type RefundStatus = "not_applicable" | "pending" | "succeeded" | "failed";
 
 export interface OrderItem {
@@ -33,6 +46,15 @@ export interface Order {
   payment_method: PaymentMethod;
   service_fee_amount: string;
   refund_status: RefundStatus;
+  payment_status: PaymentStatus;
+  online_amount: string | null;
+  // Food after the deal — what the restaurant is owed.
+  food_net: string;
+  // What the driver collects at the door: "0.00" for a paid-in-app order,
+  // the food net again if its online capture failed.
+  amount_to_collect: string;
+  // Attribution, e.g. "wa" = arrived via the WhatsApp share link.
+  source: string;
   // The composed "{restaurant's reason} Please place a new order :)"
   // message actually shown to the student on refusal — only meaningful
   // when status is "refused" (empty string otherwise). Useful in history's
@@ -61,6 +83,15 @@ export interface Order {
   // Set when the order came from a group order (shared cart): one payer
   // (the student on this order), several contributors on the lines.
   group?: { member_count: number; host_name: string | null } | null;
+}
+
+export interface OnlinePaymentsStatus {
+  connected: boolean;
+  charges_enabled: boolean;
+  payouts_enabled: boolean;
+  details_submitted: boolean;
+  accepts_online_payment: boolean;
+  updated_at: string | null;
 }
 
 export interface TopItem {

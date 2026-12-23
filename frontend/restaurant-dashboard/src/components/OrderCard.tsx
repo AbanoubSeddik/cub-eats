@@ -5,6 +5,7 @@ import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { useEscalation } from "../context/EscalationContext";
 import { Button, Card, StatusChip } from "./ui";
+import { PaymentIndicator } from "./PaymentIndicator";
 import { formatSlot } from "../lib/slotTime";
 
 export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpdated: (order: Order) => void; onRemoved: (orderId: number) => void }) {
@@ -94,8 +95,14 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
         </p>
       )}
 
+      <PaymentIndicator order={order} />
+
       <p className="text-sm text-navy/60">
-        {t("orderCard.dropOffAndPayment", { dropOff: dropOffLabel, method: t(`paymentMethod.${order.payment_method}`) })}
+        {/* "pay X on delivery" only makes sense for cash/card — a "Paid in
+            app" order's payment state is the PaymentIndicator above. */}
+        {order.payment_method === "online"
+          ? dropOffLabel
+          : t("orderCard.dropOffAndPayment", { dropOff: dropOffLabel, method: t(`paymentMethod.${order.payment_method}`) })}
       </p>
       {/* Null for a student who hasn't set a name yet (see the backend's
           Student.name docstring) — falls back to phone-only, same as

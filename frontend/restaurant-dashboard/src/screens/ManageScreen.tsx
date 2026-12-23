@@ -15,6 +15,7 @@ import { ShareLinkCard } from "../components/ShareLinkCard";
 import { DeliverySlotsSection } from "../components/DeliverySlotsSection";
 import { Card } from "../components/ui";
 import { AlertPhoneCard } from "../components/AlertPhoneCard";
+import { OnlinePaymentsCard } from "../components/OnlinePaymentsCard";
 
 // Restaurant self-service management — deliberately scoped to this one
 // restaurant's own data (see CLAUDE.md's Current build scope: the
@@ -199,6 +200,8 @@ export function ManageScreen() {
 
       {/* Missed-order SMS escalation — right under open/closed, since both
           are "how this restaurant receives orders" settings. */}
+      <OnlinePaymentsCard />
+
       <AlertPhoneCard />
 
       <ShareLinkCard token={auth.token} />
