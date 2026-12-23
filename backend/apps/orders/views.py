@@ -4,7 +4,6 @@ from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -19,6 +18,7 @@ from apps.students.authentication import StudentTokenAuthentication
 from apps.students.permissions import IsAuthenticatedStudent
 
 from . import reports, services
+from .access import orders_visible_to_student
 from .models import Order, OrderActor, OrderItem, OrderStatus
 from .totals import price_cart
 from .serializers import (
@@ -158,14 +158,19 @@ def credit_race_response():
 
 class OrderDetailView(APIView):
     """GET /api/orders/<id>/ — status polling fallback alongside the
-    per-order WebSocket channel (e.g. for a page reload)."""
+    per-order WebSocket channel (e.g. for a page reload).
 
-    permission_classes = [AllowAny]
+    Student token required; only the order's own student or a member of the
+    group order it came from can read it (orders.access) — anyone else gets
+    404, so sequential ids can't be walked to read other students' drop-off
+    addresses/notes."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
 
     def get(self, request, order_id):
-        try:
-            order = Order.objects.get(pk=order_id)
-        except Order.DoesNotExist:
+        order = orders_visible_to_student(request.user.pk).filter(pk=order_id).first()
+        if order is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(OrderDetailSerializer(order).data)
 
