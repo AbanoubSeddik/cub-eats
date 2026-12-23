@@ -7,10 +7,12 @@ import type {
   OtpVerifyResponse,
   PaymentConfigResponse,
   PushConfigResponse,
+  RestaurantBySlug,
   RestaurantMenu,
   RestaurantSummary,
   StudentProfile,
   StudentProfileUpdate,
+  StudentStats,
 } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
@@ -74,6 +76,10 @@ export const api = {
   listRestaurants: () => request<RestaurantSummary[]>("/api/restaurants/"),
   getRestaurantMenu: (restaurantId: number) => request<RestaurantMenu>(`/api/restaurants/${restaurantId}/menu/`),
 
+  // Share-link lookup for /r/:slug (see RestaurantLinkScreen). 404 = unknown slug.
+  getRestaurantBySlug: (slug: string) =>
+    request<RestaurantBySlug>(`/api/restaurants/by-slug/${encodeURIComponent(slug)}/`),
+
   // Lightweight config-style endpoint (same pattern as getPaymentConfig) so
   // CartScreen/CheckoutScreen can show the live food discount without
   // fetching the whole menu, which they don't otherwise need.
@@ -96,6 +102,14 @@ export const api = {
     request<CreatePaymentIntentResponse>("/api/payments/create-intent/", { method: "POST" }),
 
   getPaymentConfig: (token: string) => request<PaymentConfigResponse>("/api/payments/config/", { headers: authHeader(token) }),
+
+  // Always explicit about the period (the backend would default to the
+  // current year, but the Stats screen owns which period is shown).
+  getStudentStats: (token: string, period: { year: number } | "all") =>
+    request<StudentStats>(
+      `/api/students/me/stats/${period === "all" ? "?period=all" : `?year=${period.year}`}`,
+      { headers: authHeader(token) },
+    ),
 
   getStudentProfile: (token: string) => request<StudentProfile>("/api/students/me/", { headers: authHeader(token) }),
 

@@ -184,6 +184,14 @@ ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS = env.int("ORDER_EXPIRY_SWEEP_INTERVAL_SECON
 # without a code change.
 ANALYTICS_TOP_ITEMS_WINDOW_DAYS = env.int("ANALYTICS_TOP_ITEMS_WINDOW_DAYS", default=30)
 
+# Public origin of the student app — used to build each restaurant's
+# "Order on CUB Eats" share link (<this>/r/<slug>, see CLAUDE.md's
+# "Restaurant share link" section), returned to the dashboard by
+# GET /api/dashboard/me/ so the frontend never hardcodes it. Must be the
+# URL students actually open (the real deployed domain in production, a
+# tunnel hostname when testing on phones); trailing slash is tolerated.
+STUDENT_APP_BASE_URL = env("STUDENT_APP_BASE_URL", default="http://localhost:5173").rstrip("/")
+
 # --- Custom student location (see CLAUDE.md's "Custom student location"
 # section) — un-defers the original "no free-text other address" MVP
 # decision. CAMPUS_CENTER_LAT/LNG default to the same point already

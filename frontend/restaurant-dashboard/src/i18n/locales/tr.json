@@ -192,5 +192,15 @@
     "updateError": "Kombi güncellenemedi. Tekrar deneyin.",
     "removeError": "Kombi kaldırılamadı. Tekrar deneyin.",
     "availableLabel": "{{name}} mevcut"
+  },
+  "shareLink": {
+    "title": "Sipariş bağlantınızı paylaşın",
+    "hint": "WhatsApp grubunuzda paylaşın — öğrenciler dokununca doğrudan CUB Eats'teki menünüze gider.",
+    "linkLabel": "Bağlantınız",
+    "copy": "Bağlantıyı kopyala",
+    "copied": "Kopyalandı!",
+    "shareWhatsApp": "WhatsApp'ta paylaş",
+    "loadError": "Bağlantı yüklenemedi.",
+    "message": "{{name}} siparişini artık CUB Eats'ten ver: menüye göz at, teslimat noktanı seç ve siparişini canlı takip et.\n{{url}}"
   }
 }

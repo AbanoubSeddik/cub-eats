@@ -23,6 +23,7 @@ from .serializers import (
     DriverSerializer,
     DriverWriteSerializer,
     MenuItemSerializer,
+    RestaurantBySlugSerializer,
     RestaurantListSerializer,
     RestaurantMenuSerializer,
     get_active_deal,
@@ -68,6 +69,27 @@ class RestaurantMenuView(RetrieveAPIView):
     permission_classes = [AllowAny]
     serializer_class = RestaurantMenuSerializer
     queryset = Restaurant.objects.all().prefetch_related("menu_items")
+
+
+class RestaurantBySlugView(RetrieveAPIView):
+    """GET /api/restaurants/by-slug/<slug>/ — resolves the public share
+    link (/r/<slug> in the student app, see CLAUDE.md's "Restaurant share
+    link") to a restaurant. Same exposure as RestaurantListView /
+    RestaurantMenuView above (AllowAny, read-only, public fields only) —
+    deliberately not widened: closed restaurants resolve too (is_active is
+    in the payload, the student app shows a friendly "closed right now"
+    state), unknown slugs are a plain 404. Lookup is case-insensitive in
+    effect — slugs are always stored lowercase, and a hand-typed
+    "/r/Wok-This-Way" from a WhatsApp message should still land."""
+
+    permission_classes = [AllowAny]
+    serializer_class = RestaurantBySlugSerializer
+    queryset = Restaurant.objects.all()
+    lookup_field = "slug"
+
+    def get_object(self):
+        self.kwargs["slug"] = self.kwargs["slug"].lower()
+        return super().get_object()
 
 
 class DashboardMenuItemsView(APIView):

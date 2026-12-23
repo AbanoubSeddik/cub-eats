@@ -195,3 +195,29 @@ export interface StudentProfileUpdate {
 export interface PushConfigResponse {
   public_key: string;
 }
+
+// GET /api/restaurants/by-slug/<slug>/ — resolves a restaurant's public
+// share link (/r/<slug>, posted in its WhatsApp group). Same public fields
+// as RestaurantSummary plus the slug itself.
+export interface RestaurantBySlug extends RestaurantSummary {
+  slug: string;
+}
+
+// GET /api/students/me/stats/ — see apps/orders/stats.py. Delivered orders
+// only; money fields are decimal strings (same as every price in this API).
+// Shaped to be reused as-is by a future year-end "CUB Eats Wrapped".
+export type StatsPeriod = { kind: "year"; year: number } | { kind: "all"; year: null };
+
+export interface StudentStats {
+  period: StatsPeriod;
+  delivered_orders: number;
+  spent: { food_net: string; service_fees: string; total: string; currency: string };
+  favourite_restaurant: { id: number; name: string; slug: string; orders: number } | null;
+  top_dishes: { name: string; quantity: number; orders: number }[];
+  most_common_hour: { hour: number; orders: number } | null;
+  // ISO weekday: 1 = Monday … 7 = Sunday
+  most_common_weekday: { weekday: number; orders: number } | null;
+  drop_offs: { kind: "college" | "custom"; label: string; color: string | null; orders: number }[];
+  first_order_at: string | null;
+  longest_weekly_streak: number;
+}

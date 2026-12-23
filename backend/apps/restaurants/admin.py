@@ -31,8 +31,14 @@ def regenerate_dashboard_token(modeladmin, request, queryset):
 
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_active", image_preview, "dashboard_token")
+    list_display = ("name", "slug", "is_active", image_preview, "dashboard_token")
     readonly_fields = ("dashboard_token", image_preview)
+    # Pre-fills the share-link slug from the name while *creating* a
+    # restaurant (Django only prepopulates on add, never on change — which
+    # matches the model's "never silently re-slug a renamed restaurant"
+    # rule). Leaving it blank also works: Restaurant.save() generates one.
+    prepopulated_fields = {"slug": ("name",)}
+    search_fields = ("name", "slug")
     inlines = [MenuItemInline]
     actions = [regenerate_dashboard_token]
 
