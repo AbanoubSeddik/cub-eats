@@ -177,7 +177,7 @@ function formatSlotTime(iso: string): string {
 // Red: it needs destructive-level attention, because the driver must
 // collect money they'd otherwise assume was already paid.
 function PaymentLine({ order }: { order: Order }) {
-  if (order.payment_method === "online" && order.payment_status === "capture_failed") {
+  if (order.payment_method === "online" && (order.payment_status === "capture_failed" || order.payment_status === "capture_review")) {
     return (
       <p role="alert" className="rounded-xl bg-diversity-red px-3 py-2 text-base font-bold text-white">
         Payment failed — collect €{order.amount_to_collect}

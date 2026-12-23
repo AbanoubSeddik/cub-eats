@@ -5,7 +5,7 @@ import { Elements } from "@stripe/react-stripe-js";
 import { useCart, cartLineId } from "../context/CartContext";
 import { locationColor, locationLabel, useDeliveryLocation } from "../context/LocationContext";
 import { useAuth } from "../context/AuthContext";
-import { api, ApiError } from "../lib/api";
+import { api, friendlyCheckoutError } from "../lib/api";
 import { computeDiscountCents, formatCents } from "../lib/money";
 import type { PaymentMethod } from "../lib/types";
 import { PaymentStep } from "../components/PaymentStep";
@@ -191,7 +191,7 @@ export function CheckoutScreen() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof ApiError ? err.detail : "Couldn't start payment. Try again.");
+        setError(friendlyCheckoutError(err, "Couldn't start payment. Try again."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -272,7 +272,7 @@ export function CheckoutScreen() {
     try {
       await placeOrder(undefined);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Couldn't place the order. Try again.");
+      setError(friendlyCheckoutError(err, "Couldn't place the order. Try again."));
       setLoading(false);
     }
   };

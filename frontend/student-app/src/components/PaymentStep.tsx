@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { ApiError } from "../lib/api";
+import { ApiError, friendlyCheckoutError } from "../lib/api";
 import { Button } from "./ui";
 
 // Stripe.js confirms the PaymentIntent in place. Every intent is created
@@ -55,7 +55,11 @@ export function PaymentStep({
       // a decline. The server releases the authorization on every such
       // failure, so say exactly that rather than anything that reads like
       // a declined card or a lost payment.
-      const detail = err instanceof ApiError ? err.detail : "please try again";
+      if (err instanceof ApiError && err.status === 429) {
+        onPlacementFailed(`${friendlyCheckoutError(err, "")} Nothing was charged — the hold on your card has been released.`);
+        return;
+      }
+      const detail = err instanceof ApiError ? friendlyCheckoutError(err, "please try again") : "please try again";
       onPlacementFailed(`We couldn't place the order (${detail}). Nothing was charged — the hold on your card has been released.`);
     }
   };

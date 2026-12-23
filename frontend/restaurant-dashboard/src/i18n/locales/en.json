@@ -312,6 +312,7 @@
     "paidHint": "Paid in the app — don't collect money",
     "processing": "Online payment processing…",
     "captureFailed": "Online payment failed — collect €{{amount}} at the door",
+    "captureReview": "Online payment went through late — still collect €{{amount}} at the door; CUB Eats will refund the online charge",
     "source_wa": "via WhatsApp link"
   },
   "onlinePayments": {

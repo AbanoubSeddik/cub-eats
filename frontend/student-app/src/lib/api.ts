@@ -26,12 +26,44 @@ export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8
 export class ApiError extends Error {
   status: number;
   detail: string;
+  // Stable machine-readable error code from the backend (e.g.
+  // "payment_already_used", "total_changed"), when it sends one.
+  code: string | null;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, code: string | null = null) {
     super(detail);
     this.status = status;
     this.detail = detail;
+    this.code = code;
   }
+}
+
+// Friendly copy for checkout/payment failures. The backend's own `detail`
+// is already user-facing (never provider text), but a few statuses deserve
+// clearer wording than a raw validation message.
+export function friendlyCheckoutError(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiError)) return fallback;
+  if (err.status === 429) return "Too many payment attempts — please wait a few minutes and try again.";
+  if (err.status === 502 || err.code === "payment_provider_error") {
+    return "We couldn't reach the payment provider. Nothing was charged — please try again in a moment.";
+  }
+  if (err.code === "total_changed") return "Prices changed while you were paying — nothing was charged. Please review your order and pay again.";
+  if (err.code === "payment_already_used") return "This payment was already used for an order. Check your order history.";
+  if (err.status === 409) return err.detail || "Something changed while you were checking out — please try again.";
+  if (err.status === 400) {
+    return err.detail ? `Please check your order: ${err.detail}` : "Please check your order and try again.";
+  }
+  return err.detail || fallback;
+}
+
+function firstMessage(value: unknown, depth = 0): string | null {
+  if (typeof value === "string") return value;
+  if (depth > 4 || value === null || typeof value !== "object") return null;
+  for (const inner of Array.isArray(value) ? value : Object.values(value)) {
+    const found = firstMessage(inner, depth + 1);
+    if (found) return found;
+  }
+  return null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -45,8 +77,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let detail = response.statusText;
+    let code: string | null = null;
     try {
       const body = await response.json();
+      if (typeof body.code === "string") code = body.code;
       if (typeof body.detail === "string") {
         detail = body.detail;
       } else {
@@ -57,13 +91,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         // (see CheckoutScreen/PaymentStep's custom-location bug) even
         // though nothing about the payment itself had failed — pull the
         // first real message out instead.
-        const firstValue = Object.values(body)[0];
-        detail = Array.isArray(firstValue) && typeof firstValue[0] === "string" ? firstValue[0] : JSON.stringify(body);
+        // Nested errors (e.g. items[3].quantity) come as objects/arrays of
+        // objects: dig for the first string instead of dumping JSON.
+        detail = firstMessage(body) ?? "Please check your order and try again.";
       }
     } catch {
       // response had no JSON body
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, detail, code);
   }
 
   if (response.status === 204) {

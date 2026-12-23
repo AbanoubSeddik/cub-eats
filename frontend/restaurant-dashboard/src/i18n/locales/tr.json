@@ -312,6 +312,7 @@
     "paidHint": "Uygulamada ödendi — para almayın",
     "processing": "Online ödeme işleniyor…",
     "captureFailed": "Online ödeme başarısız — kapıda €{{amount}} tahsil edin",
+    "captureReview": "Online ödeme geç gerçekleşti — yine de kapıda €{{amount}} tahsil edin; CUB Eats online ödemeyi iade edecek",
     "source_wa": "WhatsApp bağlantısıyla"
   },
   "onlinePayments": {
