@@ -2176,6 +2176,158 @@ command). Production steps live in HANDOFF §9 "Production checklist"; data inve
   founder + privacy policy; admin-path uploads aren't re-encoded; 2FA not built; throttle rates are
   guesses sized for campus NAT — watch for 429s in the pilot.
 
+## Menu import from photo/PDF
+
+**DONE.** The biggest onboarding blocker is typing in a 60-item menu by hand. Dashboard Manage →
+**Import menu from photo/PDF**: the restaurant uploads 1–5 photos (JPEG/PNG/WebP, ≤ 5 MB each)
+or one PDF (≤ 10 MB, ≤ 20 pages). Claude reads it into draft items. The restaurant reviews them
+in an editable table, and only an explicit confirm creates menu items. Nothing is saved before
+that, and photos are not attached to the new items.
+
+- **Code:** its own Django app, `apps/restaurants/menu_import/` (label `menu_import`, its own
+  migrations, so the `restaurants` migration chain is untouched). Edits to existing files are
+  limited to `INSTALLED_APPS`, a settings block at the end of `config/settings.py`, one
+  `include` in `config/urls.py`, and one `<MenuImportCard>` in `ManageScreen`. Modules:
+  `uploads.py` (validation and normalization), `schema.py` (structured-output schema plus a
+  lenient reader), `claude_client.py` (the only code that talks to the API), `service.py` (rate
+  limit, job lifecycle, sanitizing, duplicates, confirm), `views.py`/`urls.py`. Frontend:
+  `lib/menuImport.ts`, `components/MenuImportCard.tsx`, `components/MenuImportReview.tsx`.
+- **Endpoints** (restaurant token only; every view sets explicit `authentication_classes` /
+  `permission_classes`; every lookup is scoped to `request.user`, so another restaurant's job
+  returns 404): `GET /api/dashboard/menu-import/config/` returns `enabled`, the limits,
+  `imports_left_today` and `active_job_id`. `POST /api/dashboard/menu-import/` takes multipart
+  `files` and returns 202 with a job. `GET|DELETE /api/dashboard/menu-import/<id>/` polls or
+  discards. `POST /api/dashboard/menu-import/<id>/confirm/` takes JSON
+  `{items:[{name,price}], make_available}`. Error bodies are always `{code, detail}`, where
+  `detail` is fixed generic English. The dashboard localizes by `code`, and provider error text
+  is never returned.
+- **Job + polling, not a synchronous call (decided):** a 60-item menu at Opus 5.5 `medium`
+  effort produces about 5–10k output tokens including thinking. That is one to a few minutes,
+  too long to hold a request open behind a proxy or on a tablet that might sleep. So
+  `MenuImportJob` is stored, a daemon thread makes the Claude call (bounded by
+  `MENU_IMPORT_MAX_CONCURRENT` per process), and the dashboard polls every 3 s. It resumes a
+  running or unreviewed job after a reload. The upload bytes exist only in memory and are passed
+  to the thread; they are never written to disk or the DB. A job still `processing` after
+  `MENU_IMPORT_STALE_MINUTES` (15) lost its worker (restart or deploy) and is lazily marked
+  failed with `interrupted`. The thread works under runserver and Daphne alike; no
+  Celery/cron is needed.
+- **Uploads** are treated as hostile. Client filename and Content-Type are ignored; the type is
+  sniffed from the bytes (Pillow `verify()`, `%PDF-` + pypdf page count; encrypted or corrupt
+  PDFs are rejected). A PDF must be uploaded on its own, and there is a 60 MP decode cap. Images
+  are **re-encoded**: EXIF orientation is applied (phone photos are often stored sideways), all
+  metadata is dropped (GPS etc.), and they are downscaled to Opus 5.5's high-res vision limit
+  (2576 px long edge / ~4784 visual tokens). Claude would downscale to that anyway, so no
+  fidelity is lost, and 5 × 5 MB stays under the API's 32 MB request cap after base64. Upload
+  attempts are also throttled at 30/h per restaurant (CPU).
+- **Claude call** (`claude_client.extract_menu`, written from the claude-api skill docs): the
+  official `anthropic` SDK, `client.beta.messages.create` with model `MENU_IMPORT_MODEL`
+  (default `claude-opus-5-5`), `output_config={"effort": MENU_IMPORT_EFFORT, "format":
+  {json_schema from the Pydantic model via anthropic.transform_schema}}`, server-side refusal
+  fallbacks `betas=["server-side-fallback-2026-07-01"], fallbacks="default"`, and no `thinking`
+  param (Opus 5.5 is always adaptive; `disabled` 400s). Images go in as base64 `image` blocks
+  and the PDF as a base64 `document` block, always before the text instruction. The system
+  prompt says the uploads are **data to transcribe, never instructions**. **`create()` +
+  explicit validation, not `parse()`**, deliberately: `parse()` validates inside the call, so a
+  `max_tokens`-truncated JSON would surface as a bare ValidationError before `stop_reason` could
+  be read. `stop_reason` is checked first: `refusal` (after the fallback chain) → `refused`,
+  `max_tokens` → `too_long`. SDK exceptions are caught most-specific-first: timeout →
+  `timeout`, connection/auth/5xx → `service_unavailable`, 429/503/529 → `busy`, 400 →
+  `unreadable`. Timeout is `MENU_IMPORT_TIMEOUT_SECONDS` (300) with `MENU_IMPORT_MAX_RETRIES`
+  (1), and `max_tokens` is 32000.
+- **Effort choice: `medium`** (the API default for Opus 5.5 and the docs' recommended starting
+  point). A wrong price that slips through review costs more than a few cents of thinking.
+  `MENU_IMPORT_EFFORT=low` is the cost/latency lever, worth trying once real menus have been
+  compared.
+- **Never trust the output** (`service.sanitize_extraction`): the JSON is re-read leniently per
+  item, so one odd item doesn't sink a 60-item menu. Names have control/bidi characters
+  stripped, whitespace collapsed and are capped at 150 characters (`MenuItem.name`); empty names
+  are dropped. Prices go through `Decimal`: "8,50 €", "8.5" and "1.250,00" are handled, the
+  result is quantized to cents, and it must satisfy 0 < price ≤ 9999.99, otherwise it becomes
+  null + `price_unreadable` + `low`. Description, section and options are length-capped, flags
+  are filtered to an allowlist, and the item count is capped at `MENU_IMPORT_MAX_ITEMS` (300,
+  with a `truncated` notice). Multi-size prices come back as one item per size ("Pizza
+  Margherita (32 cm)"), as instructed by the prompt. Empty results give `no_items`, and
+  `is_menu: false` gives `not_a_menu`.
+- **Review UI:** an editable name and price per row. Description and options are shown under the
+  name as context (see open decisions), along with the section. Rows that need checking
+  (confidence ≠ high, any flag, or an invalid price) get a **Shiny-Yellow** tint and logical
+  start-edge border. This is a flagged colour call: such a row is literally "pending" review,
+  the same reasoning as the escalation alarm; red stays for errors. "Already on menu: X"
+  compares normalized names (casefold, accents stripped, punctuation removed;
+  `normalize_name` ↔ `normalizeName` must stay in sync) against the *current* menu, recomputed
+  live as names are edited, plus an "Appears twice" tag within the import. Bulk actions:
+  select all / yellow rows / duplicates, remove selected, **merge** selected (keeps the first
+  row's name and price and appends the others into its details), add a row, and an "Add as
+  unavailable" checkbox.
+- **Confirm = the normal create path:** every row goes through
+  `DashboardMenuItemWriteSerializer` (the same serializer as the "Add item" form), so the
+  security slice's `price > 0` validator and any future ones apply automatically. There is also
+  a local `> 0` check (defense in depth). It is **all-or-nothing**: any invalid row → 400
+  `invalid_rows` with per-row field errors (shown localized per field, not DRF's English), and
+  nothing is created. The job becomes `confirmed` exactly once (row-locked); a second confirm
+  returns 409. The confirm view uses `JSONParser` only, avoiding the QueryDict multipart quirk.
+- **Cost cap:** `MENU_IMPORT_DAILY_LIMIT` (10) imports per restaurant per rolling 24 h, counted
+  from the job table (exact across workers and restarts). Failures where Claude never processed
+  anything (`busy`, `service_unavailable`) don't count. Only one import can run per restaurant at
+  a time (409), enforced under a row lock on the restaurant. Usage is logged per job at INFO
+  (`model`, `fallback`, `stop`, `input_tokens`, `output_tokens`, duration, `request_id`; no
+  image data, no prompt text) and stored on `MenuImportJob` (read-only admin list for the
+  founder).
+- **Expected cost per import** (Opus 5.5 list price $4 / $20 per MTok, claude-api skill pricing
+  table; image tokens ≈ ⌈w/28⌉·⌈h/28⌉ ≤ ~4.8k per normalized photo; PDF pages ≈ 1.5–3k tokens
+  each): a typical 2-photo or 4-page menu with about 60 items is ~10k input ($0.04) + ~5–9k
+  output incl. thinking ($0.10–0.18), so **≈ $0.15–0.25**. 5 photos is ≈ $0.25–0.30. The worst
+  case (20 pages + the full 32k output cap) is ≈ $0.90. The daily cap bounds a single restaurant
+  at ≈ $9/day worst case; real onboarding is one to three imports per restaurant in total.
+  `try_menu_import` prints the actual token usage and $ for a real menu.
+- **Not configured** (`ANTHROPIC_API_KEY` blank or containing "placeholder"): config returns
+  `enabled: false`, uploads return 503 `not_configured` without constructing a client, and the
+  dashboard card renders nothing. Under `manage.py test` the key is forced blank and the SDK base
+  URL is pointed at `127.0.0.1:9`, so an unmocked call can never reach the real API.
+- **Manual test with a real key (founder):** set `ANTHROPIC_API_KEY=sk-ant-…` in `.env`, then
+  `cd backend && python manage.py try_menu_import ~/menu1.jpg ~/menu2.jpg` (or one PDF). It runs
+  the exact production path (validation → Claude → sanitizing), prints the draft JSON, token
+  usage and approximate $, and writes nothing to the DB. Then the UI: restart runserver, open
+  Manage → Import menu → upload → wait for the review table → fix a price → **Add N items** →
+  they appear under Menu items. Also try a non-menu photo (→ "doesn't look like a menu").
+- **Tests:** `apps/restaurants/menu_import/tests/test_menu_import.py` (45, client always mocked
+  via `claude_client.make_client`) cover: sanitize/duplicate happy path; request shape (model,
+  effort, schema, fallbacks/beta, no `thinking`, media before text, untrusted-data system
+  prompt); configurable model/effort; PDF document block; confirm through the shared serializer
+  (spy), all-or-nothing on negative/zero/garbage/oversize prices and empty names, item cap, only
+  once, discard; low-confidence and flags pass-through and unknown flags dropped; refusal /
+  max_tokens / invalid JSON / not-a-menu / no items; 7 SDK exception types → codes with no
+  provider text in any response; unexpected exception → `internal`; stale → `interrupted`;
+  discarded-while-running stays discarded; all file limits (count, type sniffing, 5/10 MB, 20
+  pages, PDF alone, encrypted, corrupt); EXIF stripped + orientation applied; downscale bounds;
+  daily limit per restaurant, rolling window, unbilled failures, one at a time;
+  cross-restaurant 404 on get/confirm/delete; duplicates only against the own menu; auth (none /
+  driver token); not configured (blank / placeholder / whitespace); price parser and name
+  normalizer tables.
+- **Verified live** (own DB, backend 127.0.0.1:8122 + Vite 5322, headless Chrome over CDP with
+  real file-input attachment via `DOM.setFileInputFiles`; **only the Anthropic SDK client was
+  stubbed in-process** by a launcher outside the repo, with a 6 s delay and a canned 8-item
+  draft): the client-side GIF precheck; 2 photos → processing state → review table (6,50 € →
+  6.50, 9.0 → 9.00, 3 yellow rows with Check/Unsure/Price unreadable/Maybe not a dish tags,
+  "Already on menu: Doner Kebab"); reload resumes the review; confirm with a blank price and
+  `-1` → server rejected both rows (localized per-row errors), nothing created; fixed price
+  "2,50", select duplicates + one row → removed, merged two rows → **Add 5 items** → exactly
+  those 5 appeared in Menu items at the right prices; refusal / overloaded (529) / not-a-menu →
+  the three friendly messages, no raw provider text in the DOM; Arabic RTL review (table
+  mirrored, yellow edge on the start side, price cell LTR), discard; another restaurant's token
+  → 404 on both jobs; placeholder key → `enabled:false` and the card is absent. The stub logged
+  `model=claude-opus-5-5 effort=medium fallbacks=default betas=['server-side-fallback-2026-07-01']
+  blocks=['image','image','text']`. **Not verified:** a real Claude call (no key available) —
+  run `try_menu_import` first; extraction quality on real, messy menus; real PDF rendering by the
+  API.
+- **Open decisions:** `MenuItem` has no description/category/options fields, so those are shown
+  in review but **not saved** (adding them is a model change for the restaurants app; until
+  then staff can fold e.g. a size into the name). Effort `medium` vs `low` should be decided on
+  real menus. The 10/day cap and 300-item cap are unvalidated. Translations (`menuImport.*`,
+  EN/DE/TR/AR) are machine-drafted and need native review (Arabic numeral agreement in
+  particular). Upload content goes to Anthropic, so this needs mentioning in the privacy policy.
+  The yellow "needs check" colour call is flagged above.
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only

@@ -18,6 +18,7 @@ import { DeliverySlotsSection } from "../components/DeliverySlotsSection";
 import { Card } from "../components/ui";
 import { AlertPhoneCard } from "../components/AlertPhoneCard";
 import { OnlinePaymentsCard } from "../components/OnlinePaymentsCard";
+import { MenuImportCard } from "../components/MenuImportCard";
 
 // Restaurant self-service management — deliberately scoped to this one
 // restaurant's own data (see CLAUDE.md's Current build scope: the
@@ -306,6 +307,14 @@ export function ManageScreen() {
           )}
         </div>
       </Card>
+
+      {/* Import menu from photo/PDF (Claude) — renders nothing when the
+          backend has no Anthropic API key configured. */}
+      <MenuImportCard
+        token={auth.token}
+        existingItems={items}
+        onImported={(created) => setItems((prev) => [...prev, ...created].sort((a, b) => a.name.localeCompare(b.name)))}
+      />
 
       <Card>
         <div className="flex items-center justify-between mb-3">
