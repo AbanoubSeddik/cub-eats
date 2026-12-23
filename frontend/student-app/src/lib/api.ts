@@ -34,6 +34,24 @@ export class ApiError extends Error {
   }
 }
 
+// Session-ended hook (security hardening H4): student sessions now expire
+// server-side (sliding 30 days) and can be revoked by logout, so any
+// authenticated call can come back 401. AuthProvider registers a handler
+// that drops the stored login, and RequireAuth then bounces to /login. The
+// handler gets the *token that was rejected*, so a slow request made with
+// an old token can never log out a newer session.
+type UnauthorizedHandler = (rejectedToken: string) => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
+  unauthorizedHandler = handler;
+}
+
+function bearerTokenOf(init?: RequestInit): string | null {
+  const value = new Headers(init?.headers).get("Authorization");
+  return value?.startsWith("Bearer ") ? value.slice("Bearer ".length) : null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -42,6 +60,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
+
+  if (response.status === 401) {
+    const rejected = bearerTokenOf(init);
+    if (rejected) unauthorizedHandler?.(rejected);
+  }
 
   if (!response.ok) {
     let detail = response.statusText;
@@ -114,6 +137,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ phone_number: phoneNumber, code, referral_code: referralCode ?? "" }),
     }),
+
+  // Ends this device's session server-side (deletes the StudentSession
+  // row). AuthContext.logout calls it best-effort after clearing local
+  // state, so logging out still works offline.
+  logout: (token: string) => request<void>("/api/auth/logout/", { method: "POST", headers: authHeader(token) }),
 
   // Server prices the charge (never a client amount): mode "service_fee"
   // (cash/card on delivery) or "pay_now" (food + fee, needs the cart).

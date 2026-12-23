@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.students.models import Student
 from apps.students.push import send_push_to_students
 
+from .announcements import try_consume_announcement
 from .authentication import DashboardTokenAuthentication
 from .models import Bundle, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
@@ -302,12 +303,13 @@ class DashboardDealsView(APIView):
 
     Optional: pass `announce: true` to also broadcast a push about the new
     Happy Hour, gated on promotional_notifications same as every other
-    promotional push in this app. Deliberately NOT throttled — flagged
-    choice, unchanged from before: a deal is naturally rate-limited already
-    by the one-active-deal-at-a-time rule (see Deal's docstring), so
-    spamming announcements would require actually creating and deleting
-    real deals over and over, a much higher-friction abuse path than the
-    old rush-hour single-tap nudge ever was.
+    promotional push in this app. Limited to DEAL_ANNOUNCEMENTS_PER_DAY
+    announcement pushes per restaurant per rolling 24h (security audit M7
+    — the earlier "the one-active-deal rule already rate-limits it" theory
+    didn't hold: non-overlapping deals can be created back to back). Over
+    the limit the deal still saves; the push is skipped and the response
+    carries `announcement_skipped: true` + `announcement_skipped_reason`.
+    See apps/restaurants/announcements.py.
     """
 
     authentication_classes = [DashboardTokenAuthentication]
@@ -329,7 +331,16 @@ class DashboardDealsView(APIView):
             # this specific wording is the point of the feature.
             window = _format_happy_hour_window(deal.starts_at, deal.ends_at)
             body = f"Between {window}: {_discount_label(deal)}!"
-            response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: Happy Hour!", body)
+            if try_consume_announcement(request.user.pk):
+                response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: Happy Hour!", body)
+            else:
+                response_data["announced_to"] = 0
+                response_data["announcement_skipped"] = True
+                response_data["announcement_limit_per_day"] = settings.DEAL_ANNOUNCEMENTS_PER_DAY
+                response_data["announcement_skipped_reason"] = (
+                    f"Deal saved, but not announced: at most {settings.DEAL_ANNOUNCEMENTS_PER_DAY} "
+                    "Happy Hour announcements per 24 hours."
+                )
 
         return Response(response_data, status=status.HTTP_201_CREATED)
 

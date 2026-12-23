@@ -143,6 +143,7 @@
     "starts": "Başlangıç",
     "ends": "Bitiş",
     "announce": "Bu Happy Hour'u push bildirimiyle duyur",
+    "announceSkipped": "Happy Hour kaydedildi ancak duyurulmadı: 24 saatte en fazla {{n}} push duyurusu gönderebilirsiniz.",
     "saveError": "Happy Hour kaydedilemedi. Tekrar deneyin."
   },
   "dealRow": {

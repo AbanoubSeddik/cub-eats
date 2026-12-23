@@ -143,6 +143,7 @@
     "starts": "Beginnt",
     "ends": "Endet",
     "announce": "Diese Happy Hour per Push ankündigen",
+    "announceSkipped": "Happy Hour gespeichert, aber nicht angekündigt: Es sind höchstens {{n}} Push-Ankündigungen pro 24 Stunden möglich.",
     "saveError": "Happy Hour konnte nicht gespeichert werden. Bitte erneut versuchen."
   },
   "dealRow": {

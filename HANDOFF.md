@@ -189,7 +189,7 @@ real-context permission prompt.
 
 ### Backend highlights
 Order placement (Stripe verified server-side, replay-protected), state machine + audit log, refund
-pipeline, WS fan-out, rate limiting (OTP 3/h per phone, orders 10/h per student), Web Push sender,
+pipeline, WS fan-out, rate limiting (OTP 3/h per *normalized* phone + 10/h per IP + global daily SMS cap, verify-otp 10/h per phone/IP, orders 10/h per student), expiring hashed student sessions + logout, Web Push sender (push-service host allowlist),
 auto-expiry sweep, Django admin for all models (with refund-status and cancel/refuse-count columns
 for manual fraud visibility).
 
@@ -347,6 +347,26 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
    bug class in production would need this recovery.)
 7. **Native-speaker review** of the DE/TR/AR translations before restaurant staff see them.
 8. **Image rights:** Google-sourced imagery was knowingly approved; revisit before scale.
+
+### Security hardening: student auth/SMS/push — founder actions
+Code side is done (see `CLAUDE.md` "Security hardening: student auth/SMS/push"): E.164
+normalization + DE-only allowlist for OTP and `alert_phone`, per-phone/per-IP/global-daily OTP
+limits, verify-otp throttle, generic Twilio errors, hashed + expiring student sessions with real
+logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announcement limit.
+**Do these in the Twilio console before topping up credit** — code limits are only one layer:
+1. **Verify → Services → (CUB Eats) → Fraud Guard:** enable (Standard or higher). Blocks SMS
+   pumping patterns on Twilio's side, free.
+2. **Verify service → Geo permissions** (and **Messaging → Settings → Geo permissions** for the
+   escalation SMS sender): allow **Germany only**, disable every other country. Must match
+   `OTP_ALLOWED_COUNTRY_CODES` / `ALERT_PHONE_ALLOWED_COUNTRY_CODES` if those are ever widened.
+3. **Verify service → Rate limits:** optionally add a per-phone-number rate limit as a backstop.
+4. **Billing → Usage triggers / alerts:** add a daily and a monthly spend alert (e.g. €5/day,
+   €30/month) emailing the founder; consider disabling **auto-recharge** during the pilot so a
+   leak is capped at the current balance.
+5. Behind a reverse proxy/load balancer in production, set **`TRUSTED_PROXY_COUNT`** to its depth,
+   otherwise all students share one per-IP OTP bucket.
+6. After deploy, run `python manage.py report_duplicate_students` and merge any reported
+   duplicates by hand (report only — it never merges).
 
 ### Deliberate gaps / flagged decisions
 - A referral **credit is not restored** if the order it covered is later cancelled.

@@ -32,12 +32,16 @@ export function OtpLogin() {
   const [needsName, setNeedsName] = useState(false);
   const [name, setName] = useState("");
 
-  const phoneValid = /^\+\d{8,15}$/.test(phone.trim());
+  // Loose client-side shape check only — the server normalizes any common
+  // formatting ("+49 151 …", "0151 …", "0049…") to E.164 and is the real
+  // authority on validity/allowed countries (see apps/students/phones.py);
+  // its 400 message is shown as-is.
+  const phoneValid = /^(\+|0)\d{6,16}$/.test(phone.replace(/[\s()\-/.]/g, ""));
 
   const sendCode = async () => {
     setError(null);
     if (!phoneValid) {
-      setError("Enter your phone number in international format, e.g. +4915123456789");
+      setError("Enter your mobile number, e.g. +49 151 23456789");
       return;
     }
     setLoading(true);

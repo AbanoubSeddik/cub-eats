@@ -1,6 +1,5 @@
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
-from django.core.exceptions import ValidationError
 
 from apps.students.models import StudentSession
 
@@ -42,11 +41,11 @@ class GroupOrderConsumer(AsyncJsonWebsocketConsumer):
 
     @database_sync_to_async
     def _membership(self, code, token):
-        try:
-            session = StudentSession.objects.filter(token=token).first()
-        except ValidationError:
-            # Same malformed-UUID handling as the other consumers.
-            return None
+        # Hashed-token + expiry lookup shared with StudentTokenAuthentication
+        # (security audit H4) — the URL still carries the raw UUID token, so
+        # the WS protocol is unchanged; get_active() returns None for a
+        # malformed, unknown or expired token alike.
+        session = StudentSession.get_active(token)
         if session is None:
             return None
         member = GroupMember.objects.filter(group__code=code, student_id=session.student_id).first()

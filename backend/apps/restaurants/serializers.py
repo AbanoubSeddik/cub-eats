@@ -2,6 +2,8 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.students.phones import InvalidPhoneNumber, normalize_alert_phone
+
 from .models import Bundle, BundleItem, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
 
 
@@ -376,6 +378,16 @@ class DashboardAlertSettingsSerializer(serializers.ModelSerializer):
             # CLAUDE.md's Bundle meals section).
             data = {key: data.get(key) for key in data}
             data["alert_phone"] = "".join(value.split())
+            # Security audit L3: format alone isn't enough — escalation
+            # SMS to a premium-rate or foreign number is toll fraud billed
+            # to us. Same normalization + country allowlist + mobile-only
+            # rule as student OTP (apps/students/phones.py), canonical E.164
+            # stored. Blank still means "SMS escalation off".
+            if data["alert_phone"]:
+                try:
+                    data["alert_phone"] = normalize_alert_phone(data["alert_phone"])
+                except InvalidPhoneNumber as exc:
+                    raise serializers.ValidationError({"alert_phone": [str(exc)]})
         return super().to_internal_value(data)
 
 

@@ -143,6 +143,7 @@
     "starts": "Starts",
     "ends": "Ends",
     "announce": "Announce this Happy Hour via push",
+    "announceSkipped": "Happy Hour saved, but not announced: you can send at most {{n}} announcement pushes per 24 hours.",
     "saveError": "Couldn't save this Happy Hour. Try again."
   },
   "dealRow": {

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { api, setUnauthorizedHandler } from "../lib/api";
 
 interface AuthState {
   token: string;
@@ -36,8 +37,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [auth]);
 
+  // Any authenticated API call answered 401 (session expired server-side,
+  // logged out on another path, or revoked in admin) drops the stored
+  // login, which sends RequireAuth-guarded screens back to /login. Only if
+  // the rejected token is still the current one — see setUnauthorizedHandler.
+  useEffect(() => {
+    setUnauthorizedHandler((rejectedToken) =>
+      setAuth((current) => (current && current.token === rejectedToken ? null : current)),
+    );
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
   const login = (token: string, phoneNumber: string) => setAuth({ token, phoneNumber });
-  const logout = () => setAuth(null);
+  // Clear locally first (instant, works offline), then revoke the session
+  // server-side so the token stops working everywhere — previously logout
+  // only forgot it client-side and the token stayed valid forever.
+  const logout = () => {
+    const token = auth?.token;
+    setAuth(null);
+    if (token) api.logout(token).catch(() => undefined);
+  };
 
   return <AuthContext.Provider value={{ auth, login, logout }}>{children}</AuthContext.Provider>;
 }
