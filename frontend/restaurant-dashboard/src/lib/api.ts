@@ -1,4 +1,4 @@
-import type { Bundle, Deal, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
+import type { AlertSettings, Bundle, Deal, DiscountType, Driver, MenuItem, Order, OrderStatus, TopItemsResponse, WhoAmI } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -209,4 +209,13 @@ export const api = {
   // not a single order, unlike every other action above.
   dispatchDriver: (token: string, driverId: number) =>
     request<Order[]>(token, `/api/dashboard/drivers/${driverId}/dispatch/`, { method: "POST" }),
+
+  // Missed-order escalation — see EscalationContext and ManageScreen's
+  // alert-phone section. Empty alert_phone = SMS escalation off.
+  getAlertSettings: (token: string) => request<AlertSettings>(token, "/api/dashboard/alert-settings/"),
+  updateAlertPhone: (token: string, alertPhone: string) =>
+    request<AlertSettings>(token, "/api/dashboard/alert-settings/", {
+      method: "PATCH",
+      body: JSON.stringify({ alert_phone: alertPhone }),
+    }),
 };

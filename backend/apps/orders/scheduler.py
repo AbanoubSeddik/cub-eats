@@ -37,20 +37,39 @@ from django.db import close_old_connections
 logger = logging.getLogger(__name__)
 
 
-def _sweep_loop():
+def run_sweeps_once():
+    """One pass of every periodic order job, each isolated from the other:
+    missed-order escalation SMS first (see services.escalate_unaccepted_
+    orders — it only acts on still-`placed` orders, so running it before
+    expiry means an order crossing both thresholds in the same tick still
+    gets its SMS before it expires), then expiry. A failure in one is logged
+    and never skips the other — e.g. a Twilio-side exception can never stop
+    stale orders from expiring (and refunding)."""
     from . import services
 
+    try:
+        sms_count = services.escalate_unaccepted_orders()
+        if sms_count:
+            logger.info("Escalation sweep: sent %s SMS alert(s)", sms_count)
+    except Exception:
+        logger.exception("Escalation sweep failed")
+
+    try:
+        expired_count = services.expire_stale_orders()
+        if expired_count:
+            logger.info("Order-expiry sweep: expired %s order(s)", expired_count)
+    except Exception:
+        # A single bad sweep (e.g. a transient DB hiccup) must never
+        # kill the loop — there's no supervisor to restart a dead
+        # thread inside a running process.
+        logger.exception("Order-expiry sweep failed")
+
+
+def _sweep_loop():
     while True:
         time.sleep(settings.ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS)
         try:
-            expired_count = services.expire_stale_orders()
-            if expired_count:
-                logger.info("Order-expiry sweep: expired %s order(s)", expired_count)
-        except Exception:
-            # A single bad sweep (e.g. a transient DB hiccup) must never
-            # kill the loop — there's no supervisor to restart a dead
-            # thread inside a running process.
-            logger.exception("Order-expiry sweep failed")
+            run_sweeps_once()
         finally:
             # This thread holds its DB connection open indefinitely
             # otherwise (Django's per-thread connection model assumes a

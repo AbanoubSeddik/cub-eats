@@ -1,7 +1,18 @@
 import uuid
 from decimal import Decimal
 
+from django.core.validators import RegexValidator
 from django.db import models
+
+# E.164: a leading "+", a non-zero country-code digit, then up to 14 more
+# digits (15 max total), no spaces/dashes. Twilio's Messages API rejects
+# anything else, so validating at write time (dashboard PATCH + Django
+# admin both run model/serializer validation) turns a would-be silent
+# send-time failure into an immediate, visible form error.
+E164_PHONE_VALIDATOR = RegexValidator(
+    regex=r"^\+[1-9]\d{6,14}$",
+    message="Enter the number in international E.164 format, e.g. +4915123456789 (no spaces).",
+)
 
 
 class Restaurant(models.Model):
@@ -24,6 +35,21 @@ class Restaurant(models.Model):
     # Authorization header value — never put in a URL there, to keep it out
     # of access logs. Regenerable via the admin if it leaks.
     dashboard_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+
+    # Missed-order escalation (see CLAUDE.md's "Missed-order escalation"
+    # section and apps/orders/services.escalate_unaccepted_orders): one SMS
+    # goes here if an order sits unaccepted past ESCALATION_SMS_SECONDS.
+    # Deliberately its own field rather than a general "contact phone" — it
+    # is specifically "whose phone buzzes when an order is being missed"
+    # (often the owner's personal mobile, not the shop landline), and it is
+    # never shown to students. Blank = SMS escalation disabled for this
+    # restaurant (the dashboard's audible alarm still works regardless).
+    # Editable by the restaurant itself from the dashboard's Manage tab, and
+    # in Django admin.
+    alert_phone = models.CharField(
+        max_length=20, blank=True, default="", validators=[E164_PHONE_VALIDATOR],
+        help_text="E.164 mobile number for missed-order SMS alerts, e.g. +4915123456789. Leave blank to disable SMS alerts.",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
 

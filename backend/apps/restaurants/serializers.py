@@ -333,3 +333,29 @@ class DashboardBundleWriteSerializer(serializers.ModelSerializer):
                 for entry in items_data
             ]
         )
+
+
+class DashboardAlertSettingsSerializer(serializers.ModelSerializer):
+    """The restaurant's own missed-order escalation settings (see
+    CLAUDE.md's "Missed-order escalation" section). Only alert_phone is
+    writable; the model's E.164 validator runs here too. An empty string
+    is a valid value and means "SMS escalation off"."""
+
+    class Meta:
+        model = Restaurant
+        fields = ["alert_phone"]
+
+    def to_internal_value(self, data):
+        # Forgive inner spaces from a pasted number ("+49 151 2345 6789")
+        # — the stored form is strict E.164. Normalized here, *before*
+        # field validation, because DRF runs the model's E.164 validator
+        # ahead of any validate_alert_phone() hook.
+        value = data.get("alert_phone") if hasattr(data, "get") else None
+        if isinstance(value, str):
+            # Plain dict via .get() per key, never {**data}: a multipart
+            # QueryDict would copy its internal per-key *lists* that way
+            # (same family as the ListSerializer/QueryDict quirk in
+            # CLAUDE.md's Bundle meals section).
+            data = {key: data.get(key) for key in data}
+            data["alert_phone"] = "".join(value.split())
+        return super().to_internal_value(data)

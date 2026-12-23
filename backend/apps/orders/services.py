@@ -11,7 +11,7 @@ from apps.restaurants.models import Bundle, Deal, Driver
 from apps.students.models import Referral, Student
 from apps.students.push import send_push_to_students
 
-from . import realtime
+from . import realtime, sms_client
 from .models import Order, OrderActor, OrderItem, OrderStatus, OrderStatusEvent, RefundStatus
 
 logger = logging.getLogger(__name__)
@@ -347,6 +347,78 @@ def expire_stale_orders():
             expired_count += 1
 
     return expired_count
+
+
+def _escalation_sms_body(order):
+    waited_minutes = max(1, round(settings.ESCALATION_SMS_SECONDS / 60))
+    return (
+        f"CUB Eats: order #{order.order_number} has been waiting {waited_minutes} min "
+        f"— open your dashboard"
+    )
+
+
+def escalate_unaccepted_orders():
+    """Missed-order escalation, SMS half (the audible dashboard alarm is
+    the other half, entirely client-side — see the restaurant dashboard's
+    EscalationContext). Every order still `placed` for at least
+    ESCALATION_SMS_SECONDS whose restaurant has an alert_phone gets exactly
+    ONE SMS to that phone. Called by the same background sweep thread as
+    expire_stale_orders (scheduler.run_sweeps_once) and by the standalone
+    `escalate_unaccepted_orders` management command.
+
+    Race-safety / idempotency: each order is *claimed* with a conditional
+    UPDATE (status still placed AND escalation_sms_sent_at still NULL)
+    before any SMS is attempted. Only the caller whose UPDATE actually
+    changed a row sends — so two overlapping sweeps, or an accept landing
+    between the candidate query and the claim, can never produce a second
+    SMS or an SMS for an already-accepted order. The claim commits on its
+    own (autocommit, no surrounding transaction) before the network call —
+    same commit-then-side-effect rule as the Stripe refund path: a slow or
+    failing Twilio never holds a row lock or rolls anything back.
+
+    At-most-once, deliberately: a send failure is logged at ERROR and the
+    claim is NOT undone (see Order.escalation_sms_sent_at). One failing
+    order never aborts the rest of the batch.
+
+    Returns the number of SMS actually handed to Twilio (0 in local dev
+    with placeholder creds, where sms_client logs instead of sending).
+    """
+    cutoff = timezone.now() - timezone.timedelta(seconds=settings.ESCALATION_SMS_SECONDS)
+    candidates = list(
+        Order.objects.filter(
+            status=OrderStatus.PLACED,
+            placed_at__lte=cutoff,
+            escalation_sms_sent_at__isnull=True,
+        )
+        .exclude(restaurant__alert_phone="")
+        .select_related("restaurant")
+    )
+
+    sent_count = 0
+    for order in candidates:
+        claimed = Order.objects.filter(
+            pk=order.pk, status=OrderStatus.PLACED, escalation_sms_sent_at__isnull=True,
+        ).update(escalation_sms_sent_at=timezone.now())
+        if not claimed:
+            logger.info("Skipped escalation SMS for order #%s — accepted/refused or already escalated", order.order_number)
+            continue
+        try:
+            sent = sms_client.send_sms(order.restaurant.alert_phone, _escalation_sms_body(order))
+        except Exception:
+            # Broad on purpose (SmsError, but also e.g. a requests
+            # ConnectionError the Twilio SDK doesn't wrap): this runs on a
+            # supervisor-less background thread, and one bad send must not
+            # stop the remaining orders' escalations or the expiry sweep.
+            logger.exception(
+                "Escalation SMS failed for order #%s (restaurant %s) — not retried",
+                order.order_number, order.restaurant_id,
+            )
+            continue
+        if sent:
+            sent_count += 1
+            logger.info("Escalation SMS sent for order #%s", order.order_number)
+
+    return sent_count
 
 
 @transaction.atomic

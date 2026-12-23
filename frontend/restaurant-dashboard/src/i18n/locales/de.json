@@ -192,5 +192,30 @@
     "updateError": "Kombi konnte nicht aktualisiert werden. Bitte erneut versuchen.",
     "removeError": "Kombi konnte nicht entfernt werden. Bitte erneut versuchen.",
     "availableLabel": "{{name}} verfügbar"
+  },
+  "escalation": {
+    "overdueBanner_one": "Bestellung {{numbers}} wartet auf Annahme!",
+    "overdueBanner_other": "{{count}} Bestellungen warten auf Annahme: {{numbers}}",
+    "goToQueue": "Zur Warteschlange",
+    "soundOff": "Tonbenachrichtigungen sind aus — Sie könnten neue Bestellungen verpassen.",
+    "soundBlocked": "Der Browser blockiert Tonbenachrichtigungen. Tippen Sie irgendwo oder auf die Schaltfläche, um sie wieder einzuschalten.",
+    "enableSound": "Tonbenachrichtigungen aktivieren",
+    "soundToggleOn": "Ton: an",
+    "soundToggleOff": "Ton: aus",
+    "tabTitle_one": "⚠ {{count}} Bestellung wartet!",
+    "tabTitle_other": "⚠ {{count}} Bestellungen warten!",
+    "cardWaiting": "Wartet seit {{time}} — jetzt annehmen oder ablehnen"
+  },
+  "alertPhone": {
+    "title": "SMS bei verpasster Bestellung",
+    "description_one": "Wird eine Bestellung nicht innerhalb von {{count}} Minute angenommen, senden wir einmalig eine SMS an diese Nummer.",
+    "description_other": "Wird eine Bestellung nicht innerhalb von {{count}} Minuten angenommen, senden wir einmalig eine SMS an diese Nummer.",
+    "descriptionGeneric": "Wird eine Bestellung nicht rechtzeitig angenommen, senden wir einmalig eine SMS an diese Nummer.",
+    "invalid": "Bitte die Nummer im internationalen Format eingeben, z. B. +4915123456789.",
+    "saveError": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+    "loadError": "SMS-Einstellungen konnten nicht geladen werden.",
+    "savedOn": "Gespeichert — SMS-Benachrichtigungen sind an.",
+    "savedOff": "Gespeichert — SMS-Benachrichtigungen sind aus.",
+    "currentlyOff": "Keine Nummer hinterlegt — SMS-Benachrichtigungen sind aus."
   }
 }

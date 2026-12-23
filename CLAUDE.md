@@ -1118,6 +1118,70 @@ excluded by the window) — the endpoint's returned counts matched hand-calculat
 same numbers with correctly-proportioned bars. Also verified the empty state on a restaurant with no
 orders in the window. Backend checks and the dashboard's build clean. Test data cleaned up.
 
+## Missed-order escalation (restaurant side)
+
+**DONE.** Problem: a restaurant that doesn't notice a new order loses the student. Two layers:
+
+- **Dashboard alarm (client-side).** `EscalationProvider` (`restaurant-dashboard/src/context/
+  EscalationContext.tsx`) is mounted in `DashboardLayout`, so it works on **every tab**, not just
+  Queue (staff are often on Manage/History when an order lands, and QueueScreen's WS is unmounted
+  then). It keeps its own minimal view of `placed` orders: its own WS connection (reconnect with
+  backoff + refetch on reconnect) plus a 15 s REST refetch safety net. An order `placed` for
+  ≥ `ESCALATION_ALARM_SECONDS` (default 60) is "overdue": repeating loud square-wave alarm (~1 s
+  burst every 2.5 s), Shiny-Yellow pulsing halo + "Waiting m:ss" strip on the card, a yellow
+  banner on every tab listing the order numbers (with a "Go to Queue" link off-Queue), and a
+  flashing tab title — all until every overdue order is accepted/refused/cancelled/expired. A soft
+  chime plays on every `order.new`. Tones are synthesized with Web Audio (`lib/alertSound.ts`),
+  no audio assets. Autoplay policy: sound needs a gesture, so there's an "Enable sound alerts"
+  button (preference persisted in `localStorage` `cubeats-dashboard.soundAlerts`) and a warning
+  banner whenever sound isn't running; after a reload with the preference on, the first
+  tap/keypress anywhere silently re-unlocks it. A header "Sound: on/off" toggle turns it off.
+  "Overdue" is computed from `placed_at` with a server-clock offset (`server_time` from
+  alert-settings), so a skewed tablet clock doesn't alarm early/late. The overdue array's identity
+  only changes when the overdue *set* changes, so consumers (QueueScreen + its Leaflet map) don't
+  re-render every second.
+- **SMS escalation (backend).** `Restaurant.alert_phone` (new; E.164 validator, blank = SMS off —
+  Restaurant had no phone field before). `services.escalate_unaccepted_orders()` sends ONE SMS
+  ("CUB Eats: order #ABC123 has been waiting 2 min — open your dashboard") for each order still
+  `placed` after `ESCALATION_SMS_SECONDS` (default 120). Idempotency: `Order.escalation_sms_sent_at`,
+  claimed via a conditional `UPDATE … WHERE status='placed' AND escalation_sms_sent_at IS NULL`
+  *before* sending (DB picks the winner between overlapping sweeps or an accept racing the
+  sweep), autocommitted before the network call (commit-then-side-effect). **Deliberately
+  at-most-once**: a failed send is logged at ERROR and not retried (a duplicate SMS is worse than
+  none; the dashboard alarm is the primary channel). One failing order never stops the batch.
+  Sender is `apps/orders/sms_client.py` (Twilio Messages API, `TWILIO_SMS_FROM`, mirrors
+  `otp_client.py`); placeholder/missing creds → logs the would-be SMS at WARNING instead of sending.
+  Runs in the existing sweep thread via `scheduler.run_sweeps_once()` (escalation first, then
+  expiry, each isolated in its own try) and as the `escalate_unaccepted_orders` management command
+  for cron/Daphne-direct deployments (note: such a deployment now needs **both** that command and
+  `expire_stale_orders` scheduled). The SMS lands between `ESCALATION_SMS_SECONDS` and
+  `+ ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS` after placement.
+- **Timing invariant:** both thresholds must be `< ORDER_EXPIRY_MINUTES*60`, enforced by a system
+  check (`apps/orders/checks.py`, `orders.E001`) — `manage.py check`/runserver fail loudly.
+- **Endpoint:** `GET/PATCH /api/dashboard/alert-settings/` (restaurant token; no id in the URL —
+  only ever `request.user`, so cross-restaurant editing is structurally impossible). GET returns
+  `alert_phone`, both thresholds and `server_time`; PATCH accepts `alert_phone` only (inner spaces
+  stripped before validation). Edited in the Manage tab (`AlertPhoneCard`, input forced `dir="ltr"`)
+  and in Django admin (`alert_phone` also in the list view; `escalation_sms_sent_at` read-only on
+  Order). Strings localized EN/DE/TR/AR (Arabic with full plural categories) — machine-drafted,
+  needs native review like the rest.
+- **Colour calls:** overdue = Shiny Yellow (still `placed`/pending); urgency comes from pulse/fill,
+  not Diversity Red (reserved). The sound warning is a Navy-tinted strip with a secondary button.
+- **Tests (the repo's first):** `apps/orders/tests.py` + `apps/restaurants/tests.py` — sent once
+  after threshold, not before, not for accepted/refused, not without phone, lost-claim race, send
+  failure logged + batch continues + not retried, escalation crash doesn't stop expiry, placeholder
+  creds log-not-send, configured client hits `messages.create`, management command, timing check,
+  alert-settings scoping/validation/auth. Twilio always mocked. Run `python manage.py test`.
+- **Verified live** (real Postgres/Redis/runserver/Vite, headless Chrome DOM dump): a backdated
+  order produced the flashing tab title, overdue banner, pulsing card with live "Waiting 1:29",
+  and the sound-off warning; the sweep logged exactly one would-be SMS across several ticks;
+  accepting cleared every alarm signal; Manage rendered the saved phone; a non-E.164 PATCH → 400.
+  **Not verified:** actual audible output (headless, no gesture) and a real Twilio send (placeholder
+  creds / unfunded account — same blocker as OTP).
+- **Open decisions:** at-most-once vs retry-on-failure; whether the SMS should also go out when
+  the restaurant is marked closed (currently yes — a placed order exists, so someone should know);
+  a second-tier escalation (e.g. to the founder) is not built.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope

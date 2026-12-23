@@ -12,6 +12,7 @@ import { DealRow } from "../components/DealRow";
 import { DriverForm } from "../components/DriverForm";
 import { DriverRow } from "../components/DriverRow";
 import { Card } from "../components/ui";
+import { AlertPhoneCard } from "../components/AlertPhoneCard";
 
 // Restaurant self-service management — deliberately scoped to this one
 // restaurant's own data (see CLAUDE.md's Current build scope: the
@@ -193,6 +194,10 @@ export function ManageScreen() {
           </button>
         )}
       </Card>
+
+      {/* Missed-order SMS escalation — right under open/closed, since both
+          are "how this restaurant receives orders" settings. */}
+      <AlertPhoneCard />
 
       <Card>
         <div className="flex items-center justify-between mb-3">

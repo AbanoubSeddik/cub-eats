@@ -145,6 +145,19 @@ class Order(models.Model):
     # nudge, despite both being composed and stored correctly all along.
     decline_message = models.TextField(blank=True, default="")
 
+    # Missed-order escalation idempotency marker (see
+    # services.escalate_unaccepted_orders). Set by a single conditional
+    # UPDATE ("... WHERE escalation_sms_sent_at IS NULL") *before* the SMS
+    # is attempted, so two concurrent sweeps (e.g. the runserver thread and
+    # a cron'd management command overlapping) can never both claim the
+    # same order — the database decides the winner, not Python. Deliberately
+    # at-most-once: a failed send is logged at ERROR but not retried, since
+    # a second SMS for the same order is worse than none (the dashboard's
+    # audible alarm is the primary channel; SMS is the backstop), and the
+    # order auto-expires at ORDER_EXPIRY_MINUTES regardless. Null = no SMS
+    # was ever attempted for this order.
+    escalation_sms_sent_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         ordering = ["-placed_at"]
 
