@@ -115,3 +115,13 @@ export interface Bundle {
   image_url: string | null;
   items: BundleItem[];
 }
+
+// GET/PATCH /api/dashboard/alert-settings/ — missed-order escalation (see
+// CLAUDE.md). Only alert_phone is writable; the thresholds are server
+// config, and server_time lets the alarm correct for a skewed device clock.
+export interface AlertSettings {
+  alert_phone: string;
+  escalation_alarm_seconds: number;
+  escalation_sms_seconds: number;
+  server_time: string;
+}

@@ -192,5 +192,30 @@
     "updateError": "Couldn't update this bundle. Try again.",
     "removeError": "Couldn't remove this bundle. Try again.",
     "availableLabel": "{{name}} available"
+  },
+  "escalation": {
+    "overdueBanner_one": "Order {{numbers}} is waiting to be accepted!",
+    "overdueBanner_other": "{{count}} orders are waiting to be accepted: {{numbers}}",
+    "goToQueue": "Go to Queue",
+    "soundOff": "Sound alerts are off — you could miss new orders.",
+    "soundBlocked": "Sound alerts are blocked by the browser. Tap anywhere or press the button to turn them back on.",
+    "enableSound": "Enable sound alerts",
+    "soundToggleOn": "Sound: on",
+    "soundToggleOff": "Sound: off",
+    "tabTitle_one": "⚠ {{count}} order waiting!",
+    "tabTitle_other": "⚠ {{count}} orders waiting!",
+    "cardWaiting": "Waiting {{time}} — accept or refuse now"
+  },
+  "alertPhone": {
+    "title": "Missed-order SMS",
+    "description_one": "If an order isn't accepted within {{count}} minute, we text this number once.",
+    "description_other": "If an order isn't accepted within {{count}} minutes, we text this number once.",
+    "descriptionGeneric": "If an order isn't accepted in time, we text this number once.",
+    "invalid": "Enter the number in international format, e.g. +4915123456789.",
+    "saveError": "Couldn't save. Try again.",
+    "loadError": "Couldn't load SMS alert settings.",
+    "savedOn": "Saved — SMS alerts are on.",
+    "savedOff": "Saved — SMS alerts are off.",
+    "currentlyOff": "No number set — SMS alerts are off."
   }
 }

@@ -110,3 +110,19 @@ body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Missed-order escalation (see EscalationContext): a pulsing Shiny Yellow
+   halo for overdue `placed` orders. Animates box-shadow, not opacity, so
+   the card's text stays fully legible while it pulses. Static ring (no
+   motion) for users who ask the OS for reduced motion. */
+@keyframes overdue-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgb(255 199 0 / 1); }
+  50% { box-shadow: 0 0 0 10px rgb(255 199 0 / 0.35); }
+}
+@utility animate-overdue-pulse {
+  animation: overdue-pulse 1s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    box-shadow: 0 0 0 4px rgb(255 199 0 / 1);
+  }
+}

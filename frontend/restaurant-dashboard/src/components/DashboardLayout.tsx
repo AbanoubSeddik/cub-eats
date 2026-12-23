@@ -2,6 +2,8 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { EscalationProvider } from "../context/EscalationContext";
+import { EscalationBanners, SoundToggle } from "./EscalationBanners";
 
 // Shared shell for all four dashboard screens — restaurant name, the
 // Queue/Manage/Analytics/History tab switcher, and Log out. The per-screen WS "Live" status
@@ -15,7 +17,10 @@ export function DashboardLayout() {
   const { auth, logout } = useAuth();
   const { t } = useTranslation();
 
+  // EscalationProvider wraps every tab (not just Queue) so a missed order
+  // alarms wherever staff happen to be — see EscalationContext.
   return (
+    <EscalationProvider>
     <div className="min-h-screen bg-light-grey">
       <header className="sticky top-0 z-10 bg-white border-b border-navy/10">
         <div className="mx-auto max-w-5xl flex items-center justify-between px-4 py-3">
@@ -28,6 +33,7 @@ export function DashboardLayout() {
               <TabLink to="/analytics" label={t("layout.tabs.analytics")} />
               <TabLink to="/history" label={t("layout.tabs.history")} />
             </nav>
+            <SoundToggle />
             <LanguageSwitcher />
             <button onClick={logout} className="text-sm text-navy/60">
               {t("layout.logOut")}
@@ -37,9 +43,11 @@ export function DashboardLayout() {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-4">
+        <EscalationBanners />
         <Outlet />
       </main>
     </div>
+    </EscalationProvider>
   );
 }
 

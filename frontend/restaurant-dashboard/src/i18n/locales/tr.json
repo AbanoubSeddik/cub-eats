@@ -192,5 +192,30 @@
     "updateError": "Kombi güncellenemedi. Tekrar deneyin.",
     "removeError": "Kombi kaldırılamadı. Tekrar deneyin.",
     "availableLabel": "{{name}} mevcut"
+  },
+  "escalation": {
+    "overdueBanner_one": "{{numbers}} numaralı sipariş onay bekliyor!",
+    "overdueBanner_other": "{{count}} sipariş onay bekliyor: {{numbers}}",
+    "goToQueue": "Sıraya git",
+    "soundOff": "Sesli uyarılar kapalı — yeni siparişleri kaçırabilirsiniz.",
+    "soundBlocked": "Sesli uyarılar tarayıcı tarafından engellendi. Tekrar açmak için herhangi bir yere veya düğmeye dokunun.",
+    "enableSound": "Sesli uyarıları aç",
+    "soundToggleOn": "Ses: açık",
+    "soundToggleOff": "Ses: kapalı",
+    "tabTitle_one": "⚠ {{count}} sipariş bekliyor!",
+    "tabTitle_other": "⚠ {{count}} sipariş bekliyor!",
+    "cardWaiting": "{{time}} süredir bekliyor — şimdi kabul edin veya reddedin"
+  },
+  "alertPhone": {
+    "title": "Kaçırılan sipariş SMS'i",
+    "description_one": "Bir sipariş {{count}} dakika içinde kabul edilmezse bu numaraya bir kez SMS göndeririz.",
+    "description_other": "Bir sipariş {{count}} dakika içinde kabul edilmezse bu numaraya bir kez SMS göndeririz.",
+    "descriptionGeneric": "Bir sipariş zamanında kabul edilmezse bu numaraya bir kez SMS göndeririz.",
+    "invalid": "Numarayı uluslararası biçimde girin, ör. +4915123456789.",
+    "saveError": "Kaydedilemedi. Tekrar deneyin.",
+    "loadError": "SMS uyarı ayarları yüklenemedi.",
+    "savedOn": "Kaydedildi — SMS uyarıları açık.",
+    "savedOff": "Kaydedildi — SMS uyarıları kapalı.",
+    "currentlyOff": "Numara girilmedi — SMS uyarıları kapalı."
   }
 }

@@ -1,13 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
+import { useEscalation } from "../context/EscalationContext";
 import { Button, Card, StatusChip } from "./ui";
 
 export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpdated: (order: Order) => void; onRemoved: (orderId: number) => void }) {
   const { auth } = useAuth();
   const { t } = useTranslation();
+  // Missed-order escalation: read straight from the layout-level context
+  // rather than threaded through QueueScreen/DraggableOrderCard as a prop —
+  // only `placed` cards can ever be overdue, so this is a no-op elsewhere.
+  const { overdueIds, serverNow } = useEscalation();
+  const overdue = order.status === "placed" && overdueIds.has(order.id);
+  const waitingSeconds = useWaitingSeconds(overdue ? order.placed_at : null, serverNow);
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(false);
@@ -52,7 +59,14 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
     : (order.custom_address ?? t("orderCard.customLocation"));
 
   return (
-    <Card className="flex flex-col gap-2">
+    <Card className={`flex flex-col gap-2 ${overdue ? "animate-overdue-pulse" : ""}`} data-overdue={overdue || undefined}>
+      {overdue && waitingSeconds !== null && (
+        // Shiny Yellow = placed/pending (CLAUDE.md colour rules) — the
+        // order is still pending, just for too long.
+        <p role="alert" className="-mx-4 -mt-4 mb-1 rounded-t-card bg-shiny-yellow px-4 py-2 text-sm font-bold text-navy">
+          {t("escalation.cardWaiting", { time: formatWaiting(waitingSeconds) })}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-2">
         {/* text-lg, not the text-title scale step (22px) — these cards run
             3-up at ~320px wide, and Title-size headings collided with the
@@ -172,4 +186,27 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
       )}
     </Card>
   );
+}
+
+// m:ss — tabular, language-neutral, and unambiguous in RTL too (wrapped
+// in an LTR isolate by the browser since it's pure digits/colon).
+function formatWaiting(totalSeconds: number) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/** Live "seconds since placed" — ticks only while `placedAt` is non-null
+ *  (i.e. only on overdue cards), so ordinary cards never re-render per second. */
+function useWaitingSeconds(placedAt: string | null, serverNow: () => number) {
+  const compute = () => (placedAt ? Math.max(0, Math.floor((serverNow() - new Date(placedAt).getTime()) / 1000)) : null);
+  const [seconds, setSeconds] = useState(compute);
+  useEffect(() => {
+    setSeconds(compute());
+    if (!placedAt) return;
+    const interval = setInterval(() => setSeconds(compute()), 1000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placedAt]);
+  return seconds;
 }
