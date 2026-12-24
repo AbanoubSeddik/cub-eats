@@ -41,30 +41,33 @@ def _max_bytes():
     return settings.MAX_IMAGE_UPLOAD_BYTES
 
 
-def _open_verified(uploaded_file):
+def _open_verified(uploaded_file, *, max_bytes=None, max_pixels=None):
     """Returns a freshly opened, fully loaded PIL image (format attribute
     intact) or raises ValidationError."""
+    max_bytes = max_bytes or _max_bytes()
+    max_pixels = max_pixels or MAX_SOURCE_PIXELS
+    too_large = f"Image is too large — the maximum is {max_bytes // (1024 * 1024)} MB."
     size = getattr(uploaded_file, "size", None)
-    if size is None or size > _max_bytes():
-        raise ValidationError(f"Image is too large — the maximum is {_max_bytes() // (1024 * 1024)} MB.")
+    if size is None or size > max_bytes:
+        raise ValidationError(too_large)
     try:
         # Work on our own in-memory copy (size already capped above): some
         # Pillow decoders close the stream they're given (PNG verify()
         # does), and the upload object must stay usable for the rest of
         # the request (model validators run before validate_image).
         uploaded_file.seek(0)
-        data = uploaded_file.read(_max_bytes() + 1)
+        data = uploaded_file.read(max_bytes + 1)
         uploaded_file.seek(0)
-        if len(data) > _max_bytes():
-            raise ValidationError(f"Image is too large — the maximum is {_max_bytes() // (1024 * 1024)} MB.")
+        if len(data) > max_bytes:  # size can lie for streamed uploads
+            raise ValidationError(too_large)
         with Image.open(io.BytesIO(data)) as probe:
             fmt = probe.format
             width, height = probe.size
+            if fmt not in ALLOWED_FORMATS:
+                raise ValidationError("Unsupported image format — upload a JPEG, PNG or WebP photo.")
+            if width * height > max_pixels:
+                raise ValidationError("Image dimensions are too large.")
             probe.verify()  # structural check (truncated/corrupt files)
-        if fmt not in ALLOWED_FORMATS:
-            raise ValidationError("Unsupported image format — upload a JPEG, PNG or WebP photo.")
-        if width * height > MAX_SOURCE_PIXELS:
-            raise ValidationError("Image dimensions are too large.")
         # verify() leaves the image unusable; reopen to actually decode.
         image = Image.open(io.BytesIO(data))
         image.load()
@@ -82,14 +85,25 @@ def validate_image_upload(uploaded_file):
     image.close()
 
 
-def sanitize_image_upload(uploaded_file):
+def sanitize_image_upload(uploaded_file, *, max_bytes=None, max_pixels=None, max_edge=None):
     """Validate, then re-encode without metadata. Returns a ContentFile
-    with a random name, ready to assign to an ImageField."""
-    image, fmt = _open_verified(uploaded_file)
+    with a random name, ready to assign to an ImageField. The keyword
+    limits default to the restaurant-image settings; other callers (e.g.
+    problem-report photos) pass their own."""
+    image, fmt = _open_verified(uploaded_file, max_bytes=max_bytes, max_pixels=max_pixels)
+    max_edge = max_edge or MAX_IMAGE_DIMENSION
     try:
         image = ImageOps.exif_transpose(image)  # bake orientation in before EXIF is dropped
-        if max(image.size) > MAX_IMAGE_DIMENSION:
-            image.thumbnail((MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION))
+        if max(image.size) > max_edge:
+            image.thumbnail((max_edge, max_edge))
+        if image.mode == "P":
+            # Palette transparency lives in image.info, which is cleared
+            # below — convert first so it survives as an alpha channel.
+            image = image.convert("RGBA")
+        # Some encoders (PNG: icc_profile, exif) fall back to image.info
+        # when no save() kwarg is given, so the source metadata would be
+        # copied through. Drop all of it.
+        image.info = {}
 
         out = io.BytesIO()
         if fmt == "JPEG":
@@ -97,7 +111,7 @@ def sanitize_image_upload(uploaded_file):
                 image = image.convert("RGB")
             image.save(out, format="JPEG", quality=85, optimize=True)
         elif fmt == "PNG":
-            if image.mode not in ("RGB", "RGBA", "L", "LA", "P"):
+            if image.mode not in ("RGB", "RGBA", "L", "LA"):
                 image = image.convert("RGBA")
             image.save(out, format="PNG", optimize=True)
         else:  # WEBP
@@ -106,6 +120,4 @@ def sanitize_image_upload(uploaded_file):
             image.save(out, format="WEBP", quality=85)
     finally:
         image.close()
-    # Note: no exif=/pnginfo=/icc_profile= passed to save(), so Pillow
-    # writes none of the source metadata.
     return ContentFile(out.getvalue(), name=f"{uuid.uuid4().hex}.{ALLOWED_FORMATS[fmt]}")

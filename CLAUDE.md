@@ -1841,8 +1841,10 @@ copyable driver token in the roster are historical.
   `DRIVER_APP_BASE_URL`.
 - **Origin check (M6).** `config/asgi.py` wraps the WS router in channels' `OriginValidator`
   with `WS_ALLOWED_ORIGINS`: by default CORS origins plus `capacitor://localhost` (iOS),
-  `https://localhost` (Android, Capacitor ≥ 6 default scheme; the app is on Capacitor 8) and
-  `http://localhost` (legacy `androidScheme: "http"`). A missing Origin is refused too.
+  `https://localhost` (Android, Capacitor ≥ 6 default scheme; the app is on Capacitor 8). A
+  missing Origin is refused too. Production check `cubeats.E014` rejects plain-http/localhost
+  entries (other than the two native origins); `cubeats.E015` requires an https
+  `DRIVER_APP_BASE_URL`. Escalation SMS re-validates `alert_phone` at send time.
 - **401 not 403 (L2).** All three auth classes implement `authenticate_header` → invalid or
   missing token = 401 + `WWW-Authenticate: Bearer`. Frontends log out on 401 only; 403 now means
   "not allowed".

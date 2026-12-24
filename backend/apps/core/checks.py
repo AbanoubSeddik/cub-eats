@@ -138,6 +138,26 @@ def production_config_errors():
             13,
         )
 
+    bad_ws_origins = [
+        origin for origin in getattr(settings, "WS_ALLOWED_ORIGINS", [])
+        if origin not in NATIVE_APP_ORIGINS and (origin.startswith("http://") or _is_local_url(origin))
+    ]
+    if bad_ws_origins:
+        error(
+            f"WS_ALLOWED_ORIGINS contains localhost or plain-http origins: {', '.join(bad_ws_origins)}.",
+            "Set WS_ALLOWED_ORIGINS to the deployed https:// frontend origins plus capacitor://localhost "
+            "and https://localhost (native student app). Its default copies the dev CORS list.",
+            14,
+        )
+    driver_url = getattr(settings, "DRIVER_APP_BASE_URL", None)
+    if driver_url is not None and (not driver_url.startswith("https://") or _is_local_url(driver_url)):
+        error(
+            "DRIVER_APP_BASE_URL is not a public https:// URL.",
+            "Driver login links (<DRIVER_APP_BASE_URL>/login#t=...) carry a credential — they must point "
+            "at the real driver-app domain over https.",
+            15,
+        )
+
     admin_url = getattr(settings, "ADMIN_URL", "admin/")
     if admin_url.strip("/") in {"admin", "django-admin", ""}:
         error(

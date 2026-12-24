@@ -180,9 +180,10 @@ class Referral(models.Model):
     be referred once (OneToOneField), a referrer can refer many. The
     reward (a free-service-fee credit for both sides) isn't granted here;
     `reward_granted` just marks whether it has been yet, checked/flipped by
-    apps/orders/services._maybe_grant_referral_reward on the referee's
-    first successfully paid order — signup alone never grants it, to avoid
-    free-signup abuse with no real order ever completing."""
+    apps/orders/services._maybe_grant_referral_reward when the referee's
+    first order is *delivered* — not at signup or order placement, since a
+    placed order can still be refused/cancelled with its payment released,
+    so either would be farmable."""
 
     referrer = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="referrals_made")
     referee = models.OneToOneField(Student, on_delete=models.CASCADE, related_name="referred_by")

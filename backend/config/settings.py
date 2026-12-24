@@ -477,10 +477,11 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["ws_ticket"] = env("WS_TICKET_RATE", de
 # with no Origin header — is refused at the handshake). The same origins as
 # CORS, plus the Capacitor WebView origins: capacitor://localhost (iOS),
 # https://localhost (Android, Capacitor >= 6 default androidScheme
-# "https"; the student app is on Capacitor 8) and http://localhost (Android
-# with the legacy androidScheme "http"). Override with WS_ALLOWED_ORIGINS
-# when deploying (scheme://host[:port] entries).
-_CAPACITOR_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost"]
+# "https"; the student app is on Capacitor 8). http://localhost (legacy
+# androidScheme "http") is deliberately not added — the app doesn't use it,
+# and the production check (cubeats.E014) rejects plain-http origins.
+# Override with WS_ALLOWED_ORIGINS when deploying (scheme://host[:port]).
+_CAPACITOR_ORIGINS = ["capacitor://localhost", "https://localhost"]
 WS_ALLOWED_ORIGINS = env.list(
     "WS_ALLOWED_ORIGINS",
     default=list(dict.fromkeys([*CORS_ALLOWED_ORIGINS, *_CAPACITOR_ORIGINS])),

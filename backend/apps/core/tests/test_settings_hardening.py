@@ -31,6 +31,8 @@ GOOD_PROD = dict(
     CORS_ALLOWED_ORIGINS=["https://eats.example", "https://dashboard.eats.example", "capacitor://localhost", "https://localhost"],
     STUDENT_APP_BASE_URL="https://eats.example",
     DASHBOARD_APP_BASE_URL="https://dashboard.eats.example",
+    DRIVER_APP_BASE_URL="https://driver.eats.example",
+    WS_ALLOWED_ORIGINS=["https://eats.example", "https://dashboard.eats.example", "capacitor://localhost", "https://localhost"],
     ADMIN_URL="ops-4f9a1c/",
     SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"),
     TRUSTED_PROXY_COUNT=1,
@@ -89,6 +91,12 @@ class ProductionConfigCheckTests(SimpleTestCase):
         self.assertFires("cubeats.E010", STUDENT_APP_BASE_URL="http://localhost:5173")
         self.assertFires("cubeats.E010", STUDENT_APP_BASE_URL="http://eats.example")
         self.assertFires("cubeats.E013", DASHBOARD_APP_BASE_URL="http://localhost:5174")
+        self.assertFires("cubeats.E015", DRIVER_APP_BASE_URL="http://localhost:5175")
+        self.assertFires("cubeats.E015", DRIVER_APP_BASE_URL="http://driver.eats.example")
+
+    def test_ws_origins(self):
+        for origin in ("http://localhost:5174", "http://eats.example", "http://localhost"):
+            self.assertFires("cubeats.E014", WS_ALLOWED_ORIGINS=["https://eats.example", origin])
 
     def test_default_admin_url(self):
         self.assertFires("cubeats.E011", ADMIN_URL="admin/")
@@ -188,6 +196,7 @@ def prod_like_env():
         CORS_ALLOWED_ORIGINS="https://eats.example,https://dashboard.eats.example,capacitor://localhost,https://localhost",
         STUDENT_APP_BASE_URL="https://eats.example",
         DASHBOARD_APP_BASE_URL="https://dashboard.eats.example",
+        DRIVER_APP_BASE_URL="https://driver.eats.example",
         STRIPE_SECRET_KEY="sk_live_realistic_value",
         STRIPE_PUBLISHABLE_KEY="pk_live_realistic_value",
         STRIPE_WEBHOOK_SECRET="whsec_realistic_value",

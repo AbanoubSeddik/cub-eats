@@ -255,7 +255,7 @@ class WebSocketTicketTests(TransactionTestCase):
     def test_allowed_origins_accepted_by_asgi_app(self):
         from config.asgi import application
 
-        for origin in [b"http://localhost:5174", b"capacitor://localhost", b"https://localhost", b"http://localhost"]:
+        for origin in [b"http://localhost:5174", b"capacitor://localhost", b"https://localhost"]:
             ticket = post_ticket("ws-ticket-restaurant", self.dashboard_token)[1]
             with self.subTest(origin=origin):
                 self.assertEqual(

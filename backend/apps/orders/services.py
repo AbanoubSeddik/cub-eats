@@ -11,6 +11,7 @@ from apps.payments import stripe_client
 from apps.payments.models import PaymentAttempt, PaymentAttemptOutcome
 from apps.restaurants.models import Bundle, Driver
 from apps.students.models import Referral, Student
+from apps.students.phones import InvalidPhoneNumber, normalize_alert_phone
 from apps.students.push import send_push_to_students
 
 from . import eta, realtime, sms_client
@@ -661,8 +662,21 @@ def escalate_unaccepted_orders():
         if not claimed:
             logger.info("Skipped escalation SMS for order #%s — accepted/refused or already escalated", order.order_number)
             continue
+        # Re-check the number at send time, not only when it was saved: it
+        # may have been entered through a path that skipped validation
+        # (Django admin, a data fix) or the country allowlist may have been
+        # narrowed since. A premium-rate / foreign number must never be
+        # SMS'd (toll fraud) — skip it and say so in the log.
         try:
-            sent = sms_client.send_sms(order.restaurant.alert_phone, _escalation_sms_body(order))
+            to_number = normalize_alert_phone(order.restaurant.alert_phone)
+        except InvalidPhoneNumber:
+            logger.warning(
+                "Escalation SMS skipped for order #%s: restaurant %s alert phone is not an allowed number",
+                order.order_number, order.restaurant_id,
+            )
+            continue
+        try:
+            sent = sms_client.send_sms(to_number, _escalation_sms_body(order))
         except Exception:
             # Broad on purpose (SmsError, but also e.g. a requests
             # ConnectionError the Twilio SDK doesn't wrap): this runs on a

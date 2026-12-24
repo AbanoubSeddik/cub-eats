@@ -106,6 +106,30 @@ class ImageUploadTests(TestCase):
         Image.new("RGB", (10, 10)).save(buf, format="GIF")
         self.assertEqual(self.create_item(buf.getvalue(), name="x.gif", content_type="image/gif").status_code, 400)
 
+    def test_no_source_metadata_survives_in_any_format(self):
+        # Regression: Pillow's PNG encoder falls back to image.info for
+        # icc_profile/exif, so metadata used to be copied through for PNG.
+        from PIL import PngImagePlugin
+
+        from apps.core.images import sanitize_image_upload
+
+        exif = Image.Exif()
+        exif[0x010F] = "CamMaker"
+        for fmt in ("PNG", "JPEG", "WEBP"):
+            buf = io.BytesIO()
+            kwargs = {"icc_profile": b"FAKEICC" * 20, "exif": exif.tobytes()}
+            if fmt == "PNG":
+                info = PngImagePlugin.PngInfo()
+                info.add_text("Comment", "secret-location")
+                kwargs["pnginfo"] = info
+            Image.new("RGB", (40, 40), "red").save(buf, format=fmt, **kwargs)
+            out = Image.open(io.BytesIO(sanitize_image_upload(SimpleUploadedFile("x", buf.getvalue())).read()))
+            with self.subTest(fmt=fmt):
+                self.assertNotIn("icc_profile", out.info)
+                self.assertNotIn("exif", out.info)
+                self.assertNotIn("Comment", out.info)
+                self.assertEqual(len(out.getexif()), 0)
+
     def test_png_kept_as_png_with_transparency(self):
         response = self.create_item(small_png(), name="logo.png", content_type="image/png")
         self.assertEqual(response.status_code, 201, response.content)

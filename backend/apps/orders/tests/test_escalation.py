@@ -106,6 +106,17 @@ class EscalateUnacceptedOrdersTests(TestCase):
         self.assertIsNone(order.escalation_sms_sent_at)
 
     @mock.patch("apps.orders.services.sms_client.send_sms", return_value=True)
+    def test_disallowed_alert_phone_is_rechecked_at_send_time(self, send_sms):
+        # Saved through a path that skipped validation (e.g. a data fix):
+        # a UK premium-rate number must never be SMS'd.
+        bad = Restaurant.objects.create(name="Bad Number Bistro", alert_phone="+449098790000")
+        self.order(restaurant=bad, age_seconds=300)
+        with self.assertLogs("apps.orders.services", level="WARNING") as logs:
+            self.assertEqual(services.escalate_unaccepted_orders(), 0)
+        send_sms.assert_not_called()
+        self.assertIn("not an allowed number", logs.output[0])
+
+    @mock.patch("apps.orders.services.sms_client.send_sms", return_value=True)
     def test_lost_claim_race_does_not_send(self, send_sms):
         """Simulates a concurrent sweep / accept landing between the
         candidate query and this sweep's claim: the conditional UPDATE
