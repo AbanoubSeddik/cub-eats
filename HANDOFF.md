@@ -600,3 +600,17 @@ reject. Nothing is refunded automatically. Routine:
 | Dashboard queue + driver zones | `frontend/restaurant-dashboard/src/screens/QueueScreen.tsx` |
 | Prep time / ready time / arrival estimate | `backend/apps/orders/eta.py`, `services.adjust_ready_time` |
 | Driver app | `frontend/driver-app/src/` |
+
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+- **Backend:** `check --fail-level WARNING`, `makemigrations --check`, the full test suite on real
+  Postgres 16 + Redis 7 service containers, and `pip-audit` on the hash-pinned lock.
+- **Frontends:** for each of the 3 apps, `npm ci --ignore-scripts`, lint, type-check + build, and
+  `npm audit --omit=dev --audit-level=high`.
+
+Actions are pinned to commit SHAs, the token is read-only, no repository secrets are used (a
+throwaway `DJANGO_SECRET_KEY` is generated per run), and the service ports are published on the
+runner's loopback only. Tests run serially: the migration and WebSocket tests aren't safe under
+`--parallel`. Keep the pip-audit ignore list in sync with `scripts/security-audit.sh`. Protect
+`main` on GitHub (Settings → Branches) to require the CI checks before merging.

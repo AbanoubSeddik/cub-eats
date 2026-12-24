@@ -1,0 +1,108 @@
+# CI: every push and pull request runs the backend test suite, the three
+# frontend lint + builds, and the dependency audit. Merge only when green.
+#
+# Security notes:
+# - Actions are pinned to full commit SHAs (tag in the comment) so a moved
+#   tag can't change what runs here. Bump them deliberately.
+# - The token is read-only; no secrets are used. The Django SECRET_KEY is a
+#   random throwaway generated per run.
+# - Postgres/Redis service ports are published on the runner's loopback only.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (check, migrations, tests, pip-audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: cubeats
+          POSTGRES_USER: cubeats
+          POSTGRES_PASSWORD: ci_only_password
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cubeats" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["127.0.0.1:6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      # Tests run with DEBUG on (the production-config check refuses to
+      # start with placeholder Stripe/Twilio keys when DEBUG is off, and
+      # has its own tests for that).
+      DJANGO_DEBUG: "True"
+      DATABASE_URL: postgres://cubeats:ci_only_password@127.0.0.1:5432/cubeats
+      REDIS_URL: redis://127.0.0.1:6379/0
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - name: Install dependencies (hash-pinned)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements.lock
+          pip install pip-audit
+      - name: Throwaway secret key
+        run: echo "DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" >> "$GITHUB_ENV"
+      - name: System checks
+        run: python manage.py check --fail-level WARNING
+      - name: No missing migrations
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python manage.py test
+      - name: pip-audit (gating)
+        # Keep the ignore list in sync with scripts/security-audit.sh.
+        run: pip-audit -r requirements.lock --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
+
+  frontend:
+    name: Frontend (${{ matrix.app }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [student-app, restaurant-dashboard, driver-app]
+    defaults:
+      run:
+        working-directory: frontend/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/${{ matrix.app }}/package-lock.json
+      - name: Install (lockfile, no install scripts)
+        run: npm ci --ignore-scripts
+      - name: Lint
+        run: npm run lint
+      - name: Type-check and build
+        run: npm run build
+      - name: npm audit (gating on high/critical)
+        run: npm audit --omit=dev --audit-level=high
