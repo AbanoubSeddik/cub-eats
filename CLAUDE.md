@@ -1763,9 +1763,9 @@ mocked). Settings live in one delimited block at the end of `config/settings.py`
 - **Android backup (L4):** `allowBackup="false"` — the WebView's localStorage holds the bearer token.
 - **Restaurant `alert_phone` (L3):** `DashboardAlertSettingsSerializer` and `Restaurant.clean()`
   (admin path) run `normalize_alert_phone` (same rules, international "+" format required,
-  `ALERT_PHONE_ALLOWED_COUNTRY_CODES`, default = OTP list). No model/migration change. **Not
-  re-checked at send time** in `apps/orders/sms_client.py` (outside this slice) — rows saved
-  before this change keep whatever they had; re-save suspicious ones.
+  `ALERT_PHONE_ALLOWED_COUNTRY_CODES`, default = OTP list). No model/migration change. Also
+  re-checked at send time (`escalate_unaccepted_orders` skips and logs a number that no longer
+  passes), so rows saved before this change can't be SMS'd if they don't validate.
 - **Happy Hour announcement limit (M7):** `apps/restaurants/announcements.py` — at most
   `DEAL_ANNOUNCEMENTS_PER_DAY` (2) announcement pushes per restaurant per rolling 24h, timestamps
   in the cache (no migration), fails closed. Over the limit the deal still saves; response has
