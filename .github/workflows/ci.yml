@@ -106,3 +106,78 @@ jobs:
         run: npm run build
       - name: npm audit (gating on high/critical)
         run: npm audit --omit=dev --audit-level=high
+
+  deploy-smoke:
+    # Builds the real production images and starts the whole stack exactly
+    # as deploy/deploy.sh does on the server (self-signed certs, fake but
+    # well-formed credentials, no outside calls), then checks it from the
+    # outside: every site answers over HTTPS, admin is hidden, the
+    # datastores aren't reachable from the host, backups work.
+    name: Production stack smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Write a CI-only .env.production
+        working-directory: deploy
+        run: |
+          cp env.production.example .env.production
+          sed -i \
+            -e 's/cubeats\.de/cubeats.example/g' \
+            -e 's/^ACME_EMAIL=.*/ACME_EMAIL=ci@cubeats.example/' \
+            -e 's/^STRIPE_SECRET_KEY=.*/STRIPE_SECRET_KEY=sk_test_ci_not_a_real_key/' \
+            -e 's/^STRIPE_PUBLISHABLE_KEY=.*/STRIPE_PUBLISHABLE_KEY=pk_test_ci_not_a_real_key/' \
+            -e 's/^TWILIO_ACCOUNT_SID=.*/TWILIO_ACCOUNT_SID=AC00000000000000000000000000000000/' \
+            -e 's/^TWILIO_AUTH_TOKEN=.*/TWILIO_AUTH_TOKEN=ci-not-a-real-token/' \
+            -e 's/^TWILIO_VERIFY_SERVICE_SID=.*/TWILIO_VERIFY_SERVICE_SID=VA00000000000000000000000000000000/' \
+            .env.production
+          echo 'CADDY_GLOBAL_EXTRA=local_certs' >> .env.production
+          ./init-secrets.sh
+      - name: Build and start (deploy.sh)
+        working-directory: deploy
+        run: ./deploy.sh --no-pull
+      - name: Check the running stack
+        working-directory: deploy
+        run: |
+          set -euo pipefail
+          admin=$(grep '^DJANGO_ADMIN_URL=' .env.production | cut -d= -f2-)
+          get() { curl -sk -o /dev/null -w '%{http_code}' --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+          expect() { got=$(get "$2" "$3"); echo "$2$3 -> $got"; [ "$got" = "$1" ] || { echo "expected $1"; exit 1; }; }
+          expect 200 cubeats.example /
+          expect 200 cubeats.example /r/some-restaurant   # SPA fallback
+          expect 200 dashboard.cubeats.example /
+          expect 200 driver.cubeats.example /
+          expect 200 api.cubeats.example /api/health/
+          expect 200 api.cubeats.example /api/colleges/
+          expect 401 api.cubeats.example /api/orders/mine/
+          expect 404 api.cubeats.example /admin/
+          expect 302 api.cubeats.example "/$admin"
+          expect 200 api.cubeats.example /static/admin/css/base.css
+          expect 404 api.cubeats.example /media/anything.txt
+          # HTTP redirects to HTTPS.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve cubeats.example:80:127.0.0.1 http://cubeats.example/)
+          echo "http -> $code"; [ "$code" = 308 ]
+          # The frontends were built against the production API/WS URLs.
+          for app in student dashboard driver; do
+            docker compose --env-file .env.production -f docker-compose.prod.yml exec -T caddy \
+              sh -c "grep -rlq 'https://api.cubeats.example' /srv/$app/assets && grep -rlq 'wss://api.cubeats.example' /srv/$app/assets"
+          done
+          # Only Caddy listens on the host: no Postgres, Redis or Daphne.
+          sudo ss -ltnH | awk '{print $4}' | tee /dev/stderr | grep -E ':(5432|6379|8000)$' && { echo "datastore/app port exposed"; exit 1; } || true
+          # Startup production checks passed (the backend refuses to start otherwise).
+          docker compose --env-file .env.production -f docker-compose.prod.yml exec -T backend python manage.py check --deploy --fail-level ERROR
+          # Sweeper is alive.
+          docker compose --env-file .env.production -f docker-compose.prod.yml ps --status running --services | grep -qx sweeper
+      - name: Backup and verify the dump
+        working-directory: deploy
+        run: |
+          BACKUP_DIR=/tmp/backups ./backup.sh
+          dump=$(ls /tmp/backups/db-*.dump)
+          docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres pg_restore --list < "$dump" | grep -q 'TABLE public orders_order'
+          tar -tzf /tmp/backups/files-*.tar.gz | grep -q '^media/'
+      - name: Logs on failure
+        if: failure()
+        working-directory: deploy
+        run: docker compose --env-file .env.production -f docker-compose.prod.yml logs --no-color --tail 200

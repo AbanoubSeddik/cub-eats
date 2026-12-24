@@ -1,0 +1,10 @@
+*
+!frontend
+!deploy/caddy/Caddyfile
+**/node_modules
+**/dist
+**/.vite
+**/.env
+**/.env.local
+frontend/student-app/ios
+frontend/student-app/android

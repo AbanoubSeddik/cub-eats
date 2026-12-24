@@ -614,3 +614,15 @@ throwaway `DJANGO_SECRET_KEY` is generated per run), and the service ports are p
 runner's loopback only. Tests run serially: the migration and WebSocket tests aren't safe under
 `--parallel`. Keep the pip-audit ignore list in sync with `scripts/security-audit.sh`. Protect
 `main` on GitHub (Settings → Branches) to require the CI checks before merging.
+
+## Production deployment (Hetzner)
+
+Everything is in `deploy/`. Follow `deploy/README.md`: buy the server and domain, run `server-setup.sh`, then `init-secrets.sh`, then `deploy.sh`, then add the backup cron.
+- **Stack:** one server running Docker Compose. Caddy handles automatic HTTPS and serves the 3 built frontends. Daphne, the sweeper, Postgres and Redis run on the private network with no published ports.
+- **Background jobs:** in production they run in the `sweeper` container (`manage.py run_sweeps`), not the runserver thread or separate crons. It also runs the daily `purge_old_personal_data`.
+- **CI coverage:** the `Production stack smoke test` job builds the real images, boots them with production settings, and checks:
+  - every site over HTTPS, and HTTP → HTTPS redirect
+  - `/admin/` returns 404
+  - no datastore ports on the host
+  - `check --deploy`
+  - backup + `pg_restore --list`
