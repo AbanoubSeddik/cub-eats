@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.db import models
 
 from apps.locations.models import DropPoint
-from apps.restaurants.models import Bundle, Deal, Driver, MenuItem, Restaurant
+from apps.restaurants.models import Bundle, Deal, DeliverySlot, Driver, MenuItem, Restaurant
 from apps.students.models import Student
 
 
@@ -27,6 +27,64 @@ class OrderStatus(models.TextChoices):
 class PaymentMethod(models.TextChoices):
     CASH = "cash", "Cash"
     CARD = "card", "Card"
+    # "Pay now in the app": the full amount (food net + service fee) is
+    # charged online as a Stripe Connect destination charge — the food part
+    # goes straight to the restaurant's connected account, the service fee
+    # is the platform's application fee (see CLAUDE.md's "Online payment
+    # (Stripe Connect)" section). The driver collects nothing at the door —
+    # unless capture failed (Order.payment_status == capture_failed), in
+    # which case the restaurant collects the food at the door instead.
+    ONLINE = "online", "Paid in app"
+
+
+class PaymentStatus(models.TextChoices):
+    """Lifecycle of whatever was charged online for this order — the
+    service fee alone (cash/card orders) or the full amount (online). One
+    model for both, since both are authorize-at-checkout,
+    capture-on-acceptance PaymentIntents (capture_method=manual):
+
+        authorized ─(restaurant accepts)─► capture_pending ─► captured
+                                                         └──► capture_failed
+        authorized ─(refused/cancelled/expired)─► cancel_pending ─► cancelled
+                                                              └──► cancel_failed
+
+    The *_pending states are written inside the status transition's own
+    transaction; the Stripe call happens only after it commits, then
+    resolves them (services._attempt_capture / _attempt_cancel_authorization)
+    — same commit-then-side-effect rule as the refund path, so a Stripe
+    outage never blocks or undoes an accept/refuse. A *_pending that
+    outlives a few seconds means the process died between the two steps:
+    filterable in admin, and the payment_intent.* webhooks reconcile it.
+
+    NOT_APPLICABLE: nothing was charged online (a referral credit covered
+    the fee of an on-delivery order). CAPTURED is also what legacy orders
+    (placed before authorize-then-capture existed, when the fee was
+    charged immediately) were backfilled to — they keep using the
+    refund path on refusal.
+
+    CAPTURE_REVIEW: Stripe reports the intent succeeded *after* we recorded
+    capture_failed (the restaurant was already told to collect at the door)
+    — possible double collection. Never auto-flipped to captured: the door
+    collection stands (amount_to_collect = food net), and an admin refunds
+    the online charge ("Refund captured payment") once confirmed."""
+
+    NOT_APPLICABLE = "not_applicable", "Not applicable"
+    AUTHORIZED = "authorized", "Authorized (not yet captured)"
+    CAPTURE_PENDING = "capture_pending", "Capture pending"
+    CAPTURED = "captured", "Captured"
+    CAPTURE_FAILED = "capture_failed", "Capture failed"
+    CAPTURE_REVIEW = "capture_review", "Captured after failure — review (possible double collection)"
+    CANCEL_PENDING = "cancel_pending", "Authorization release pending"
+    CANCELLED = "cancelled", "Authorization released (nothing charged)"
+    CANCEL_FAILED = "cancel_failed", "Authorization release failed"
+
+
+class OrderSource(models.TextChoices):
+    """Where the student came from, for attributing orders to the
+    restaurant's WhatsApp share link (see CLAUDE.md's "Restaurant share
+    link"). Blank = unknown/direct."""
+
+    WHATSAPP = "wa", "WhatsApp share link"
 
 
 class OrderActor(models.TextChoices):
@@ -81,6 +139,28 @@ class Order(models.Model):
         Driver, on_delete=models.SET_NULL, null=True, blank=True, related_name="orders",
     )
 
+    # Batched delivery time (see restaurants.models.DeliverySlot). Null
+    # scheduled_for = ASAP, the default and the pre-existing behaviour.
+    # scheduled_for is the snapshot — the concrete occurrence datetime the
+    # student picked, frozen at placement time — so a restaurant editing or
+    # deleting the slot afterwards never moves an already-placed order.
+    # delivery_slot is reference-only (SET_NULL, same as Order.deal).
+    #
+    # Interaction with auto-expiry (scheduler.py / ORDER_EXPIRY_MINUTES),
+    # decided deliberately: expiry applies UNCHANGED to scheduled orders.
+    # Only *delivery* is deferred to the slot — *acceptance* is still
+    # required within the normal window after placement, so a student who
+    # picks the 19:00 slot at 14:00 knows by ~14:08 whether the restaurant
+    # has actually taken it, instead of finding out at 18:59. It also keeps
+    # the state machine and the sweep's query completely untouched.
+    delivery_slot = models.ForeignKey(
+        DeliverySlot, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="orders", help_text="Reference only — scheduled_for is the authoritative snapshot.",
+    )
+    scheduled_for = models.DateTimeField(
+        null=True, blank=True, help_text="Chosen delivery-slot time, snapshotted at order time. Null = ASAP.",
+    )
+
     payment_method = models.CharField(max_length=10, choices=PaymentMethod.choices)
     status = models.CharField(max_length=20, choices=OrderStatus.choices, default=OrderStatus.PLACED)
 
@@ -88,9 +168,41 @@ class Order(models.Model):
         max_digits=5, decimal_places=2,
         help_text="Platform service fee in EUR (~0.50-1.00). Food payment itself is cash/card to driver, unaffected.",
     )
+    # True when a referral credit paid this order's service fee (consumed in
+    # place_order). The credit is given back if the order ends refused/
+    # cancelled/expired (services._apply_transition), exactly once.
+    referral_credit_used = models.BooleanField(default=False)
     stripe_payment_reference = models.CharField(
         max_length=255, blank=True, null=True, unique=True,
-        help_text="Stripe PaymentIntent id for the service fee only. Unique so the same payment can't be replayed onto a second order.",
+        help_text="Stripe PaymentIntent id (service fee only, or the full amount for 'Paid in app'). Unique so the same payment can't be replayed onto a second order.",
+    )
+
+    # What was charged online, frozen at placement (see PaymentStatus for
+    # the lifecycle). Snapshots, same principle as every other money field
+    # on this model: they record what the verified PaymentIntent actually
+    # was, never recomputed later.
+    # - online_amount: the PaymentIntent amount — the service fee for a
+    #   cash/card order, food net + service fee for a "Paid in app" order.
+    #   Null when nothing was charged online.
+    # - application_fee_amount: "Paid in app" only — the platform's cut of
+    #   the destination charge (== service_fee_amount; 0 when a referral
+    #   credit waived the fee). The restaurant receives
+    #   online_amount − application_fee_amount == the food net exactly; the
+    #   platform pays Stripe's processing fee out of its application fee.
+    # - stripe_connected_account_id: the restaurant's acct_… the charge was
+    #   destined to, frozen so a later account swap can't confuse a refund.
+    payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.NOT_APPLICABLE)
+    online_amount = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    application_fee_amount = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    stripe_connected_account_id = models.CharField(max_length=255, blank=True, default="")
+    payment_captured_at = models.DateTimeField(null=True, blank=True)
+    # Last Stripe error for a failed capture/release — for the admin and
+    # the logs, never shown to students verbatim.
+    payment_failure_reason = models.CharField(max_length=255, blank=True, default="")
+
+    source = models.CharField(
+        max_length=20, choices=OrderSource.choices, blank=True, default="",
+        help_text="Where the order came from (e.g. the restaurant's WhatsApp share link). Blank = direct/unknown.",
     )
 
     # Deal auto-applied at order time (see apps/orders/services.place_order),
@@ -145,6 +257,28 @@ class Order(models.Model):
     # nudge, despite both being composed and stored correctly all along.
     decline_message = models.TextField(blank=True, default="")
 
+    # Prep time & estimated arrival (see CLAUDE.md and apps/orders/eta.py).
+    # When the kitchen expects the food to be ready for pickup — snapshotted
+    # inside the placed→confirmed transition (now + the prep time chosen at
+    # accept, or the slot rule for a scheduled order), later moved only by
+    # services.adjust_ready_time ("+10 min" / "Ready now"), each change
+    # audit-logged as an OrderReadyTimeEvent. Null until accepted (and for
+    # orders confirmed before this field existed).
+    ready_at = models.DateTimeField(null=True, blank=True)
+
+    # Missed-order escalation idempotency marker (see
+    # services.escalate_unaccepted_orders). Set by a single conditional
+    # UPDATE ("... WHERE escalation_sms_sent_at IS NULL") *before* the SMS
+    # is attempted, so two concurrent sweeps (e.g. the runserver thread and
+    # a cron'd management command overlapping) can never both claim the
+    # same order — the database decides the winner, not Python. Deliberately
+    # at-most-once: a failed send is logged at ERROR but not retried, since
+    # a second SMS for the same order is worse than none (the dashboard's
+    # audible alarm is the primary channel; SMS is the backstop), and the
+    # order auto-expires at ORDER_EXPIRY_MINUTES regardless. Null = no SMS
+    # was ever attempted for this order.
+    escalation_sms_sent_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         ordering = ["-placed_at"]
 
@@ -182,6 +316,19 @@ class OrderItem(models.Model):
     quantity = models.PositiveIntegerField(default=1)
     notes = models.TextField(null=True, blank=True, help_text="Per-item customization, e.g. \"no onions\"")
 
+    # Group orders (see apps.groups): who in the group added this line.
+    # contributor_name is the snapshot the kitchen/driver read ("for Alex:
+    # 2x Falafel") — frozen at checkout so a later name change doesn't
+    # rewrite the order; contributor is reference-only (SET_NULL). Both are
+    # empty/null for an ordinary solo order. Deliberately a name, never a
+    # phone number — group members never see each other's numbers, and the
+    # restaurant already has the payer's (host's) number on the order.
+    contributor = models.ForeignKey(
+        Student, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="contributed_order_items", help_text="Reference only — contributor_name is the snapshot.",
+    )
+    contributor_name = models.CharField(max_length=100, blank=True, default="")
+
     is_bundle = models.BooleanField(
         default=False,
         help_text="If True, name/price above are the Bundle's own (not a single menu item's) — bundle_items_snapshot holds what's inside.",
@@ -212,3 +359,33 @@ class OrderStatusEvent(models.Model):
 
     def __str__(self):
         return f"Order #{self.order.order_number}: {self.from_status} -> {self.to_status}"
+
+
+class ReadyTimeEventKind(models.TextChoices):
+    ACCEPTED = "accepted", "Accepted with prep time"
+    DELAYED = "delayed", "Delayed"
+    READY_NOW = "ready_now", "Marked ready now"
+
+
+class OrderReadyTimeEvent(models.Model):
+    """Audit log of every Order.ready_at change — the initial snapshot at
+    accept and each restaurant adjustment. Also the rate-limit ledger for
+    adjustments and for the student push they may trigger
+    (services.adjust_ready_time), so the limits survive restarts and need
+    no cache."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="ready_time_events")
+    kind = models.CharField(max_length=20, choices=ReadyTimeEventKind.choices)
+    actor = models.CharField(max_length=20, choices=OrderActor.choices)
+    prep_minutes = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Chosen at accept.")
+    delay_minutes = models.PositiveSmallIntegerField(null=True, blank=True, help_text="For a delay.")
+    previous_ready_at = models.DateTimeField(null=True, blank=True)
+    ready_at = models.DateTimeField()
+    student_notified = models.BooleanField(default=False, help_text="Whether this change sent the student a push.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Order #{self.order.order_number}: {self.kind} -> {self.ready_at:%H:%M}"

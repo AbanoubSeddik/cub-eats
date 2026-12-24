@@ -53,12 +53,13 @@ reversed.
 
 | Topic | Decision |
 |---|---|
-| **Food payment** | **Never processed by the platform.** Food stays cash/card to the driver/restaurant on delivery, exactly as with WhatsApp. Only the service fee goes through Stripe. This avoids Stripe Connect, payouts and merchant KYC. |
+| **Food payment** | **Reversed: students can pay the full order in the app.** Choices: *Pay now in the app* / *Cash on delivery* / *Card on delivery*. Pay now uses **Stripe Connect Express** destination charges (`on_behalf_of` + `transfer_data` to the restaurant, application fee = service fee) — the food money goes straight to the restaurant, which keeps Stripe's automatic payouts; the platform never holds it. Payments are **authorized at checkout and captured when the restaurant accepts**, released otherwise. Service fee (€0.75) is the same for every method (no card surcharge, §270a BGB). See `CLAUDE.md` → "Online payment (Stripe Connect)". |
 | **Auth (students)** | Phone number + SMS OTP via **Twilio Verify**. No passwords/accounts. Built behind `apps/students/otp_client.py` so the provider is swappable. |
-| **Auth (restaurants/drivers)** | Per-entity **magic-link token** (`Restaurant.dashboard_token`, `Driver.token`), sent as `Authorization: Bearer`. No account system. Treat tokens as secrets. |
+| **Auth (restaurants/drivers)** | Per-entity **magic-link token**, sent as `Authorization: Bearer`; only its SHA-256 is stored (`dashboard_token_hash`, `token_hash`), so a link is shown once (on creation/regeneration). Links are `/login#t=<token>` (fragment — never reaches a server); legacy `/login/<token>` still works and is rewritten immediately. Restaurants regenerate their own dashboard link and any driver's link from Manage; deactivating/regenerating closes open sockets. No account system. |
+| **Auth (WebSockets)** | No credential in any WS URL: clients POST `/api/ws-tickets/…` with their bearer token for a single-use ≤60 s signed ticket, then connect with `?ticket=`. Origins checked (`WS_ALLOWED_ORIGINS`). Order detail + order socket only for the order's student or group members. See `CLAUDE.md` "Security hardening: tokens & realtime". |
 | **Hardware** | An ESP32 order-acceptance device (OLED, buttons, thermal printer) was designed, then **paused**. Not in this repo's scope. |
 | **Driver app** | Originally deferred → **later fully built** (4 stages). |
-| **Admin panel** | Founder-facing cross-restaurant admin/analytics **still deferred**. Only the *restaurant-manages-its-own-data* slice was built (Manage, History, Analytics tabs). Restaurant onboarding (creating a `Restaurant` row, issuing its token) still happens in Django admin. |
+| **Admin panel** | Restaurants manage their own data in the dashboard (Manage, History, Analytics, Report tabs). The founder-facing cross-restaurant view is now **built inside Django admin**: the **Founder metrics dashboard** (admin index → "Founder metrics"; staff login + `metrics.view_foundermetrics` permission, no public/DRF endpoint) — orders/day chart, new vs returning students, retention, per-restaurant table + CSV, WhatsApp-link funnel, group orders, slots, money incl. estimated Stripe fees, live health alerts. See `CLAUDE.md` → "Founder metrics dashboard". **Restaurant onboarding is self-service:** the founder creates an invite in admin ("Create restaurant invite" → single-use, expiring `/join#i=…` link, shown once), the restaurant runs a 6-step wizard in the dashboard (profile → menu → slots → drivers → Stripe → done with its login link shown once); the restaurant stays hidden from students until it is open with ≥ 1 available item. See `CLAUDE.md` → "Restaurant self-service onboarding". |
 | **PWA vs native** | Started as PWA ("zero install"). Later decided the **student app should be a real downloadable app** via **Capacitor** (needed for proper push + eventually iOS Live Activities). The restaurant dashboard stays web-only. Native push is **on hold** pending the paid Apple Developer account. |
 | **Push notifications** | Built real **Web Push (VAPID)** — free, no Apple account — which also fixed a gap: the old "out for delivery" notification only worked while the app was open. |
 | **Imagery** | Originally "no AI/stock photos". **Reversed by the founder:** AI-generated and Google-sourced images are allowed. The copyright risk of Google-sourced images was raised and **knowingly accepted**. |
@@ -72,7 +73,7 @@ reversed.
 ## 3. Architecture
 
 ### Stack
-- **Backend:** Django 5 + Django REST Framework + **Django Channels** (WebSockets, Redis channel
+- **Backend:** Django 5.2 LTS + Django REST Framework + **Django Channels** (WebSockets, Redis channel
   layer, served by Daphne) + **Postgres** (psycopg 3). Chosen over FastAPI because Channels gives
   WebSockets without a second framework and the ORM/migrations suit the audit-heavy relational model.
 - **Frontends:** three separate Vite + React + TypeScript + Tailwind v4 apps.
@@ -124,7 +125,9 @@ placed ─► refused | cancelled (student) | expired (timeout)
 ### Realtime
 WebSocket consumers: restaurant dashboard (`order.new`, status/assignment changes, driver
 locations), per-order student channel (status + live driver position), driver channel (new
-dispatches). Auth by token; malformed tokens are rejected cleanly.
+dispatches), group cart. Auth by single-use ticket (`?ticket=`, from `POST /api/ws-tickets/…`),
+fetched fresh on every (re)connect; `OriginValidator` in front; consumers re-check their principal
+periodically and on revocation (close 4401 = link no longer valid, 4004 = no longer allowed).
 
 ### Notable cross-cutting rules
 - **Server re-verifies everything the client "pre-checks"** — Stripe amount/status/currency,
@@ -173,7 +176,7 @@ Magic-link login. Four tabs:
 - **Queue** — live order cards (accept / refuse-with-reason / dispatch); 3-region layout: new
   orders, accepted-awaiting-driver, one drop zone per driver (native HTML5 drag-and-drop to assign,
   per-driver batch "Out for Delivery"); live drivers map.
-- **Manage** — open/closed toggle, Happy Hour (deals), driver roster (with tokens), menu-item CRUD
+- **Manage** — open/closed toggle, Happy Hour (deals), driver roster (regenerate & share a driver's link; links shown once), dashboard link regeneration, menu-item CRUD
   with image upload, bundle CRUD with optional one-time availability window.
 - **Analytics** — most-ordered items over the last 30 days (stock-planning oriented; bundles are
   expanded into their constituent items; unfulfilled orders excluded).
@@ -189,7 +192,7 @@ real-context permission prompt.
 
 ### Backend highlights
 Order placement (Stripe verified server-side, replay-protected), state machine + audit log, refund
-pipeline, WS fan-out, rate limiting (OTP 3/h per phone, orders 10/h per student), Web Push sender,
+pipeline, WS fan-out, rate limiting (OTP 3/h per *normalized* phone + 10/h per IP + global daily SMS cap, verify-otp 10/h per phone/IP, orders 10/h per student), expiring hashed student sessions + logout, Web Push sender (push-service host allowlist),
 auto-expiry sweep, Django admin for all models (with refund-status and cancel/refuse-count columns
 for manual fraud visibility).
 
@@ -207,12 +210,16 @@ docker compose up -d            # Postgres + Redis
 # 2. Backend
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock   # fully pinned + hashed (preferred)
+# requirements.txt is the human-edited source (bounded ranges). After editing it, regenerate
+# the lock in a throwaway venv and commit both:
+#   pip install pip-tools && pip-compile --generate-hashes --allow-unsafe --strip-extras \
+#     --no-emit-index-url -o requirements.lock requirements.txt
 python manage.py migrate
 python manage.py seed_locations          # the 4 colleges + real drop-point coordinates/colours
 python manage.py seed_dev_restaurants    # extra dev restaurants (combine with your own via admin)
 python manage.py createsuperuser
-python manage.py runserver 0.0.0.0:8000  # Daphne serves HTTP + WebSocket
+python manage.py runserver 127.0.0.1:8000  # Daphne serves HTTP + WebSocket
 
 # 3. Frontends (each in its own terminal)
 cd frontend/student-app          && npm install && npm run dev   # :5173
@@ -221,17 +228,52 @@ cd frontend/driver-app           && npm install && npm run dev   # :5175
 ```
 Each frontend has a `.env.example` (`VITE_API_BASE_URL`, `VITE_WS_BASE_URL`).
 
-**Getting tokens for the dashboard/driver apps:** open Django admin (`/admin/`), copy a
-restaurant's `dashboard_token` or a driver's `token`, then visit `http://localhost:5174/login/<token>`
-or `http://localhost:5175/login/<token>`. (A restaurant manages its own drivers from Manage.)
+**Onboarding a new restaurant (local testing):** admin → Restaurant invites → Add ("Create
+restaurant invite") → open the link shown once (`http://localhost:5174/join#i=…`) and run the wizard.
+The new restaurant only appears in the student app once it is open with ≥ 1 available menu item.
+
+**Getting magic links for the dashboard/driver apps (local testing):** tokens are stored hashed,
+so an existing link can't be read back — issue a fresh one (this invalidates the previous link):
+```bash
+python manage.py issue_login_link --restaurant <id or slug>   # → http://localhost:5174/login#t=<token>
+python manage.py issue_login_link --driver <id>               # → http://localhost:5175/login#t=<token>
+```
+Or in Django admin: creating a restaurant/driver, or the "Regenerate … link" action, shows the new
+link once as a message. Once logged into the dashboard, Manage → **Dashboard link** regenerates the
+restaurant's own link and the driver roster's **Regenerate & share link** issues driver links
+(adding a driver shows its link once). Open the link as-is; the app strips the `#t=…` from the
+address bar. Old-style `http://localhost:5174/login/<token>` links still work.
+`DASHBOARD_APP_BASE_URL` / `DRIVER_APP_BASE_URL` set the host in generated links. If you serve the
+frontends from other origins (other ports, tunnels), add them to `CORS_ALLOWED_ORIGINS` — WebSocket
+origins default to the same list (`WS_ALLOWED_ORIGINS`), otherwise sockets are refused (403).
 
 **Quality checks used throughout:** `python manage.py check`,
 `python manage.py makemigrations --check --dry-run`, and `npm run build` (`tsc -b && vite build`)
 in each frontend.
 
-**Important:** `runserver` also starts the order-expiry background thread. If Daphne is ever run
-directly instead, expiry will not run — use the `expire_stale_orders` management command from a
-cron/scheduler (see §9).
+**Pre-release security gate:** `scripts/security-audit.sh` (needs `pip install pip-audit`, or set
+`PIP_AUDIT=...`) runs `pip-audit` on `backend/requirements.lock`, `npm audit --omit=dev
+--audit-level=high` in all three frontends (both gating — non-zero exit on any finding), and
+`manage.py check --deploy` (report-only; a dev `.env` always warns). Run it before every release
+and after any dependency change. Accepted exceptions live in the script's `PIP_AUDIT_IGNORES`, each
+with a justification (currently only Pillow GHSA-rr9w-vmjp-9cg9, no fix released, ImageMath unused).
+Known residual: 4 moderate npm findings in student-app (`glob`/`minimatch` via
+`vite-plugin-pwa → workbox-build`, build-time only; npm's only "fix" is a downgrade of
+vite-plugin-pwa to 1.1.0).
+
+**Important:** `runserver` also starts the background sweep thread (escalation SMS, order expiry,
+idle-group expiry, abandoned-authorization release). If Daphne is ever run directly instead, none
+of those run — schedule the management commands instead (cron table in §9, "Production checklist").
+
+**Settings are fail-closed (security hardening):** `DJANGO_DEBUG` defaults to **False** and there is
+**no default `DJANGO_SECRET_KEY`** — `.env.example` carries explicit dev-only values for both, so a
+fresh `cp .env.example .env` keeps working. With `DJANGO_DEBUG=False`, a system check refuses to
+start the process while the config still looks like dev (weak key, placeholders, localhost CORS,
+default admin path — see §9). Admin is at `DJANGO_ADMIN_URL` (default `admin/` locally); 5 failed
+admin logins for one username from one IP lock that pair out for an hour (`python manage.py
+axes_reset` to clear). Test suite: `python manage.py test` (364 tests incl. a route walk that fails if
+any endpoint is reachable unauthenticated without being on its public allowlist —
+`apps/core/tests/test_route_walk.py`).
 
 ### Testing on real phones / with friends (tunnels)
 Cloudflare quick tunnels worked well (`brew install cloudflared`,
@@ -248,20 +290,77 @@ were kept out of the committed code — they exist only as uncommitted local cha
 ## 7. Configuration and external accounts
 
 Keys in `.env.example`: Postgres/Redis, `DJANGO_*`, `STRIPE_*`, `TWILIO_*`, `VAPID_*`, order-expiry
-timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, and the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
+timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
+`MAX_CUSTOM_LOCATION_DISTANCE_KM`), and the security/privacy block: `DJANGO_ADMIN_URL`,
+`TRUSTED_PROXY_COUNT`, `DJANGO_SECURE_*` (proxy SSL header, SSL redirect, HSTS ramp),
+`DJANGO_CSRF_TRUSTED_ORIGINS`, `DRF_THROTTLE_*_RATE`, `AXES_*`, `MAX_IMAGE_UPLOAD_BYTES`,
+`DASHBOARD_PHONE_VISIBLE_DAYS`, `PERSONAL_DATA_RETENTION_MONTHS`, `STUDENT_SESSION_MAX_AGE_DAYS`
+(production values: §9 checklist). `.env` is gitignored and was **never committed**
+
+timings, `ANALYTICS_TOP_ITEMS_WINDOW_DAYS`, `ANTHROPIC_API_KEY` + `MENU_IMPORT_*` (menu import), and the custom-location settings (`CAMPUS_CENTER_LAT/LNG`,
 `MAX_CUSTOM_LOCATION_DISTANCE_KM`). `.env` is gitignored and was **never committed**
 (verified against full git history before publishing).
 
 | Service | Status |
 |---|---|
-| **Stripe** | Test mode works end-to-end. A verified German business account is required before real money. |
+| **Stripe** | Service-fee flow worked in test mode before; the new **Connect** flow (authorize → capture on accept, Express onboarding, webhooks) is covered by 64 mocked tests and was live-verified with only the Stripe SDK stubbed — **not yet run against real Stripe**. Needs Connect enabled on the platform account, `STRIPE_WEBHOOK_SECRET` (+ `STRIPE_CONNECT_WEBHOOK_SECRET` in production), `DASHBOARD_APP_BASE_URL`. A verified German business account is required before real money. Manual test plan below. |
 | **Twilio Verify** | Integration is real and was verified against the live API, **but sending SMS requires paid account credit** — real OTP delivery has not been exercised. Until topped up, OTP-gated flows were tested by creating student sessions directly or by stubbing only the two Twilio-dependent calls. |
 | **VAPID (Web Push)** | Keys are generated locally (regenerate command in `.env.example`). Real browser-to-device delivery was not observable in the dev sandbox; the send pipeline was verified against the real FCM endpoint. |
 | **Photon / OSM tiles** | Free public services, fine at pilot scale. Both are one-line swaps to a dedicated/self-hosted provider if usage grows. |
+| **Anthropic API (Claude — menu import)** | `ANTHROPIC_API_KEY` (server-side secret, `.env` only; placeholder = the "Import menu from photo/PDF" feature is hidden). Never called for real yet — all 45 tests mock the client and the UI was live-verified with only the SDK client stubbed. Before onboarding restaurants: create a key at platform.claude.com, set a monthly spend limit there, run `python manage.py try_menu_import <photo/pdf>` on a real menu. ≈ $0.15–0.25 per typical import (Opus 5.5), capped at `MENU_IMPORT_DAILY_LIMIT` (10) per restaurant/day. Uploaded menu images are sent to Anthropic (not stored by us) — mention in the privacy policy. See `CLAUDE.md` → "Menu import from photo/PDF". |
 | **Apple Developer ($99/yr) / Google Play ($25)** | Not purchased. Needed for store distribution, native push and Live Activities. |
 
-⚠️ `DJANGO_SECRET_KEY` defaults to `dev-secret-key-change-me` and `DJANGO_DEBUG` to `True` in
-`.env.example` — both must be changed for any shared/production deployment.
+**Stripe Connect manual test plan (test mode, Connect enabled):**
+1. `.env`: real `sk_test_…`/`pk_test_…`; `DASHBOARD_APP_BASE_URL`/`STUDENT_APP_BASE_URL` = your local
+   dashboard/student origins. Run the backend on `127.0.0.1:8000`.
+2. `stripe login`, then `stripe listen --forward-to http://127.0.0.1:8000/api/payments/webhook/ --forward-connect-to http://127.0.0.1:8000/api/payments/webhook/`;
+   put the printed `whsec_…` in `STRIPE_WEBHOOK_SECRET`, restart the backend.
+3. Dashboard → Manage → Online payments → **Set up online payments** → complete Express test
+   onboarding (test data, `000000000` routing etc. as Stripe suggests) → back on Manage the card says
+   Payments/Payouts enabled (also check the `account.updated` webhook line in `stripe listen`).
+   **Open Stripe dashboard** opens the Express dashboard.
+4. Student: cart → checkout → **Pay now** → card `4242 4242 4242 4242` → order placed. In the Stripe
+   dashboard the PaymentIntent is *Uncaptured*, amount = food + €0.75, application fee €0.75, on
+   behalf of the restaurant account.
+5. Dashboard **Accept** → intent *Succeeded*; connected account balance shows the food net; card
+   shows PAID; driver app shows "PAID — don't collect money".
+6. New Pay-now order → **Refuse** (and one **Cancel** by the student, one left to **expire**) →
+   intent *Canceled*, no charge/fee; tracking says "No money was taken".
+7. Cash order → fee intent uncaptured until Accept, captured after; refuse another → released.
+8. Card `4000 0000 0000 9995` (insufficient funds) → declined at checkout, no order. Capture failure:
+   place an order, cancel the intent in the Stripe dashboard, then Accept → card turns red
+   "collect at the door" (admin filter `payment_status = capture_failed`).
+9. Admin → Orders → a delivered Pay-now order → action **Refund captured payment** → refund with the
+   transfer reversed and application fee refunded.
+10. `stripe trigger payment_intent.succeeded` etc. are acknowledged; a request with a wrong signature
+    → 400.
+11. Security hardening checks (see `CLAUDE.md` → "Security hardening: payments & order input"):
+    the 11th intent within an hour for one student → 429 and a friendly checkout message; a PaymentIntent
+    in the Stripe dashboard carries `cubeats_student_id`/`cubeats_restaurant_id`/`cubeats_kind`
+    (+ `cubeats_cart` for Pay now) metadata; capture failure (step 8) followed by a late
+    `payment_intent.succeeded` → order shows `capture_review` (dashboard: "went through late — still
+    collect at the door"), refund it from admin.
+
+**Stripe console steps before launch (security):**
+- **Radar rules** (Dashboard → Radar → Rules; Radar for Fraud Teams for custom rules): keep the
+  default "block if CVC/postal check fails"; add `Block if :card_count_for_ip_address_daily: > 3`,
+  `Block if :declined_charges_per_ip_address_hourly: >= 3`,
+  `Review if :card_count_for_customer_email_daily: > 2` (or the metadata-based equivalent
+  `::cubeats_student_id::`), and `Block if :risk_level: = 'highest'`; enable 3-D Secure "request
+  when required". Turn on Radar's card-testing protection (on by default for most accounts).
+- Webhook endpoints: platform endpoint (events `payment_intent.succeeded`, `payment_intent.canceled`)
+  and a **Connect** endpoint (`account.updated`) → set `STRIPE_WEBHOOK_SECRET` /
+  `STRIPE_CONNECT_WEBHOOK_SECRET`. Subscribe only to those events.
+- Use a **restricted API key** for the backend (PaymentIntents write, Refunds write, Connect
+  Accounts/Account Links/Login Links write, everything else none) instead of the full secret key.
+- Behind a reverse proxy, set `REST_FRAMEWORK["NUM_PROXIES"]` so the per-IP intent throttle keys on
+  the real client IP (it deliberately ignores `X-Forwarded-For` otherwise).
+- Admin: the "Refund captured payment" action is superuser-only; "Retry capture" needs change
+  permission on orders. Filter `payment_status = capture_review` daily until volumes justify alerts.
+
+⚠️ `.env.example`'s `DJANGO_SECRET_KEY`/`DJANGO_DEBUG=True` are **dev-only**. There is no longer a
+code default for either; a `DJANGO_DEBUG=False` process with the example key (or any other dev
+leftover) refuses to start — see §9's production checklist.
 
 ---
 
@@ -290,17 +389,15 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
 ## 9. Known gaps, risks and open items
 
 ### Must-do before a real launch
-1. **There is no automated test suite** (zero tracked test files). All confidence is from manual /
-   scripted live verification. Adding tests — at least around the state machine, order placement
-   validation, refund flow, and serializers' scoping — is the highest-value engineering task.
+1. **Test suite exists now** (`python manage.py test`, 364 tests) — keep it green; the route walk
+   (`apps/core/tests/test_route_walk.py`) must be updated consciously for every new public endpoint.
 2. **GDPR privacy policy** — real phone numbers + payments from EU students; needed before pilot.
+   `PRIVACY_NOTES.md` lists processors, data flows and retention as input (not legal advice).
 3. **Top up Twilio**, verify a real OTP end-to-end; do the manual Stripe click-through.
-4. **Production deployment** — none exists. Decide hosting; run Daphne/ASGI properly, and move the
-   order-expiry sweep to a scheduler (the in-process thread only starts under `runserver`). Set
-   real `SECRET_KEY`, `DEBUG=False`, tighten `ALLOWED_HOSTS`/CORS, serve media from real storage
-   (uploads currently go to local `backend/media/`, which is gitignored).
+4. **Production deployment** — none exists yet. Follow the **Production checklist** below.
 5. **Stripe business verification** (German legal entity) before real payouts/charges.
-6. **Orphaned charges:** before the custom-location payment fix, a charge could succeed while order
+6. **Orphaned charges (historical):** the new authorize-then-capture flow closes this class of bug
+   (unused authorizations are released and swept). Before the custom-location payment fix, a charge could succeed while order
    creation failed, leaving a PaymentIntent with no `Order` (so the auto-refund never ran). Check the
    Stripe dashboard for succeeded PaymentIntents with no matching `Order.stripe_payment_reference`
    from the friend-testing session and refund manually. (Test mode, so no real money — but the same
@@ -308,16 +405,140 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
 7. **Native-speaker review** of the DE/TR/AR translations before restaurant staff see them.
 8. **Image rights:** Google-sourced imagery was knowingly approved; revisit before scale.
 
+### Security hardening: student auth/SMS/push — founder actions
+Code side is done (see `CLAUDE.md` "Security hardening: student auth/SMS/push"): E.164
+normalization + DE-only allowlist for OTP and `alert_phone`, per-phone/per-IP/global-daily OTP
+limits, verify-otp throttle, generic Twilio errors, hashed + expiring student sessions with real
+logout, push-endpoint allowlist, Android `allowBackup=false`, Happy Hour announcement limit.
+**Do these in the Twilio console before topping up credit** — code limits are only one layer:
+1. **Verify → Services → (CUB Eats) → Fraud Guard:** enable (Standard or higher). Blocks SMS
+   pumping patterns on Twilio's side, free.
+2. **Verify service → Geo permissions** (and **Messaging → Settings → Geo permissions** for the
+   escalation SMS sender): allow **Germany only**, disable every other country. Must match
+   `OTP_ALLOWED_COUNTRY_CODES` / `ALERT_PHONE_ALLOWED_COUNTRY_CODES` if those are ever widened.
+3. **Verify service → Rate limits:** optionally add a per-phone-number rate limit as a backstop.
+4. **Billing → Usage triggers / alerts:** add a daily and a monthly spend alert (e.g. €5/day,
+   €30/month) emailing the founder; consider disabling **auto-recharge** during the pilot so a
+   leak is capped at the current balance.
+5. Behind a reverse proxy/load balancer in production, set **`TRUSTED_PROXY_COUNT`** to its depth,
+   otherwise all students share one per-IP OTP bucket.
+6. After deploy, run `python manage.py report_duplicate_students` and merge any reported
+   duplicates by hand (report only — it never merges).
+
+### Production checklist (do all of this before the first real user)
+
+**Environment** (the `cubeats.E0xx` system check enforces the starred items whenever
+`DJANGO_DEBUG=False` — the process won't start until they're right; `python manage.py check --deploy`
+shows the full list from a dev machine):
+- ★ `DJANGO_DEBUG=False`; ★ `DJANGO_SECRET_KEY` = `python -c "import secrets; print(secrets.token_urlsafe(64))"`,
+  stored in the host's secret store, never in git.
+- ★ `DJANGO_ALLOWED_HOSTS` = the API hostname only (no `*`).
+- ★ `CORS_ALLOWED_ORIGINS` = the deployed `https://` student/dashboard/driver origins +
+  `capacitor://localhost,https://localhost` (native student app). No `http://`/localhost dev origins.
+- ★ `STUDENT_APP_BASE_URL`, `DASHBOARD_APP_BASE_URL` = real `https://` origins.
+- ★ Real Stripe/Twilio/VAPID values (no placeholders). `sk_test_` only warns (W006) — fine for a
+  closed test-mode pilot.
+- ★ `DJANGO_ADMIN_URL` = a non-guessable path, e.g. `ops-<random>/`.
+- Behind a TLS-terminating proxy: `DJANGO_SECURE_PROXY_SSL_HEADER=True` (only if the proxy
+  overwrites `X-Forwarded-Proto`) and `TRUSTED_PROXY_COUNT=1` (else rate limits and admin
+  lockouts all key on the proxy's IP; W012 warns).
+- HSTS: starts at `DJANGO_SECURE_HSTS_SECONDS=3600`. After a week of clean HTTPS raise to 86400, then
+  604800, then 31536000; only then, if every subdomain is HTTPS, `..._INCLUDE_SUBDOMAINS=True`
+  and finally `..._PRELOAD=True` + hstspreload.org submission (hard to undo). Until then
+  `check --deploy` reports exactly two accepted warnings: security.W005 and W021.
+- `DJANGO_CSRF_TRUSTED_ORIGINS` only if the admin is served from another origin.
+
+**Process layout**
+- ASGI server: `daphne -b 127.0.0.1 -p 8000 config.asgi:application` (or bound to the private
+  container network) behind nginx/Caddy/a managed LB doing TLS. Never publish Daphne/Postgres/Redis
+  ports publicly.
+- Proxy: cap request bodies (`client_max_body_size 8m;` in nginx — uploads are validated at 5 MB
+  in Django, this stops bigger bodies earlier), pass `X-Forwarded-For`/`X-Forwarded-Proto`, forward
+  WebSocket upgrades for `/ws/`.
+- `python manage.py migrate` on deploy (`restaurants/0016` refuses to run if any menu item/bundle
+  has a price ≤ 0 or a deal an invalid discount — it lists the rows; fix them in admin first).
+- `python manage.py collectstatic` and serve `STATIC_ROOT` from the proxy/CDN (admin CSS).
+- **Scheduled jobs** — the in-process sweep thread only runs under `runserver`. With Daphne, run
+  these from cron / a systemd timer / a k8s CronJob (all idempotent, safe to overlap):
+  ```
+  * * * * *  python manage.py escalate_unaccepted_orders     # missed-order SMS (needs <= 1 min cadence)
+  * * * * *  python manage.py expire_stale_orders            # placed > ORDER_EXPIRY_MINUTES -> expired
+  */5 * * * * python manage.py expire_idle_groups            # idle group carts
+  */5 * * * * python manage.py release_abandoned_authorizations  # card holds that never became orders
+  17 3 * * *  python manage.py purge_old_personal_data       # retention (see PRIVACY_NOTES.md)
+  ```
+  (cron's 1-minute floor makes expiry/escalation up to ~60 s later than the thread's 30 s; if that
+  matters, run one small worker process that loops `run_sweeps_once()` instead.) Alert on non-zero
+  exits.
+
+**Media serving** (restaurant/menu photos): don't serve `MEDIA_ROOT` through Django (it only does so
+under DEBUG). Use object storage (S3-compatible bucket via `django-storages`, or the proxy serving
+the directory) on a **separate cookie-less hostname** (e.g. `media.eats.example`), with
+`X-Content-Type-Options: nosniff`, the stored `Content-Type` (`image/jpeg|png|webp` — uploads are
+re-encoded server-side so the content always matches), and `Content-Disposition: inline` for images
+(`attachment` for anything else). Bucket stays private with public read only on that prefix, or
+signed URLs — never a world-writable bucket. Back the directory/bucket up.
+
+**Admin access** — the admin is the most powerful surface (refunds, tokens, all PII):
+- Restrict it at the proxy to known IPs/VPN (e.g. nginx `location /ops-xxxx/ { allow <ip>; deny all; }`),
+  or put it behind an access proxy (Cloudflare Access / Tailscale) — strongly recommended.
+- Strong unique superuser password; only the founder gets `is_superuser`.
+- 2FA: not built in (decision: `django-otp` needs device enrollment + an admin-site swap, and
+  getting it wrong locks the only admin out — IP allowlisting/an access proxy gives more for less
+  at pilot scale). If the admin must be internet-reachable, add `django-otp` + TOTP first.
+- django-axes lockout is on (5 failures per username+IP → 1 h, `manage.py axes_reset_username <u>`).
+
+**After deploy, verify**: `curl -I https://api…/api/health/` → 200; `curl -I http://api…/api/colleges/`
+→ 301 to https; response has `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`; `/admin/` → 404; an anonymous `GET /api/dashboard/queue/` → 401/403; a 404
+page shows no URL list.
+
+### Support & disputes (ratings + problem reports)
+Students rate delivered orders (👍/👎 + tags) and report problems ("Problem with my order", 48 h
+after delivery; "never arrived" after 45 min out for delivery) with an optional photo. The founder
+resolves them in **Django admin → Ratings & problem reports** (detail → *Resolve this report*):
+refund (superuser only, Stripe, pay-now/captured orders only, bounded by what's refundable,
+partial allowed), service-fee credit, "resolved by the restaurant" (cash/card orders), no action, or
+reject. Nothing is refunded automatically. Routine:
+1. Daily: filter **status = open**, sort by age; check **Reporter = flagged** (≥3 reports / 90 days)
+   before refunding.
+2. A failed refund leaves the report open with the Stripe reason in "Problem refunds" — retry or
+   pick another resolution.
+3. Prefer resolving in-app over chargebacks: a chargeback on a pay-now order also costs the dispute
+   fee. Respond to any Stripe dispute with the report + photo from admin.
+4. Photos live in `backend/private_media/` (not public, not in git) — include it in backups and in
+   the data-retention/GDPR notes.
+5. Not built: restaurant-side notification/reply for reports, founder alerts for old open reports.
+
 ### Deliberate gaps / flagged decisions
-- A referral **credit is not restored** if the order it covered is later cancelled.
+- ~~A referral credit is not restored if the order it covered is later cancelled~~ — **closed**: a
+  consumed credit is restored when its order ends refused/cancelled/expired, and the referral reward
+  is now granted on the referee's first **delivered** order (not first placed — that was farmable).
 - **Reorder skips bundle lines** rather than reconstructing them.
-- Order history and analytics endpoints are **unpaginated** (fine at pilot scale).
+- Order histories (student + dashboard) are **paginated** (20/page, "Show older orders"); the
+  analytics/report endpoints are bounded by their time window and stay unpaginated.
+- Restaurant History masks a student's phone on orders older than `DASHBOARD_PHONE_VISIBLE_DAYS`
+  (7) and stops matching phone searches beyond that; names stay visible. Admin is unaffected.
+- Image uploads via **Django admin** are size/format-validated but **not re-encoded** (EXIF is only
+  stripped on the dashboard API path) — founder-only path; re-upload through the dashboard if a
+  photo might carry GPS.
 - Only **one active Deal per restaurant** at a time (overlaps rejected at creation).
 - Bundle windows are a **one-time manual window**, not recurring.
 - Driver GPS is **foreground-only** (a locked/backgrounded browser stops sharing); the Capacitor wrap
   of the driver app is the possible later upgrade. ETA is straight-line Haversine at an assumed
+  12 km/h, not routed — this applies to the live driver ETA **and** to the pre-dispatch arrival
+  estimate (`ready_at` + travel from the restaurant's pickup point, `apps/orders/eta.py`).
+- **Prep time & estimated arrival** (see `CLAUDE.md`): accepting = tapping a prep time
+  (10/15/20/30/45/60 min), stored as `Order.ready_at`; students see "Ready around 19:40 · arriving
+  ~19:55" (slot orders: "Scheduled for …"). **Set `Restaurant.pickup_lat/lng` in Django admin for
+  every restaurant** — without it travel is a flat `ETA_DEFAULT_TRAVEL_MINUTES` (10). The estimate
+  ignores kitchen batching and driver round trips (several orders on one trip all get the same
+  "ready + travel"), so treat it as a best case; the founder dashboard's "Ready-time accuracy"
+  section shows how late food actually leaves versus the promised ready time.
+- Restaurant onboarding and the founder metrics dashboard are **Django-admin-only** (by design — reuses admin staff auth). Stripe fees on that page are an **estimate** (1.5 % + €0.25 per captured charge); the real figure is on the Stripe dashboard.
+
   12 km/h, not routed.
-- Restaurant onboarding and founder-facing metrics remain **Django-admin-only**.
+- The founder metrics dashboard and restaurant **invites** live in Django admin (by design — reuses admin staff auth); the restaurant then onboards itself through the dashboard's `/join` wizard (`CLAUDE.md` → "Restaurant self-service onboarding"). Invites are copied and sent by hand (no e-mail/SMS sending). Stripe fees on the metrics page are an **estimate** (1.5 % + €0.25 per captured charge); the real figure is on the Stripe dashboard.
 - The legacy `image_url` text fields on `Restaurant`/`MenuItem`/`Bundle` still exist alongside the
   real `ImageField`s (kept for backward compatibility; the upload wins when both are set).
 - A few stale docstrings in `RestaurantAvatar.tsx` / `lib/identity.ts` still reference the old
@@ -334,7 +555,7 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
   Activities additionally needs a Swift Widget Extension + custom Capacitor plugin + APNs
   Live-Activity payloads — treat as its own multi-session effort.
 - **Group ordering / shared cart** (scoped design in `CLAUDE.md`).
-- Contact/support channel, lightweight ratings, founder-facing metrics view.
+- Contact/support channel. (Ratings + "Problem with my order": **built** — see §9 "Support & disputes" and `CLAUDE.md` → "Ratings & problem reports".) (Founder metrics view: **built** — see `CLAUDE.md` → "Founder metrics dashboard".)
 - **Custom location Stage 2:** richer downstream display. Custom pins work end-to-end today, but the
   dashboard card just shows the address and the driver app puts them in a synthetic "Custom
   locations" group (no per-pin colour/sorting like the fixed colleges get).
@@ -356,7 +577,7 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
   "exactly one of A or B" fields; commit-then-side-effect for anything touching Stripe/push/WS;
   `scheduleStatus`/`toDatetimeLocal` (`restaurant-dashboard/src/lib/schedule.ts`) for any
   starts/ends window UI.
-- **Migrations:** 27 across apps; keep `makemigrations --check` clean.
+- **Migrations:** keep `makemigrations --check` clean (latest: `restaurants/0018_restaurant_description`, `onboarding/0001_initial`).
 - **Comments are intentionally verbose** — the code carries its own rationale for non-obvious
   choices. Read the comment before "simplifying" something.
 
@@ -377,4 +598,31 @@ checkout, a precision ceiling that rejected orders *after* a successful charge, 
 | Student cart/location/checkout state | `frontend/student-app/src/context/` |
 | Tracking screen | `frontend/student-app/src/screens/OrderStatusScreen.tsx` |
 | Dashboard queue + driver zones | `frontend/restaurant-dashboard/src/screens/QueueScreen.tsx` |
+| Prep time / ready time / arrival estimate | `backend/apps/orders/eta.py`, `services.adjust_ready_time` |
 | Driver app | `frontend/driver-app/src/` |
+
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+- **Backend:** `check --fail-level WARNING`, `makemigrations --check`, the full test suite on real
+  Postgres 16 + Redis 7 service containers, and `pip-audit` on the hash-pinned lock.
+- **Frontends:** for each of the 3 apps, `npm ci --ignore-scripts`, lint, type-check + build, and
+  `npm audit --omit=dev --audit-level=high`.
+
+Actions are pinned to commit SHAs, the token is read-only, no repository secrets are used (a
+throwaway `DJANGO_SECRET_KEY` is generated per run), and the service ports are published on the
+runner's loopback only. Tests run serially: the migration and WebSocket tests aren't safe under
+`--parallel`. Keep the pip-audit ignore list in sync with `scripts/security-audit.sh`. Protect
+`main` on GitHub (Settings → Branches) to require the CI checks before merging.
+
+## Production deployment (Hetzner)
+
+Everything is in `deploy/`. Follow `deploy/README.md`: buy the server and domain, run `server-setup.sh`, then `init-secrets.sh`, then `deploy.sh`, then add the backup cron.
+- **Stack:** one server running Docker Compose. Caddy handles automatic HTTPS and serves the 3 built frontends. Daphne, the sweeper, Postgres and Redis run on the private network with no published ports.
+- **Background jobs:** in production they run in the `sweeper` container (`manage.py run_sweeps`), not the runserver thread or separate crons. It also runs the daily `purge_old_personal_data`.
+- **CI coverage:** the `Production stack smoke test` job builds the real images, boots them with production settings, and checks:
+  - every site over HTTPS, and HTTP → HTTPS redirect
+  - `/admin/` returns 404
+  - no datastore ports on the host
+  - `check --deploy`
+  - backup + `pg_restore --list`

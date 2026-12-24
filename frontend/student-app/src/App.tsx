@@ -12,10 +12,16 @@ import { OrderStatusScreen } from "./screens/OrderStatusScreen";
 import { OrderHistoryScreen } from "./screens/OrderHistoryScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { RestaurantLinkScreen } from "./screens/RestaurantLinkScreen";
+import { StatsScreen } from "./screens/StatsScreen";
+import { GroupScreen } from "./screens/GroupScreen";
 import { DesignSystemDemo } from "./dev/DesignSystemDemo";
+import { DevCrashProbe } from "./lib/devCrash";
 
 function App() {
   return (
+    <>
+    <DevCrashProbe scope="app" />
     <Routes>
       {/* Slice A: isolated review of the design-foundations primitives.
           Standalone on purpose — no Layout, no app state dependency — so
@@ -46,11 +52,24 @@ function App() {
           <Route path="/history" element={<OrderHistoryScreen />} />
           <Route path="/profile" element={<ProfileScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
+          <Route path="/stats" element={<StatsScreen />} />
+
+          {/* A restaurant's public "Order on CUB Eats" share link (posted in
+              its WhatsApp group). Inside RequireAuth on purpose: logged-out
+              visitors go through OTP and come back to this same URL. */}
+          <Route path="/r/:slug" element={<RestaurantLinkScreen />} />
           <Route path="/orders/:id/confirmed" element={<OrderConfirmedScreen />} />
           <Route path="/orders/:id" element={<OrderStatusScreen />} />
+
+          {/* Group orders (shared cart). /g/:code is the share link — under
+              RequireAuth, so a logged-out friend goes through OTP login
+              and is returned here afterwards (LoginScreen's `from`). */}
+          <Route path="/g/:code" element={<GroupScreen />} />
+          <Route path="/g/:code/checkout" element={<CheckoutScreen />} />
         </Route>
       </Route>
     </Routes>
+    </>
   );
 }
 

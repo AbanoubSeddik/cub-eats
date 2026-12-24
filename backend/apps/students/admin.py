@@ -8,7 +8,10 @@ from .models import PushSubscription, Referral, Student, StudentSession
 class StudentSessionInline(admin.TabularInline):
     model = StudentSession
     extra = 0
-    readonly_fields = ("token", "created_at")
+    # Only the SHA-256 hash is stored (see StudentSession) — the raw token
+    # is unrecoverable, by design. Revoke a device by deleting its row.
+    fields = ("created_at", "last_used_at", "expires_at")
+    readonly_fields = ("created_at", "last_used_at", "expires_at")
     can_delete = True
 
 
@@ -51,8 +54,8 @@ class StudentAdmin(admin.ModelAdmin):
 
 @admin.register(StudentSession)
 class StudentSessionAdmin(admin.ModelAdmin):
-    list_display = ("student", "token", "created_at")
-    readonly_fields = ("token",)
+    list_display = ("student", "created_at", "last_used_at", "expires_at")
+    readonly_fields = ("token_hash", "created_at", "last_used_at")
 
 
 @admin.register(Referral)

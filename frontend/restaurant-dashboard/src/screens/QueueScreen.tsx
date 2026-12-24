@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, WS_BASE_URL } from "../lib/api";
+import { api, ApiError } from "../lib/api";
+import { openRestaurantSocket } from "../lib/ws";
 import type { Driver, Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { OrderCard } from "../components/OrderCard";
 import { DraggableOrderCard } from "../components/DraggableOrderCard";
 import { DriverZone } from "../components/DriverZone";
 import { DriversMap, type DriverPin } from "../components/DriversMap";
+import { formatSlot, groupBySlot } from "../lib/slotTime";
 
 // A driver sends a position roughly every 5s while active (see the driver
 // app) — 20s (4x that) tolerates a couple of missed/delayed sends without
@@ -35,7 +37,7 @@ const REMOVE_FROM_QUEUE_STATUSES: ReadonlySet<Order["status"]> = new Set([
 ]);
 
 export function QueueScreen() {
-  const { auth } = useAuth();
+  const { auth, handleUnauthorized } = useAuth();
   const { t } = useTranslation();
   const [orders, setOrders] = useState<Order[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
@@ -45,7 +47,6 @@ export function QueueScreen() {
   const [unassignedDragOver, setUnassignedDragOver] = useState(false);
   const [unassignError, setUnassignError] = useState<string | null>(null);
   const [driverPins, setDriverPins] = useState<Record<number, DriverPin & { updatedAt: number }>>({});
-  const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     if (!auth) return;
@@ -64,55 +65,86 @@ export function QueueScreen() {
 
   useEffect(() => {
     if (!auth) return;
-    const ws = new WebSocket(`${WS_BASE_URL}/ws/restaurant/${auth.token}/`);
-    wsRef.current = ws;
-
-    ws.onopen = () => setConnected(true);
-    ws.onclose = () => setConnected(false);
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
-      if (msg.event === "order.new") {
-        const incoming: Order = msg.order;
-        setOrders((prev) => (prev.some((o) => o.id === incoming.id) ? prev : [incoming, ...prev]));
-      } else if (msg.event === "order.status_changed") {
-        if (REMOVE_FROM_QUEUE_STATUSES.has(msg.status)) {
-          // Covers cross-tab sync too: previously only the tab whose own
-          // action triggered the REST response removed the card locally —
-          // a second staff tab just sat there re-labelled. Every tab's WS
-          // push removes it now, needed for cancel/expire (no local
-          // dashboard action to piggyback on) and for a batch dispatch
-          // fired from a different tab.
-          setOrders((prev) => prev.filter((o) => o.id !== msg.id));
-        } else {
-          setOrders((prev) => prev.map((o) => (o.id === msg.id ? { ...o, status: msg.status } : o)));
+    const token = auth.token;
+    // Ticketed connect + capped-backoff reconnect live in lib/ws.ts (this
+    // screen previously never reconnected at all). A rotated token
+    // re-runs this effect (`auth` changes), which closes this socket and
+    // opens a new one with a ticket from the new token.
+    const stop = openRestaurantSocket({
+      token,
+      onUnauthorized: handleUnauthorized,
+      onOpen: (isReconnect) => {
+        setConnected(true);
+        // Catch up on anything missed while the socket was down.
+        if (isReconnect) api.listQueue(token).then(setOrders).catch(() => {});
+      },
+      onDisconnect: () => setConnected(false),
+      onMessage: (msg) => {
+        if (msg.event === "order.new") {
+          const incoming: Order = msg.order;
+          setOrders((prev) => (prev.some((o) => o.id === incoming.id) ? prev : [incoming, ...prev]));
+        } else if (msg.event === "order.status_changed") {
+          if (REMOVE_FROM_QUEUE_STATUSES.has(msg.status)) {
+            // Covers cross-tab sync too: previously only the tab whose own
+            // action triggered the REST response removed the card locally —
+            // a second staff tab just sat there re-labelled. Every tab's WS
+            // push removes it now, needed for cancel/expire (no local
+            // dashboard action to piggyback on) and for a batch dispatch
+            // fired from a different tab.
+            setOrders((prev) => prev.filter((o) => o.id !== msg.id));
+          } else {
+            // payment_status/amount_to_collect too: the capture result after
+            // an accept arrives as a second status_changed (same status, new
+            // payment state), so a failed capture flags the card live.
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === msg.id
+                  ? {
+                      ...o,
+                      status: msg.status,
+                      ...(msg.payment_status ? { payment_status: msg.payment_status } : {}),
+                      ...(msg.amount_to_collect ? { amount_to_collect: msg.amount_to_collect } : {}),
+                      // Accept sets ready_at (prep time); another tab's
+                      // accept must show the same countdown.
+                      ...("ready_at" in msg ? { ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : {}),
+                    }
+                  : o,
+              ),
+            );
+          }
+        } else if (msg.event === "order.eta_changed") {
+          // "+10 min" / "Ready now" from any tab.
+          setOrders((prev) =>
+            prev.map((o) => (o.id === msg.id ? { ...o, ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : o)),
+          );
+        } else if (msg.event === "order.assignment_changed") {
+          // Cross-tab drag/drop sync (Stage 2) — an order dragged into or
+          // out of a zone on one tab visually moves the same way on every
+          // other open tab, without a refresh.
+          setOrders((prev) =>
+            prev.map((o) => (o.id === msg.id ? { ...o, driver_id: msg.driver_id, driver_name: msg.driver_name } : o)),
+          );
+        } else if (msg.event === "driver.location") {
+          setDriverPins((prev) => ({
+            ...prev,
+            [msg.driver_id]: {
+              driverId: msg.driver_id,
+              driverName: msg.driver_name,
+              lat: parseFloat(msg.lat),
+              lng: parseFloat(msg.lng),
+              dropPoints: (msg.drop_points ?? []).map((d: { lat: string; lng: string }) => ({
+                lat: parseFloat(d.lat),
+                lng: parseFloat(d.lng),
+              })),
+              updatedAt: Date.now(),
+            },
+          }));
         }
-      } else if (msg.event === "order.assignment_changed") {
-        // Cross-tab drag/drop sync (Stage 2) — an order dragged into or
-        // out of a zone on one tab visually moves the same way on every
-        // other open tab, without a refresh.
-        setOrders((prev) =>
-          prev.map((o) => (o.id === msg.id ? { ...o, driver_id: msg.driver_id, driver_name: msg.driver_name } : o)),
-        );
-      } else if (msg.event === "driver.location") {
-        setDriverPins((prev) => ({
-          ...prev,
-          [msg.driver_id]: {
-            driverId: msg.driver_id,
-            driverName: msg.driver_name,
-            lat: parseFloat(msg.lat),
-            lng: parseFloat(msg.lng),
-            dropPoints: (msg.drop_points ?? []).map((d: { lat: string; lng: string }) => ({
-              lat: parseFloat(d.lat),
-              lng: parseFloat(d.lng),
-            })),
-            updatedAt: Date.now(),
-          },
-        }));
-      }
-    };
+      },
+    });
 
-    return () => ws.close();
-  }, [auth]);
+    return stop;
+  }, [auth, handleUnauthorized]);
 
   // No "driver went idle" event exists — the backend simply stops sending
   // driver.location once a driver has no active out_for_delivery order, so
@@ -183,6 +215,10 @@ export function QueueScreen() {
 
   const activeDriverPins = Object.values(driverPins);
 
+  // Slot sub-headers only appear once at least one live order is
+  // scheduled — a restaurant that never sets up slots sees no change.
+  const hasScheduled = orders.some((o) => o.scheduled_for);
+
   return (
     <>
       <p className="text-xs text-navy/40 flex items-center gap-1.5 mb-3">
@@ -196,11 +232,21 @@ export function QueueScreen() {
       <section className="mb-6">
         <h2 className="text-label text-navy/50 mb-2">{t("queue.sections.newOrders")}</h2>
         {newOrders.length === 0 && !error && <p className="text-sm text-navy/35 py-4">{t("queue.empty.noNewOrders")}</p>}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {newOrders.map((order) => (
-            <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
-          ))}
-        </div>
+        {/* Grouped by delivery slot: ASAP first, then each batched slot
+            soonest-first, each under its own header — so a 19:00 batch
+            reads as one unit to cook, not interleaved with ASAP orders.
+            With no scheduled orders this renders exactly as before (one
+            un-headed group). */}
+        {groupBySlot(newOrders).map((group) => (
+          <div key={group.scheduledFor ?? "asap"} className="mb-3">
+            {hasScheduled && <SlotHeader scheduledFor={group.scheduledFor} count={group.orders.length} />}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {group.orders.map((order) => (
+                <OrderCard key={order.id} order={order} onUpdated={handleUpdated} onRemoved={handleRemoved} />
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -223,19 +269,24 @@ export function QueueScreen() {
             {unassignedConfirmed.length === 0 ? (
               <p className="text-sm text-navy/35 py-4 text-center">{t("queue.empty.nothingWaitingOnDriver")}</p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-1 xl:grid-cols-2">
-                {unassignedConfirmed.map((order) => (
-                  <DraggableOrderCard
-                    key={order.id}
-                    order={order}
-                    isDragging={draggedOrderId === order.id}
-                    onDragStart={() => setDraggedOrderId(order.id)}
-                    onDragEnd={() => setDraggedOrderId(null)}
-                    onUpdated={handleUpdated}
-                    onRemoved={handleRemoved}
-                  />
-                ))}
-              </div>
+              groupBySlot(unassignedConfirmed).map((group) => (
+                <div key={group.scheduledFor ?? "asap"} className="mb-3 last:mb-0">
+                  {hasScheduled && <SlotHeader scheduledFor={group.scheduledFor} count={group.orders.length} />}
+                  <div className="grid gap-3 sm:grid-cols-1 xl:grid-cols-2">
+                    {group.orders.map((order) => (
+                      <DraggableOrderCard
+                        key={order.id}
+                        order={order}
+                        isDragging={draggedOrderId === order.id}
+                        onDragStart={() => setDraggedOrderId(order.id)}
+                        onDragEnd={() => setDraggedOrderId(null)}
+                        onUpdated={handleUpdated}
+                        onRemoved={handleRemoved}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))
             )}
           </div>
         </section>
@@ -283,5 +334,15 @@ export function QueueScreen() {
         )}
       </section>
     </>
+  );
+}
+
+function SlotHeader({ scheduledFor, count }: { scheduledFor: string | null; count: number }) {
+  const { t } = useTranslation();
+  return (
+    <p className="text-sm font-semibold text-navy mb-1.5">
+      {scheduledFor ? formatSlot(scheduledFor, t) : t("schedule.asap")}
+      <span className="font-normal text-navy/50"> · {t("schedule.ordersInSlot", { count })}</span>
+    </p>
   );
 }

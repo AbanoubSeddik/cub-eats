@@ -1,13 +1,23 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import type { Order } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
+import { useEscalation } from "../context/EscalationContext";
 import { Button, Card, StatusChip } from "./ui";
+import { PaymentIndicator } from "./PaymentIndicator";
+import { formatSlot } from "../lib/slotTime";
+import { PrepTimeAccept, ReadyTimeStrip } from "./PrepTime";
 
 export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpdated: (order: Order) => void; onRemoved: (orderId: number) => void }) {
   const { auth } = useAuth();
   const { t } = useTranslation();
+  // Missed-order escalation: read straight from the layout-level context
+  // rather than threaded through QueueScreen/DraggableOrderCard as a prop —
+  // only `placed` cards can ever be overdue, so this is a no-op elsewhere.
+  const { overdueIds, serverNow } = useEscalation();
+  const overdue = order.status === "placed" && overdueIds.has(order.id);
+  const waitingSeconds = useWaitingSeconds(overdue ? order.placed_at : null, serverNow);
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(false);
@@ -52,7 +62,14 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
     : (order.custom_address ?? t("orderCard.customLocation"));
 
   return (
-    <Card className="flex flex-col gap-2">
+    <Card className={`flex flex-col gap-2 ${overdue ? "animate-overdue-pulse" : ""}`} data-overdue={overdue || undefined}>
+      {overdue && waitingSeconds !== null && (
+        // Shiny Yellow = placed/pending (CLAUDE.md colour rules) — the
+        // order is still pending, just for too long.
+        <p role="alert" className="-mx-4 -mt-4 mb-1 rounded-t-card bg-shiny-yellow px-4 py-2 text-sm font-bold text-navy">
+          {t("escalation.cardWaiting", { time: formatWaiting(waitingSeconds) })}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-2">
         {/* text-lg, not the text-title scale step (22px) — these cards run
             3-up at ~320px wide, and Title-size headings collided with the
@@ -64,8 +81,29 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
         </div>
       </div>
 
+      {/* Scheduled (batched-slot) orders get an unmissable label — the
+          kitchen must not cook a 19:00 order at 14:00. Navy-solid, not a
+          semantic status colour (those are reserved for order state) and
+          not Mobility Blue (reserved for the primary CTA / motion). */}
+      {order.group && (
+        <p className="self-start rounded-md bg-navy/8 px-2 py-1 text-sm font-semibold text-navy">
+          {t("group.tag", { count: order.group.member_count })}
+        </p>
+      )}
+            {order.scheduled_for && (
+        <p className="self-start rounded-md bg-navy px-2 py-1 text-sm font-semibold text-white">
+          {t("schedule.scheduledFor", { when: formatSlot(order.scheduled_for, t) })}
+        </p>
+      )}
+
+      <PaymentIndicator order={order} />
+
       <p className="text-sm text-navy/60">
-        {t("orderCard.dropOffAndPayment", { dropOff: dropOffLabel, method: t(`paymentMethod.${order.payment_method}`) })}
+        {/* "pay X on delivery" only makes sense for cash/card — a "Paid in
+            app" order's payment state is the PaymentIndicator above. */}
+        {order.payment_method === "online"
+          ? dropOffLabel
+          : t("orderCard.dropOffAndPayment", { dropOff: dropOffLabel, method: t(`paymentMethod.${order.payment_method}`) })}
       </p>
       {/* Null for a student who hasn't set a name yet (see the backend's
           Student.name docstring) — falls back to phone-only, same as
@@ -88,6 +126,12 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
                     rather than the line just reading like a single dish. */}
                 {item.is_bundle && <span className="text-navy/50 font-normal">[{t("orderCard.bundleLabel")}] </span>}
                 {item.name}
+                {/* Group order: whose food this is ("for Alex"), so the
+                    kitchen can bag per person and the driver can hand
+                    over the right bag. */}
+                {item.contributor_name && (
+                  <span className="text-navy/50 font-medium"> · {t("group.forPerson", { name: item.contributor_name })}</span>
+                )}
               </span>
               <span className="text-navy/60">&euro;{item.price}</span>
             </div>
@@ -155,21 +199,51 @@ export function OrderCard({ order, onUpdated, onRemoved }: { order: Order; onUpd
           </div>
         </div>
       ) : order.status === "placed" ? (
-        <div className="flex gap-2">
+        // Prep time & estimated arrival: tapping a time *is* Accept.
+        <div className="flex flex-col gap-2">
+          <PrepTimeAccept
+            token={token}
+            disabled={loading}
+            loading={loading}
+            onAccept={(minutes) => runAction(() => api.acceptOrder(token, order.id, minutes))}
+          />
           <Button variant="danger" fullWidth onClick={() => setRefusing(true)} disabled={loading}>
             {t("orderCard.refuse")}
           </Button>
-          <Button variant="primary" fullWidth onClick={() => runAction(() => api.acceptOrder(token, order.id))} disabled={loading}>
-            {loading ? t("orderCard.accepting") : t("orderCard.accept")}
-          </Button>
         </div>
       ) : order.status === "confirmed" ? (
-        <Button variant="primary" fullWidth onClick={() => runAction(() => api.outForDelivery(token, order.id))} disabled={loading}>
-          {loading ? t("orderCard.updating") : t("common.outForDelivery")}
-        </Button>
+        <div className="flex flex-col gap-2">
+          <ReadyTimeStrip order={order} token={token} onUpdated={onUpdated} />
+          <Button variant="primary" fullWidth onClick={() => runAction(() => api.outForDelivery(token, order.id))} disabled={loading}>
+            {loading ? t("orderCard.updating") : t("common.outForDelivery")}
+          </Button>
+        </div>
       ) : (
         <p className="text-sm text-center text-navy/40 py-1">{t("orderCard.noFurtherAction")}</p>
       )}
     </Card>
   );
+}
+
+// m:ss — tabular, language-neutral, and unambiguous in RTL too (wrapped
+// in an LTR isolate by the browser since it's pure digits/colon).
+function formatWaiting(totalSeconds: number) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/** Live "seconds since placed" — ticks only while `placedAt` is non-null
+ *  (i.e. only on overdue cards), so ordinary cards never re-render per second. */
+function useWaitingSeconds(placedAt: string | null, serverNow: () => number) {
+  const compute = () => (placedAt ? Math.max(0, Math.floor((serverNow() - new Date(placedAt).getTime()) / 1000)) : null);
+  const [seconds, setSeconds] = useState(compute);
+  useEffect(() => {
+    setSeconds(compute());
+    if (!placedAt) return;
+    const interval = setInterval(() => setSeconds(compute()), 1000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placedAt]);
+  return seconds;
 }

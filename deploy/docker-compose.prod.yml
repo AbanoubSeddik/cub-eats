@@ -1,0 +1,138 @@
+# CUB Eats production stack for one Hetzner server. Always run through
+# deploy/deploy.sh (or with `--env-file .env.production`) so the ${VAR:?}
+# references below resolve; a missing value stops compose instead of
+# starting with a blank secret.
+#
+# Network exposure: only Caddy publishes ports (80/443, the public site).
+# Postgres, Redis, Daphne and the sweeper publish nothing and are reachable
+# only on the private compose network.
+name: cubeats
+
+x-backend: &backend
+  build:
+    context: ../backend
+  image: cubeats-backend:latest
+  restart: unless-stopped
+  env_file: .env.production
+  environment:
+    DATABASE_URL: postgres://cubeats:${POSTGRES_PASSWORD:?set in .env.production}@postgres:5432/cubeats
+    REDIS_URL: redis://:${REDIS_PASSWORD:?set in .env.production}@redis:6379/0
+    CACHE_URL: redis://:${REDIS_PASSWORD:?set in .env.production}@redis:6379/1
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  volumes:
+    - media:/app/media
+    - private_media:/app/private_media
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cubeats
+      POSTGRES_USER: cubeats
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env.production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cubeats -d cubeats"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set in .env.production}
+    # Cache, throttles, WS tickets and the channel layer only: nothing that
+    # must survive a restart, so no persistence. Password from the env, not
+    # the command line, so it doesn't show up in `docker inspect`/ps.
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  # One-shot per deploy: database migrations + admin static files.
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput --clear -v0"]
+    volumes:
+      - media:/app/media
+      - private_media:/app/private_media
+      - static:/app/staticfiles
+
+  backend:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Host header = the real API host, or ALLOWED_HOSTS rejects the probe.
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/api/health/', headers={'Host': os.environ['API_HOST']}), timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Order expiry, escalation SMS, idle groups, abandoned payment
+  # authorizations, daily personal-data purge (apps/orders/management/
+  # commands/run_sweeps.py). Exactly one should run.
+  sweeper:
+    <<: *backend
+    command: ["python", "manage.py", "run_sweeps"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/caddy/Dockerfile
+      args:
+        API_BASE_URL: https://${API_HOST:?set in .env.production}
+        WS_BASE_URL: wss://${API_HOST:?set in .env.production}
+    image: cubeats-caddy:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set in .env.production}
+      STUDENT_HOST: ${STUDENT_HOST:?set in .env.production}
+      DASHBOARD_HOST: ${DASHBOARD_HOST:?set in .env.production}
+      DRIVER_HOST: ${DRIVER_HOST:?set in .env.production}
+      API_HOST: ${API_HOST:?set in .env.production}
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-3600}
+      CADDY_GLOBAL_EXTRA: ${CADDY_GLOBAL_EXTRA:-}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - static:/srv/static:ro
+      - media:/srv/media:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging: *logging
+
+volumes:
+  postgres_data:
+  media:
+  private_media:
+  static:
+  caddy_data:
+  caddy_config:

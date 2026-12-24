@@ -1,58 +1,69 @@
-from datetime import timedelta
-from decimal import Decimal
+import logging
+from contextlib import contextmanager
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.payments.stripe_client import (
-    PaymentIntentCreationError,
-    PaymentNotConfirmedError,
-    create_service_fee_intent,
-    verify_payment_succeeded,
-)
+from django.db import IntegrityError
+
+from apps.core import privacy
+from apps.core.pagination import HistoryPagination
+from apps.payments import checkout as payment_checkout
+from apps.payments.checkout import CheckoutPaymentError, release_unused_authorization
+from apps.payments.throttling import PAYMENT_INTENT_THROTTLES
 from apps.restaurants.authentication import DashboardTokenAuthentication, DriverTokenAuthentication
 from apps.restaurants.models import Driver
 from apps.restaurants.permissions import IsAuthenticatedDriver, IsDashboardRestaurant
 from apps.students.authentication import StudentTokenAuthentication
 from apps.students.permissions import IsAuthenticatedStudent
 
-from . import services
+from . import reports, services
+from .access import orders_visible_to_student
 from .models import Order, OrderActor, OrderItem, OrderStatus
+from .totals import price_cart
 from .serializers import (
+    PaymentIntentRequestSerializer,
     DriverLocationSerializer,
     DriverOrderSerializer,
     OrderCreateSerializer,
     OrderDashboardSerializer,
     OrderDetailSerializer,
+    DriverUpcomingOrderSerializer,
+    OrderAcceptSerializer,
     OrderHistorySerializer,
     OrderRefuseSerializer,
+    PrepSettingsSerializer,
+    ReadyTimeAdjustSerializer,
 )
-from .throttling import OrderPlacementThrottle
+from .throttling import OrderPlacementThrottle, ReadyTimeAdjustThrottle
+
+logger = logging.getLogger(__name__)
 
 
 class PlaceOrderView(APIView):
     """POST /api/orders/ — student places an order.
 
-    Requires a verified student session (Authorization: Bearer
-    <StudentSession token>, from /api/auth/verify-otp/). Normally also an
-    already-succeeded Stripe PaymentIntent for the service fee (created via
-    CreatePaymentIntentView and confirmed client-side) — this view
-    re-verifies the payment server-side before the order is allowed to
-    exist, and the payment reference can't be reused across orders
-    (DB-unique).
+    Requires a verified student session. Payment, re-verified server-side
+    before the order may exist (apps.payments.checkout.resolve_payment):
+    - cash/card on delivery: an *authorized* (not captured) service-fee
+      PaymentIntent, or none when a referral credit covers the fee;
+    - "online" (Pay now): an authorized destination-charge PaymentIntent
+      for exactly food net + service fee, to this restaurant's connected
+      account — only when the restaurant has charges_enabled.
+    The payment is captured when the restaurant accepts and released if it
+    doesn't (see services.transition_order_status).
 
-    Exception: if the student has a referral credit available
-    (Student.free_service_fee_credits > 0), the fee is waived entirely —
-    decided here from the student's own server-side balance, never from a
-    client-supplied flag, same "don't trust the client" posture as Stripe
-    verification. No PaymentIntent exists in that case (Stripe can't create
-    a zero-amount PaymentIntent anyway), so payment_intent_id is skipped,
-    not just left unverified.
+    Every failure after the student authorized — invalid cart, payment
+    mismatch, credit race, any error creating the order — releases the
+    authorization (release_unused_authorization), so a successful
+    authorization never leaves money held with no order (the old "charged
+    but no order" gap). A replayed/duplicate intent is rejected without
+    touching it: it belongs to the order that already used it.
     """
 
     authentication_classes = [StudentTokenAuthentication]
@@ -60,78 +71,170 @@ class PlaceOrderView(APIView):
     throttle_classes = [OrderPlacementThrottle]
 
     def post(self, request):
-        serializer = OrderCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        use_credit = request.user.free_service_fee_credits > 0
-
-        if use_credit:
-            payment_intent_id = None
-            service_fee_amount = Decimal("0")
-        else:
-            payment_intent_id = data["payment_intent_id"]
-            if not payment_intent_id:
-                return Response({"detail": "payment_intent_id is required"}, status=status.HTTP_400_BAD_REQUEST)
-            if Order.objects.filter(stripe_payment_reference=payment_intent_id).exists():
-                return Response({"detail": "This payment has already been used for an order"}, status=status.HTTP_400_BAD_REQUEST)
-            try:
-                verify_payment_succeeded(payment_intent_id)
-            except PaymentNotConfirmedError as exc:
-                return Response({"detail": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED)
-            service_fee_amount = Decimal(settings.SERVICE_FEE_CENTS) / 100
-
-        # Each line is either a plain menu item or a bundle (validated
-        # mutually-exclusive by OrderItemInputSerializer) — resolved from
-        # whichever lookup table validate_items built.
-        items = [
-            (
-                serializer._bundles_by_id[entry["bundle_id"]]
-                if entry.get("bundle_id") is not None
-                else serializer._menu_items_by_id[entry["menu_item_id"]],
-                entry["quantity"],
-                entry["notes"] or None,
+        payment_intent_id = client_payment_intent_id(request)
+        with releasing_on_error(payment_intent_id, request.user):
+            serializer = OrderCreateSerializer(data=request.data)
+            if not serializer.is_valid():
+                release_unused_authorization(payment_intent_id, request.user)
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            data = serializer.validated_data
+            items = resolve_validated_items(serializer)
+            return place_order_with_payment(
+                student=request.user, restaurant=serializer._restaurant, data=data, items=items,
             )
-            for entry in data["items"]
-        ]
 
+
+def client_payment_intent_id(request):
+    """The raw payment_intent_id the client sent (before validation), for
+    releasing its authorization on any failure. Only a str is used — the
+    release itself only ever touches this student's own open attempt."""
+    value = request.data.get("payment_intent_id") if hasattr(request.data, "get") else None
+    return value if isinstance(value, str) and len(value) <= 255 else None
+
+
+@contextmanager
+def releasing_on_error(payment_intent_id, student):
+    """Any *unexpected* exception between "the student authorized" and "the
+    order exists" releases the authorization before propagating (→ 500),
+    so a server bug can never leave money held with no order. Expected
+    failures are handled explicitly by the callers."""
+    try:
+        yield
+    except Exception:
+        logger.exception("Order placement crashed — releasing the payment authorization")
         try:
-            order = services.place_order(
-                student=request.user,
-                restaurant_id=serializer._restaurant.id,
-                drop_point_id=data["drop_point_id"],
-                custom_lat=data["custom_lat"],
-                custom_lng=data["custom_lng"],
-                custom_address=data["custom_address"],
-                payment_method=data["payment_method"],
-                items=items,
-                stripe_payment_reference=payment_intent_id,
-                service_fee_amount=service_fee_amount,
-                consume_credit=use_credit,
-            )
-        except services.NoCreditAvailableError:
-            # Genuine race (see NoCreditAvailableError) — the credit this
-            # request planned to use was already spent by another request
-            # for the same student in the meantime. Ask the client to
-            # re-check /payments/config/ and retry rather than silently
-            # charging a payment that was never verified.
-            return Response(
-                {"detail": "That credit was just used elsewhere — refresh and try again."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
+            release_unused_authorization(payment_intent_id, student)
+        except Exception:
+            logger.exception("Releasing the authorization after a crash failed too")
+        raise
+
+
+def _existing_order_response(student, payment_intent_id):
+    """Idempotent double-submit: the same student re-submitting a payment
+    that already became their order gets that order back (200), not an
+    error — the first request won the race. Anyone else gets a 409."""
+    if not payment_intent_id:
+        return None
+    order = Order.objects.filter(stripe_payment_reference=payment_intent_id).first()
+    if order is None:
+        return None
+    if order.student_id == student.id:
+        return Response(OrderDetailSerializer(order).data, status=status.HTTP_200_OK)
+    return Response(
+        {"detail": "This payment has already been used for an order.", "code": "payment_already_used"},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+def place_order_with_payment(*, student, restaurant, data, items, group=None, finalize=None):
+    """Shared tail of solo and group checkout: price the validated cart,
+    resolve + verify payment, create the order. `finalize`, if given, is
+    called instead of services.place_order with the full kwargs (group
+    checkout wraps place_order to link the group atomically) and may raise
+    a GroupError-like exception carrying .detail/.status_code. Returns a
+    Response. All input validation has already happened (serializers)."""
+    payment_intent_id = data.get("payment_intent_id")
+    existing = _existing_order_response(student, payment_intent_id)
+    if existing is not None:
+        return existing
+    pricing = price_cart(restaurant.id, items)
+    try:
+        payment = payment_checkout.resolve_payment(
+            student=student, restaurant=restaurant, payment_method=data["payment_method"],
+            payment_intent_id=payment_intent_id, pricing=pricing, group=group,
+        )
+    except CheckoutPaymentError as exc:
+        return Response(exc.response_data(), status=exc.status_code)
+
+    kwargs = dict(
+        student=student,
+        restaurant_id=restaurant.id,
+        drop_point_id=data["drop_point_id"],
+        custom_lat=data["custom_lat"],
+        custom_lng=data["custom_lng"],
+        custom_address=data["custom_address"],
+        payment_method=data["payment_method"],
+        items=items,
+        delivery_slot=data["delivery_slot"],
+        scheduled_for=data["scheduled_for"],
+        pricing=pricing,
+        source=data.get("source") or "",
+        **payment.place_order_kwargs(),
+    )
+    try:
+        order = finalize(kwargs) if finalize else services.place_order(**kwargs)
+    except services.NoCreditAvailableError:
+        release_unused_authorization(payment.payment_intent_id, student)
+        return credit_race_response()
+    except (services.PaymentAttemptUnavailableError, IntegrityError):
+        # Lost a race: a concurrent double submit already claimed this
+        # attempt (or won the DB-unique stripe_payment_reference) — the
+        # intent belongs to that order, never release it. Same student →
+        # idempotent return of their order; otherwise the attempt was
+        # released by the abandoned-authorization sweep.
+        existing = _existing_order_response(student, payment.payment_intent_id)
+        if existing is not None:
+            return existing
+        return Response(
+            {
+                "detail": "This payment expired before the order was placed (nothing was charged) — please pay again.",
+                "code": "payment_not_open",
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+    except Exception as exc:
+        release_unused_authorization(payment.payment_intent_id, student)
+        if hasattr(exc, "detail") and hasattr(exc, "status_code"):
+            return Response({"detail": exc.detail}, status=exc.status_code)
+        raise
+    return Response(OrderDetailSerializer(order).data, status=status.HTTP_201_CREATED)
+
+
+def resolve_validated_items(serializer, contributors=None):
+    """(sellable, quantity, notes[, contributor]) tuples for place_order()
+    from a validated OrderCreateSerializer. `contributors`, if given, is a
+    list parallel to validated_data["items"] of (Student, display_name)
+    pairs (group orders only)."""
+    entries = serializer.validated_data["items"]
+    items = []
+    for index, entry in enumerate(entries):
+        sellable = (
+            serializer._bundles_by_id[entry["bundle_id"]]
+            if entry.get("bundle_id") is not None
+            else serializer._menu_items_by_id[entry["menu_item_id"]]
+        )
+        line = (sellable, entry["quantity"], entry["notes"] or None)
+        items.append((*line, contributors[index]) if contributors is not None else line)
+    return items
+
+
+def credit_race_response():
+    # Genuine race (see NoCreditAvailableError) — the credit this request
+    # planned to use was already spent by another request for the same
+    # student in the meantime. Ask the client to re-check
+    # /payments/config/ and retry rather than silently charging a payment
+    # that was never verified.
+    return Response(
+        {"detail": "That credit was just used elsewhere — refresh and try again.", "code": "credit_race"},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 class OrderDetailView(APIView):
     """GET /api/orders/<id>/ — status polling fallback alongside the
-    per-order WebSocket channel (e.g. for a page reload)."""
+    per-order WebSocket channel (e.g. for a page reload).
 
-    permission_classes = [AllowAny]
+    Student token required; only the order's own student or a member of the
+    group order it came from can read it (orders.access) — anyone else gets
+    404, so sequential ids can't be walked to read other students' drop-off
+    addresses/notes."""
+
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
 
     def get(self, request, order_id):
-        try:
-            order = Order.objects.get(pk=order_id)
-        except Order.DoesNotExist:
+        order = orders_visible_to_student(request.user.pk).filter(pk=order_id).first()
+        if order is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(OrderDetailSerializer(order).data)
 
@@ -184,7 +287,12 @@ class OrderHistoryView(APIView):
         # restaurant_image_url would silently fall back to a relative path
         # for any restaurant using a real upload instead of the legacy URL
         # field.
-        return Response(OrderHistorySerializer(orders, many=True, context={"request": request}).data)
+        # Paginated (L7 — was unbounded): {count, next, previous, results}.
+        paginator = HistoryPagination()
+        page = paginator.paginate_queryset(orders.order_by("-placed_at"), request, view=self)
+        return paginator.get_paginated_response(
+            OrderHistorySerializer(page, many=True, context={"request": request}).data
+        )
 
 
 class DashboardQueueView(APIView):
@@ -208,13 +316,14 @@ class DashboardQueueView(APIView):
 # REFUNDABLE_TERMINAL_STATUSES (delivered never gets refunded, so that set
 # deliberately excludes it) — this one is about display scope, not refunds.
 DASHBOARD_HISTORY_STATUSES = [OrderStatus.DELIVERED, OrderStatus.REFUSED, OrderStatus.CANCELLED, OrderStatus.EXPIRED]
+DASHBOARD_HISTORY_MAX_QUERY_LENGTH = 100
 
 
 class DashboardOrderHistoryView(APIView):
     """GET /api/dashboard/orders/ — the restaurant's own full order history:
     every order that's reached a terminal state, most recent first. Kept as
     a separate endpoint from DashboardQueueView rather than a status filter
-    on it, since queue is live/WS-driven and this is a plain paginated-free
+    on it, since queue is live/WS-driven and this is a plain paginated
     lookup — different enough access patterns to not share a view.
 
     Filtering, all optional and combinable (AND together):
@@ -236,12 +345,22 @@ class DashboardOrderHistoryView(APIView):
             .prefetch_related("items")
         )
 
+        # Privacy (M8): a student's phone number is only shown — and only
+        # searchable — for orders placed within DASHBOARD_PHONE_VISIBLE_DAYS;
+        # older rows get a masked number (apps/core/privacy.py).
+        phone_cutoff = privacy.phone_visibility_cutoff()
+
         q = request.query_params.get("q", "").strip()
+        if len(q) > DASHBOARD_HISTORY_MAX_QUERY_LENGTH:
+            return Response(
+                {"q": f"Search text can be at most {DASHBOARD_HISTORY_MAX_QUERY_LENGTH} characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if q:
             orders = orders.filter(
                 Q(order_number__icontains=q)
                 | Q(student__name__icontains=q)
-                | Q(student__phone_number__icontains=q)
+                | Q(student__phone_number__icontains=q, placed_at__gte=phone_cutoff)
                 | Q(driver__name__icontains=q)
             )
 
@@ -249,8 +368,11 @@ class DashboardOrderHistoryView(APIView):
         if status_filter in DASHBOARD_HISTORY_STATUSES:
             orders = orders.filter(status=status_filter)
 
-        orders = orders.order_by("-placed_at")
-        return Response(OrderDashboardSerializer(orders, many=True).data)
+        # Paginated (L7 — was unbounded): {count, next, previous, results}.
+        paginator = HistoryPagination()
+        page = paginator.paginate_queryset(orders.order_by("-placed_at", "-id"), request, view=self)
+        data = privacy.mask_old_phone_numbers(OrderDashboardSerializer(page, many=True).data, phone_cutoff)
+        return paginator.get_paginated_response(data)
 
 
 # Orders that never actually got fulfilled — never consumed real stock, so
@@ -322,18 +444,80 @@ class DashboardTopItemsView(APIView):
         )
 
 
-class DashboardWhoAmIView(APIView):
-    """GET /api/dashboard/me/ — resolves a dashboard_token to a restaurant
-    name, so the dashboard can show "Campus Kebab House" instead of a bare
-    token, and so a pasted/linked token can be validated before navigating
-    into the queue screen. Also returns is_active so the queue screen's
-    open/closed toggle can render its initial state without a second call."""
+class DashboardDailyReportView(APIView):
+    """GET /api/dashboard/report/daily/?date=YYYY-MM-DD — the restaurant's
+    own end-of-day report (orders, money by payment method, per-driver
+    cash/card to reconcile at closing, service times). All computation
+    lives in reports.build_daily_report — see that module for the scope
+    decisions (day = placed_at in Europe/Berlin, money from delivered
+    orders only, payment methods data-driven).
+
+    Scoped purely by the token: there is no restaurant id in the URL or
+    query at all, so there is nothing to tamper with — one restaurant can
+    only ever get its own numbers (same "restaurant looking at itself"
+    boundary as Analytics/History).
+
+    `date` is optional (defaults to today in Berlin). Rejected with a 400:
+    anything that isn't a real ISO calendar date, and any date after today
+    in Berlin — a future day can only ever be an empty report, and an
+    explicit error catches a client-side timezone/clock bug instead of
+    quietly showing a misleading row of zeros."""
 
     authentication_classes = [DashboardTokenAuthentication]
     permission_classes = [IsDashboardRestaurant]
 
     def get(self, request):
-        return Response({"id": request.user.id, "name": request.user.name, "is_active": request.user.is_active})
+        raw = request.query_params.get("date", "").strip()
+        today = reports.today_in_report_timezone()
+        if raw:
+            try:
+                # Strict YYYY-MM-DD: fromisoformat would also accept e.g.
+                # "20261223" on Python 3.11+, which no client of ours sends.
+                if len(raw) != 10:
+                    raise ValueError
+                day = date.fromisoformat(raw)
+            except ValueError:
+                return Response({"detail": "Invalid date — expected YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            day = today
+
+        if day > today:
+            return Response({"detail": "Date is in the future."}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(reports.build_daily_report(request.user, day))
+
+
+class DashboardWhoAmIView(APIView):
+    """GET /api/dashboard/me/ — resolves a dashboard_token to a restaurant
+    name, so the dashboard can show "Campus Kebab House" instead of a bare
+    token, and so a pasted/linked token can be validated before navigating
+    into the queue screen. Also returns is_active so the queue screen's
+    open/closed toggle can render its initial state without a second call.
+
+    Also carries the restaurant's public share link (`slug` + ready-built
+    `share_url`, see CLAUDE.md's "Restaurant share link") for the Manage
+    tab's "Share your ordering link" card — built here from
+    settings.STUDENT_APP_BASE_URL so the dashboard never hardcodes the
+    student app's origin. `?ref=wa` is a source tag for future
+    attribution of orders that arrived via the WhatsApp link (not yet
+    persisted on Order — documented as future work)."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        restaurant = request.user
+        return Response(
+            {
+                "id": restaurant.id,
+                "name": restaurant.name,
+                "is_active": restaurant.is_active,
+                "slug": restaurant.slug,
+                "share_url": f"{settings.STUDENT_APP_BASE_URL}/r/{restaurant.slug}?ref=wa",
+                # Pre-selected prep time on the accept buttons.
+                "default_prep_minutes": restaurant.default_prep_minutes,
+            }
+        )
 
 
 class DashboardSetActiveView(APIView):
@@ -368,12 +552,21 @@ class _DashboardOrderActionView(APIView):
 
 
 class AcceptOrderView(_DashboardOrderActionView):
+    """Body (optional): {"prep_minutes": 5–120}; absent/null = the
+    restaurant's default_prep_minutes. Stored as Order.ready_at inside the
+    accept transition (see eta.py); capture-on-accept is unchanged."""
+
     def post(self, request, order_id):
         order = self.get_scoped_order(request, order_id)
         if order is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        body = OrderAcceptSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
         try:
-            order = services.transition_order_status(order_id=order.id, to_status=OrderStatus.CONFIRMED, actor=OrderActor.RESTAURANT)
+            order = services.transition_order_status(
+                order_id=order.id, to_status=OrderStatus.CONFIRMED, actor=OrderActor.RESTAURANT,
+                prep_minutes=body.validated_data.get("prep_minutes"),
+            )
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(OrderDashboardSerializer(order).data)
@@ -412,6 +605,49 @@ class OutForDeliveryView(_DashboardOrderActionView):
         except services.InvalidTransitionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(OrderDashboardSerializer(order).data)
+
+
+class ReadyTimeAdjustView(_DashboardOrderActionView):
+    """POST /api/orders/<id>/ready-time/ — {"action": "delay", "minutes": 10}
+    or {"action": "ready_now"}. Restaurant-scoped (another restaurant's
+    order → 404), only while confirmed (else 400), per-order cap → 429,
+    plus a per-restaurant throttle. See services.adjust_ready_time."""
+
+    throttle_classes = [ReadyTimeAdjustThrottle]
+
+    def post(self, request, order_id):
+        body = ReadyTimeAdjustSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            order = services.adjust_ready_time(
+                order_id=order_id, restaurant=request.user, action=body.validated_data["action"],
+                delay_minutes=body.validated_data["minutes"],
+            )
+        except Order.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        except services.ReadyTimeAdjustmentError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
+        return Response(OrderDashboardSerializer(order).data)
+
+
+class DashboardPrepSettingsView(APIView):
+    """GET/PATCH /api/dashboard/prep-settings/ — the restaurant's own
+    default prep time (pre-selected on the accept buttons). Always
+    request.user, no id in the URL."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        return Response({"default_prep_minutes": request.user.default_prep_minutes})
+
+    def patch(self, request):
+        body = PrepSettingsSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        value = body.validated_data["default_prep_minutes"]
+        request.user.default_prep_minutes = value
+        request.user.save(update_fields=["default_prep_minutes"])
+        return Response({"default_prep_minutes": value})
 
 
 class AssignOrderToDriverView(APIView):
@@ -501,6 +737,24 @@ class DriverMyOrdersView(APIView):
         return Response(DriverOrderSerializer(orders, many=True).data)
 
 
+class DriverUpcomingOrdersView(APIView):
+    """GET /api/driver/upcoming/ — this driver's assigned-but-not-yet-
+    dispatched (confirmed) orders with their ready times, soonest first,
+    so they know when to come. Own orders only."""
+
+    authentication_classes = [DriverTokenAuthentication]
+    permission_classes = [IsAuthenticatedDriver]
+
+    def get(self, request):
+        orders = (
+            Order.objects.filter(driver=request.user, status=OrderStatus.CONFIRMED)
+            .select_related("drop_point__college")
+            .prefetch_related("items")
+            .order_by("ready_at", "confirmed_at")
+        )
+        return Response(DriverUpcomingOrderSerializer(orders, many=True).data)
+
+
 class DriverMarkDeliveredView(APIView):
     """POST /api/driver/orders/<order_id>/delivered/ — scoped to the
     authenticated driver's own assigned order, same 404-not-403 pattern as
@@ -554,25 +808,45 @@ class DriverLocationView(APIView):
 
 
 class CreatePaymentIntentView(APIView):
-    """POST /api/payments/create-intent/ — starts the service-fee Stripe
-    checkout. The frontend confirms it client-side (Stripe.js), then passes
-    the resulting PaymentIntent id to PlaceOrderView."""
+    """POST /api/payments/create-intent/ — starts the online part of a solo
+    checkout. Body: {"mode": "service_fee"|"pay_now", "restaurant_id",
+    "items" (pay_now only)}. The amount is always computed here, never
+    taken from the client: the service fee, or food net (live prices +
+    active deal, totals.price_cart) + service fee for Pay now. Creates a
+    manual-capture PaymentIntent (authorized by Stripe.js, captured when the
+    restaurant accepts). The client secret goes to the client only, never
+    into logs. Student auth: the intent is recorded against this student
+    and only they can place an order with it."""
 
-    permission_classes = [AllowAny]
+    authentication_classes = [StudentTokenAuthentication]
+    permission_classes = [IsAuthenticatedStudent]
+    throttle_classes = PAYMENT_INTENT_THROTTLES
 
     def post(self, request):
+        serializer = PaymentIntentRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        lines = data.get("lines") if data["mode"] == "pay_now" else None
+        pricing = price_cart(data["restaurant"].id, lines) if lines is not None else None
         try:
-            intent = create_service_fee_intent()
-        except PaymentIntentCreationError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
-        return Response(
-            {
-                "client_secret": intent.client_secret,
-                "amount": settings.SERVICE_FEE_CENTS,
-                "currency": settings.SERVICE_FEE_CURRENCY,
-                "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
-            }
-        )
+            intent, attempt = payment_checkout.start_payment(
+                student=request.user, restaurant=data["restaurant"], mode=data["mode"], pricing=pricing, lines=lines,
+            )
+        except CheckoutPaymentError as exc:
+            return Response(exc.response_data(), status=exc.status_code)
+        return Response(payment_intent_response(intent, attempt, pricing))
+
+
+def payment_intent_response(intent, attempt, pricing):
+    return {
+        "payment_intent_id": intent.id,
+        "client_secret": intent.client_secret,
+        "amount": attempt.amount_cents,
+        "service_fee": attempt.service_fee_cents,
+        "food_net": pricing.net_cents if pricing is not None else None,
+        "currency": attempt.currency,
+        "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
+    }
 
 
 class PaymentConfigView(APIView):

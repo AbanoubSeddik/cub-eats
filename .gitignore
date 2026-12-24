@@ -14,6 +14,8 @@ venv/
 # Django
 backend/staticfiles/
 backend/media/
+# Private uploads (problem-report photos) — served only via Django admin
+backend/private_media/
 db.sqlite3
 
 # Node / frontend
@@ -50,3 +52,6 @@ frontend/student-app/android/app/build/
 frontend/student-app/android/local.properties
 frontend/student-app/android/.idea/
 frontend/student-app/android/*.iml
+
+# Production secrets (deploy/)
+deploy/.env.production

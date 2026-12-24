@@ -19,7 +19,8 @@
       "queue": "Warteschlange",
       "manage": "Verwalten",
       "analytics": "Statistik",
-      "history": "Verlauf"
+      "history": "Verlauf",
+      "report": "Bericht"
     },
     "logOut": "Abmelden"
   },
@@ -27,11 +28,12 @@
     "title": "CUB Eats",
     "subtitle": "Restaurant-Dashboard",
     "tokenLabel": "Dashboard-Link/Token",
-    "tokenPlaceholder": "Dashboard-Token einfügen",
+    "tokenPlaceholder": "Dashboard-Link oder Token einfügen",
     "invalidToken": "Dieser Dashboard-Link ist ungültig. Bitte überprüfen und erneut versuchen.",
     "serverError": "Server konnte nicht erreicht werden. Bitte erneut versuchen.",
     "checking": "Wird überprüft…",
-    "openDashboard": "Dashboard öffnen"
+    "openDashboard": "Dashboard öffnen",
+    "linkNoLongerValid": "Dieser Link ist nicht mehr gültig — bitten Sie um einen neuen Link."
   },
   "queue": {
     "live": "Live",
@@ -85,7 +87,11 @@
     "loadError": "Bestellverlauf konnte nicht geladen werden.",
     "empty": "Keine passenden Bestellungen.",
     "driver": "Fahrer: {{name}}",
-    "declineMessage": "Der Kunde sah: \"{{message}}\""
+    "declineMessage": "Der Kunde sah: \"{{message}}\"",
+    "loadMore": "Ältere Bestellungen anzeigen",
+    "loadingMore": "Wird geladen…",
+    "loadMoreError": "Weitere Bestellungen konnten nicht geladen werden.",
+    "phoneMaskedHint": "Telefonnummern sind bei Bestellungen, die älter als eine Woche sind, ausgeblendet."
   },
   "analytics": {
     "topItems": "Meistbestellte Artikel",
@@ -98,7 +104,8 @@
   },
   "paymentMethod": {
     "cash": "bar",
-    "card": "Karte"
+    "card": "Karte",
+    "online": "in der App bezahlt"
   },
   "status": {
     "placed": "Neu",
@@ -141,6 +148,7 @@
     "starts": "Beginnt",
     "ends": "Endet",
     "announce": "Diese Happy Hour per Push ankündigen",
+    "announceSkipped": "Happy Hour gespeichert, aber nicht angekündigt: Es sind höchstens {{n}} Push-Ankündigungen pro 24 Stunden möglich.",
     "saveError": "Happy Hour konnte nicht gespeichert werden. Bitte erneut versuchen."
   },
   "dealRow": {
@@ -161,7 +169,12 @@
     "updateError": "Fahrer konnte nicht aktualisiert werden. Bitte erneut versuchen.",
     "removeError": "Fahrer konnte nicht entfernt werden. Bitte erneut versuchen.",
     "activeLabel": "{{name}} aktiv",
-    "tokenHint": "Fahrer-Token — per WhatsApp/SMS senden (noch keine Fahrer-App)"
+    "linkHint": "Login-Links werden nur einmal angezeigt. Nutzen Sie „Link erneuern & teilen“, wenn dieser Fahrer einen neuen braucht.",
+    "regenerateLink": "Link erneuern & teilen",
+    "confirmRegenerate": "Der aktuelle Link von {{name}} funktioniert dann nicht mehr und {{name}} wird aus der Fahrer-App abgemeldet.",
+    "confirmRegenerateButton": "Link erneuern",
+    "regenerating": "Wird erneuert…",
+    "regenerateError": "Neuer Link konnte nicht erstellt werden. Bitte erneut versuchen."
   },
   "menuItemForm": {
     "editTitle": "Artikel bearbeiten",
@@ -192,5 +205,300 @@
     "updateError": "Kombi konnte nicht aktualisiert werden. Bitte erneut versuchen.",
     "removeError": "Kombi konnte nicht entfernt werden. Bitte erneut versuchen.",
     "availableLabel": "{{name}} verfügbar"
+  },
+  "escalation": {
+    "overdueBanner_one": "Bestellung {{numbers}} wartet auf Annahme!",
+    "overdueBanner_other": "{{count}} Bestellungen warten auf Annahme: {{numbers}}",
+    "goToQueue": "Zur Warteschlange",
+    "soundOff": "Tonbenachrichtigungen sind aus — Sie könnten neue Bestellungen verpassen.",
+    "soundBlocked": "Der Browser blockiert Tonbenachrichtigungen. Tippen Sie irgendwo oder auf die Schaltfläche, um sie wieder einzuschalten.",
+    "enableSound": "Tonbenachrichtigungen aktivieren",
+    "soundToggleOn": "Ton: an",
+    "soundToggleOff": "Ton: aus",
+    "tabTitle_one": "⚠ {{count}} Bestellung wartet!",
+    "tabTitle_other": "⚠ {{count}} Bestellungen warten!",
+    "cardWaiting": "Wartet seit {{time}} — jetzt annehmen oder ablehnen"
+  },
+  "alertPhone": {
+    "title": "SMS bei verpasster Bestellung",
+    "description_one": "Wird eine Bestellung nicht innerhalb von {{count}} Minute angenommen, senden wir einmalig eine SMS an diese Nummer.",
+    "description_other": "Wird eine Bestellung nicht innerhalb von {{count}} Minuten angenommen, senden wir einmalig eine SMS an diese Nummer.",
+    "descriptionGeneric": "Wird eine Bestellung nicht rechtzeitig angenommen, senden wir einmalig eine SMS an diese Nummer.",
+    "invalid": "Bitte die Nummer im internationalen Format eingeben, z. B. +4915123456789.",
+    "saveError": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+    "loadError": "SMS-Einstellungen konnten nicht geladen werden.",
+    "savedOn": "Gespeichert — SMS-Benachrichtigungen sind an.",
+    "savedOff": "Gespeichert — SMS-Benachrichtigungen sind aus.",
+    "currentlyOff": "Keine Nummer hinterlegt — SMS-Benachrichtigungen sind aus."
+  },
+  "report": {
+    "title": "Tagesabschluss",
+    "loading": "Wird geladen…",
+    "loadError": "Bericht konnte nicht geladen werden.",
+    "previousDay": "Vorheriger Tag",
+    "nextDay": "Nächster Tag",
+    "dateLabel": "Berichtsdatum",
+    "today": "Heute",
+    "print": "Drucken",
+    "printReceipt": "Bon drucken",
+    "dayInProgress": "Der heutige Tag läuft noch — die Zahlen ändern sich bis Geschäftsschluss.",
+    "printedAt": "Gedruckt {{time}}",
+    "ordersTitle": "Bestellungen",
+    "inProgress": "In Bearbeitung",
+    "inProgressNote": "Bestellungen in Bearbeitung sind in den Beträgen unten noch nicht enthalten.",
+    "moneyTitle": "Umsatz",
+    "moneyNote": "Nur zugestellte Bestellungen. Preise zum Bestellzeitpunkt; die CUB-Eats-Servicegebühr ist nicht enthalten.",
+    "gross": "Brutto",
+    "discounts": "Rabatte",
+    "net": "Netto",
+    "paymentMethod": "Zahlungsart",
+    "orders": "Bestellungen",
+    "method": {
+      "cash": "Bar",
+      "card": "Karte bei Lieferung",
+      "online": "In der App bezahlt",
+      "online_capture_failed": "In der App — fehlgeschlagen, an der Tür kassiert"
+    },
+    "driversTitle": "Fahrer",
+    "driversNote": "Was jeder Fahrer bei Geschäftsschluss abgeben sollte (nach Rabatten).",
+    "noDeliveries": "Keine Lieferungen an diesem Tag.",
+    "driver": "Fahrer",
+    "deliveries": "Lieferungen",
+    "driverColumn": {
+      "cash": "Bar einzusammeln",
+      "card": "Karte bei Lieferung",
+      "online": "In der App bezahlt (nicht kassiert)",
+      "online_capture_failed": "Onlinezahlung fehlgeschlagen — kassieren"
+    },
+    "total": "Gesamt",
+    "noDriver": "Kein Fahrer",
+    "serviceTitle": "Bearbeitungszeiten",
+    "placedToConfirmed": "Bestellt → angenommen",
+    "confirmedToDelivered": "Angenommen → zugestellt",
+    "average": "Durchschnitt",
+    "max": "Längste",
+    "basedOn": "Basierend auf {{n}} Bestellungen",
+    "durationMinSec": "{{min}} Min. {{sec}} Sek.",
+    "durationSec": "{{sec}} Sek.",
+    "notCollected": "Online direkt auf Ihr Stripe-Konto bezahlt — Fahrer kassieren das nicht."
+  },
+  "shareLink": {
+    "title": "Bestelllink teilen",
+    "hint": "In der WhatsApp-Gruppe posten – Studierende tippen darauf und landen direkt auf Ihrer Speisekarte in CUB Eats.",
+    "linkLabel": "Ihr Link",
+    "copy": "Link kopieren",
+    "copied": "Kopiert!",
+    "shareWhatsApp": "Auf WhatsApp teilen",
+    "loadError": "Link konnte nicht geladen werden.",
+    "message": "Bestell bei {{name}} jetzt über CUB Eats: Speisekarte ansehen, Abgabeort wählen und deine Bestellung live verfolgen.\n{{url}}"
+  },
+  "slots": {
+    "title": "Lieferzeiten",
+    "hint": "Feste tägliche Lieferzeiten, die Studierende statt „So schnell wie möglich“ wählen können. Bestellungen schließen standardmäßig {{cutoff}} Min. vor jeder Lieferzeit.",
+    "add": "+ Lieferzeit hinzufügen",
+    "time": "Uhrzeit",
+    "cutoff": "Bestellschluss (Minuten vorher)",
+    "noSlots": "Keine Lieferzeiten — Studierende können nur sofort bestellen.",
+    "cutoffLabel": "Bestellschluss {{minutes}} Min. vorher",
+    "activeLabel": "Lieferzeit {{time}} aktiv",
+    "loadError": "Lieferzeiten konnten nicht geladen werden.",
+    "saveError": "Lieferzeit konnte nicht gespeichert werden.",
+    "removeError": "Lieferzeit konnte nicht entfernt werden."
+  },
+  "schedule": {
+    "asap": "Sofort",
+    "today": "Heute {{time}}",
+    "tomorrow": "Morgen {{time}}",
+    "scheduledFor": "Geplant · {{when}}",
+    "ordersInSlot_one": "{{count}} Bestellung",
+    "ordersInSlot_other": "{{count}} Bestellungen"
+  },
+  "group": {
+    "tag_one": "Gruppenbestellung · {{count}} Person",
+    "tag_other": "Gruppenbestellung · {{count}} Personen",
+    "forPerson": "für {{name}}"
+  },
+  "payment": {
+    "paid": "BEZAHLT",
+    "paidHint": "In der App bezahlt — kein Geld kassieren",
+    "processing": "Onlinezahlung wird verarbeitet…",
+    "captureFailed": "Onlinezahlung fehlgeschlagen — €{{amount}} an der Tür kassieren",
+    "captureReview": "Onlinezahlung kam verspätet durch — trotzdem €{{amount}} an der Tür kassieren; CUB Eats erstattet die Onlinezahlung",
+    "source_wa": "über WhatsApp-Link"
+  },
+  "onlinePayments": {
+    "title": "Onlinezahlungen",
+    "intro": "Lassen Sie Studierende die ganze Bestellung in der App bezahlen. Das Geld für das Essen geht über Stripe direkt auf Ihr Bankkonto — CUB Eats hält es nie. Die Servicegebühr für Studierende bleibt gleich.",
+    "setUp": "Onlinezahlungen einrichten",
+    "continueSetup": "Einrichtung fortsetzen",
+    "refresh": "Status aktualisieren",
+    "incomplete": "Einrichtung unvollständig — Stripe benötigt noch Angaben, bevor Studierende online bezahlen können.",
+    "enabledNote": "Studierende können an der Kasse jetzt „Jetzt bezahlen“ wählen. Stripe zahlt das Geld automatisch auf Ihr Bankkonto aus.",
+    "payments": "Zahlungen",
+    "payouts": "Auszahlungen auf Ihr Konto",
+    "enabled": "Aktiv",
+    "pending": "Ausstehend",
+    "openDashboard": "Stripe-Dashboard öffnen",
+    "redirecting": "Stripe wird geöffnet…",
+    "loadError": "Status der Onlinezahlungen konnte nicht geladen werden.",
+    "actionError": "Bei Stripe ist etwas schiefgelaufen. Bitte erneut versuchen."
+  },
+  "driverLink": {
+    "label": "Login-Link für {{name}}",
+    "message": "Hallo {{name}}, hier ist dein CUB-Eats-Fahrerlink für {{restaurant}}. Öffne ihn auf deinem Handy, um deine Lieferungen zu sehen:\n{{url}}"
+  },
+  "oneTimeLink": {
+    "shownOnce": "Jetzt kopieren oder teilen — aus Sicherheitsgründen wird er nicht noch einmal angezeigt.",
+    "copy": "Link kopieren",
+    "shareWhatsApp": "Per WhatsApp teilen",
+    "done": "Fertig"
+  },
+  "dashboardLink": {
+    "title": "Dashboard-Link",
+    "hint": "Wer Ihren Dashboard-Link hat, kann dieses Dashboard bedienen — Bestellungen annehmen, die Speisekarte bearbeiten und Fahrer verwalten. Teilen Sie ihn nur mit Ihrem Personal. Falls er in falsche Hände geraten ist, erstellen Sie einen neuen.",
+    "generate": "Neuen Link erstellen",
+    "confirm": "Alle Geräte, die den aktuellen Link nutzen, werden abgemeldet. Dieser Tab bleibt angemeldet.",
+    "confirmButton": "Ja, neuen Link erstellen",
+    "generating": "Wird erstellt…",
+    "error": "Neuer Link konnte nicht erstellt werden. Bitte erneut versuchen.",
+    "newLinkLabel": "Ihr neuer Dashboard-Link"
+  },
+  "menuImport": {
+    "title": "Speisekarte aus Foto/PDF importieren",
+    "open": "Speisekarte importieren",
+    "intro": "Laden Sie Fotos oder ein PDF Ihrer Speisekarte hoch. Wir lesen Gerichte und Preise aus; Sie prüfen alles, bevor etwas hinzugefügt wird.",
+    "limits": "Bis zu {{images}} Fotos (JPEG, PNG oder WebP, je max. {{imageMb}} MB) oder ein PDF (max. {{pdfMb}} MB, {{pages}} Seiten).",
+    "chooseFiles": "Fotos oder PDF auswählen",
+    "read": "Speisekarte auslesen",
+    "uploading": "Wird hochgeladen…",
+    "left": "Heute noch {{n}} von {{max}} Importen",
+    "privacy": "Ihre Dateien werden zum Auslesen an die KI Claude von Anthropic gesendet und von CUB Eats nicht gespeichert.",
+    "processing": "Speisekarte wird gelesen… das dauert meist 1–3 Minuten. Sie können auf dieser Seite bleiben.",
+    "tryAgain": "Erneut versuchen",
+    "done": "{{n}} Gerichte zur Speisekarte hinzugefügt.",
+    "reviewIntro": "{{n}} Gerichte gefunden. Prüfen Sie Namen und Preise und fügen Sie sie dann hinzu.",
+    "needsCheckCount": "{{n}} gelb markierte sollten Sie genauer ansehen.",
+    "duplicateCount": "{{n}} sehen aus wie Gerichte, die Sie schon haben.",
+    "truncated": "Diese Speisekarte hat mehr Gerichte, als ein Import aufnehmen kann — nur die ersten sind aufgeführt. Importieren Sie den Rest separat.",
+    "selectAll": "Alle auswählen",
+    "selectNone": "Auswahl aufheben",
+    "selectNeedsCheck": "Gelbe Zeilen auswählen",
+    "selectDuplicates": "Duplikate auswählen",
+    "selectedCount": "{{n}} ausgewählt",
+    "selectRow": "{{name}} auswählen",
+    "merge": "Auswahl zusammenführen",
+    "removeSelected": "Auswahl entfernen",
+    "addRow": "+ Zeile hinzufügen",
+    "addHidden": "Als nicht verfügbar hinzufügen (für Studierende verborgen, bis Sie sie einschalten)",
+    "confirm": "{{n}} Gerichte zur Speisekarte hinzufügen",
+    "discard": "Import verwerfen",
+    "noImages": "Fotos werden nicht an die neuen Gerichte angehängt — Gerichtsfotos können Sie später unter Menüpunkte hinzufügen.",
+    "fixRows": "{{n}} Zeilen müssen korrigiert werden, bevor etwas hinzugefügt werden kann.",
+    "duplicateOf": "Schon auf der Karte: {{name}}",
+    "repeated": "Kommt doppelt vor",
+    "col": {
+      "name": "Name",
+      "price": "Preis",
+      "category": "Rubrik",
+      "check": "Prüfen"
+    },
+    "confidence": {
+      "medium": "Prüfen",
+      "low": "Unsicher"
+    },
+    "flag": {
+      "price_unreadable": "Preis unleserlich",
+      "price_ambiguous": "Preis unklar",
+      "name_unclear": "Name unklar",
+      "not_eur": "Nicht in Euro",
+      "possibly_not_food": "Evtl. kein Gericht"
+    },
+    "rowError": {
+      "name": "Namen prüfen",
+      "price": "Preis muss über 0 € liegen (z. B. 8.50)",
+      "other": "Zeile prüfen"
+    },
+    "errors": {
+      "no_files": "Wählen Sie mindestens ein Foto oder ein PDF aus.",
+      "too_many_files": "Bis zu {{max_images}} Fotos pro Import.",
+      "unsupported_type": "Nur JPEG-, PNG- oder WebP-Fotos oder ein PDF.",
+      "file_too_large": "Eine Datei ist zu groß (Fotos max. {{max_image_mb}} MB, PDF max. {{max_pdf_mb}} MB).",
+      "image_too_large": "Ein Foto hat zu viele Pixel. Versuchen Sie ein kleineres Foto.",
+      "pdf_must_be_alone": "Laden Sie entweder ein einzelnes PDF oder Fotos hoch — nicht beides.",
+      "pdf_too_many_pages": "Das PDF hat mehr als {{max_pdf_pages}} Seiten.",
+      "pdf_encrypted": "Dieses PDF ist passwortgeschützt. Bitte laden Sie eine ungeschützte Kopie hoch.",
+      "invalid_file": "Eine der Dateien konnte nicht geöffnet werden. Versuchen Sie ein anderes Foto oder PDF.",
+      "daily_limit": "Sie haben alle heutigen Importe verbraucht. Versuchen Sie es morgen erneut.",
+      "already_running": "Es läuft bereits ein Import.",
+      "throttled": "Zu viele Uploads. Bitte warten Sie kurz und versuchen Sie es erneut.",
+      "not_configured": "Der Speisekarten-Import ist gerade nicht verfügbar.",
+      "timeout": "Das Auslesen hat zu lange gedauert. Versuchen Sie es mit weniger Fotos oder Seiten.",
+      "busy": "Der Lesedienst ist gerade ausgelastet. Bitte versuchen Sie es in ein paar Minuten erneut.",
+      "service_unavailable": "Der Lesedienst ist gerade nicht erreichbar. Bitte versuchen Sie es später erneut.",
+      "refused": "Diese Dateien konnten nicht verarbeitet werden. Bitte versuchen Sie andere Fotos der Speisekarte.",
+      "too_long": "Diese Speisekarte ist für einen Import zu lang. Laden Sie weniger Seiten auf einmal hoch.",
+      "unreadable": "Aus diesen Dateien konnte keine Speisekarte gelesen werden. Versuchen Sie schärfere, gut beleuchtete Fotos.",
+      "not_a_menu": "Das sieht nicht nach einer Speisekarte aus. Bitte laden Sie Fotos oder ein PDF Ihrer Speisekarte hoch.",
+      "no_items": "Es wurden keine Gerichte gefunden. Versuchen Sie schärfere, gut beleuchtete Fotos.",
+      "interrupted": "Der Import wurde unterbrochen. Bitte versuchen Sie es erneut.",
+      "not_ready": "Dieser Import wurde bereits hinzugefügt oder verworfen.",
+      "network": "Keine Verbindung zum Server. Prüfen Sie Ihr Internet und versuchen Sie es erneut.",
+      "unknown": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."
+    }
+  },
+  "prep": {
+    "acceptGroup": "Mit Zubereitungszeit annehmen",
+    "acceptReadyIn": "Annehmen · fertig in",
+    "acceptWith": "Annehmen, fertig in {{n}} Minuten",
+    "minutes": "{{n}} Min.",
+    "readyIn": "Fertig {{time}} · in {{n}} Min.",
+    "readyNow": "Fertig {{time}} · jetzt",
+    "readyOverdue": "Fertig {{time}} · {{n}} Min. überfällig",
+    "arriving": "Studierende sehen: Ankunft ca. {{time}}",
+    "plusTen": "+10 Min.",
+    "markReady": "Jetzt fertig",
+    "tooManyChanges": "Die Fertigzeit dieser Bestellung wurde zu oft geändert.",
+    "settingsTitle": "Standard-Zubereitungszeit",
+    "settingsDescription": "Wird beim Annehmen einer Bestellung vorausgewählt. Jedes Gerät merkt sich die zuletzt gewählte Zeit.",
+    "saved": "Gespeichert.",
+    "loadError": "Zubereitungszeit konnte nicht geladen werden.",
+    "saveError": "Speichern fehlgeschlagen. Bitte erneut versuchen."
+  },
+  "feedback": {
+    "thumbsUp": "Daumen hoch",
+    "thumbsDown": "Daumen runter",
+    "problemReported": "Problem: {{category}}",
+    "problemStatus": {
+      "open": "offen",
+      "resolved": "gelöst",
+      "rejected": "abgelehnt"
+    },
+    "tags": {
+      "fast": "Schnell",
+      "tasty": "Lecker",
+      "friendly_driver": "Freundlicher Fahrer",
+      "late": "Spät",
+      "cold": "Kalt",
+      "wrong_item": "Falscher Artikel",
+      "missing_item": "Artikel fehlte",
+      "rude": "Unhöflich"
+    },
+    "categories": {
+      "missing_items": "Fehlende Artikel",
+      "wrong_item": "Falscher Artikel",
+      "cold_damaged": "Kalt oder beschädigt",
+      "never_arrived": "Nie angekommen",
+      "charged_incorrectly": "Falsch berechnet",
+      "other": "Sonstiges"
+    },
+    "analyticsTitle": "Zufriedenheit der Studierenden",
+    "thumbsUpRate": "Daumen hoch",
+    "ratedOf": "{{rated}} von {{delivered}} gelieferten Bestellungen bewertet",
+    "noRatings": "In diesem Zeitraum noch keine Bewertungen.",
+    "topComplaints": "Häufigste Beschwerden",
+    "noComplaints": "In diesem Zeitraum wurden keine Probleme gemeldet.",
+    "complaintCount": "{{n}}×",
+    "downTags": "Am häufigsten bei 👎-Bewertungen",
+    "loadError": "Zufriedenheitsdaten konnten nicht geladen werden."
   }
 }

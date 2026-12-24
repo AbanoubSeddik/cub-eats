@@ -1,8 +1,12 @@
+import hashlib
 import secrets
 import string
 import uuid
+from datetime import timedelta
 
+from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 REFERRAL_CODE_ALPHABET = string.ascii_uppercase + string.digits
 
@@ -74,15 +78,97 @@ class Student(models.Model):
         return self.phone_number
 
 
+def hash_session_token(raw_token):
+    """SHA-256 hex of the canonical string form of a session token.
+
+    Only this hash is stored (security audit H4): a leaked DB dump/backup
+    or an over-broad admin view no longer hands out working bearer tokens.
+    A plain unsalted hash is the right tool here (unlike passwords): the
+    input is a random 122-bit UUID4, so there's nothing to dictionary-
+    attack, and a deterministic hash keeps lookup a single indexed equality
+    query. Raises ValueError for anything that isn't a UUID; canonicalizing
+    through uuid.UUID means "ABC…" and "abc…" (or braces/no hyphens) hash
+    the same, matching how the old UUIDField compared tokens."""
+    canonical = str(uuid.UUID(str(raw_token)))
+    return hashlib.sha256(canonical.encode("ascii")).hexdigest()
+
+
+def session_ttl():
+    return timedelta(days=settings.STUDENT_SESSION_TTL_DAYS)
+
+
 class StudentSession(models.Model):
     """Issued after a successful OTP verification. Bearer token, one row per
     logged-in device — unlike Restaurant's single dashboard_token, a student
     can be logged in on several devices at once, so sessions are their own
-    rows rather than a single field on Student."""
+    rows rather than a single field on Student.
+
+    Security hardening (audit H4):
+      - The raw token is never stored, only `token_hash`. The raw value
+        exists exactly once, on the instance returned by create() (as the
+        non-field attribute `.token`), so VerifyOtpView can hand it to the
+        client — and test helpers' existing
+        `StudentSession.objects.create(student=s).token` keeps working.
+        Still a UUID4 on the wire, so the group-order WebSocket URL
+        (apps/groups/routing.py) and RedactTokensFilter are unchanged.
+      - Sliding expiry: `expires_at` = last use + STUDENT_SESSION_TTL_DAYS
+        (default 30). Rejected once past (StudentTokenAuthentication and
+        the group WS consumer both go through get_active()).
+      - `last_used_at`/`expires_at` are written at most once per
+        STUDENT_SESSION_TOUCH_INTERVAL_SECONDS (default 1h) per session —
+        not on every request — so authenticated reads stay write-free.
+      - Logout (POST /api/auth/logout/) deletes the row.
+    """
 
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="sessions")
-    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+
+    def save(self, *args, **kwargs):
+        if not self.token_hash:
+            raw = uuid.uuid4()
+            # Transient — never persisted. Only available on the instance
+            # that minted it.
+            self.token = raw
+            self.token_hash = hash_session_token(raw)
+        if self.expires_at is None:
+            self.expires_at = (self.last_used_at or timezone.now()) + session_ttl()
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def get_active(cls, raw_token):
+        """The unexpired session for `raw_token` (with .student loaded), or
+        None — for a malformed, unknown or expired token alike, so callers
+        can't distinguish the cases. Slides the expiry forward (throttled,
+        see class docstring)."""
+        try:
+            token_hash = hash_session_token(raw_token)
+        except (ValueError, TypeError, AttributeError):
+            return None
+        session = cls.objects.select_related("student").filter(token_hash=token_hash).first()
+        if session is None:
+            return None
+        now = timezone.now()
+        if session.expires_at <= now:
+            # Expired rows are dead weight; drop it on sight (best-effort
+            # cleanup — VerifyOtpView also purges a student's expired rows).
+            cls.objects.filter(pk=session.pk).delete()
+            return None
+        session.touch(now)
+        return session
+
+    def touch(self, now=None):
+        now = now or timezone.now()
+        interval = timedelta(seconds=settings.STUDENT_SESSION_TOUCH_INTERVAL_SECONDS)
+        if now - self.last_used_at < interval:
+            return
+        self.last_used_at = now
+        self.expires_at = now + session_ttl()
+        # queryset.update(): no save() side effects, and two concurrent
+        # requests racing here just write the same-ish timestamps.
+        StudentSession.objects.filter(pk=self.pk).update(last_used_at=self.last_used_at, expires_at=self.expires_at)
 
     def __str__(self):
         return f"Session for {self.student.phone_number}"
@@ -94,9 +180,10 @@ class Referral(models.Model):
     be referred once (OneToOneField), a referrer can refer many. The
     reward (a free-service-fee credit for both sides) isn't granted here;
     `reward_granted` just marks whether it has been yet, checked/flipped by
-    apps/orders/services._maybe_grant_referral_reward on the referee's
-    first successfully paid order — signup alone never grants it, to avoid
-    free-signup abuse with no real order ever completing."""
+    apps/orders/services._maybe_grant_referral_reward when the referee's
+    first order is *delivered* — not at signup or order placement, since a
+    placed order can still be refused/cancelled with its payment released,
+    so either would be farmable."""
 
     referrer = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="referrals_made")
     referee = models.OneToOneField(Student, on_delete=models.CASCADE, related_name="referred_by")

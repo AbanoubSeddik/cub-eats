@@ -1,8 +1,30 @@
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Bundle, BundleItem, Deal, DiscountType, Driver, MenuItem, Restaurant
+from apps.core.images import sanitize_image_upload
+from apps.students.phones import InvalidPhoneNumber, normalize_alert_phone
+
+from .models import Bundle, BundleItem, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
+
+
+MIN_PRICE = Decimal("0.01")
+
+
+def _sanitized_image(value):
+    """Shared validate_image for the dashboard write serializers (M4): size
+    cap, real JPEG/PNG/WebP only, re-encoded without EXIF/GPS under a
+    random name — see apps/core/images.py. None/absent passes through."""
+    if not value:
+        return value
+    try:
+        return sanitize_image_upload(value)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages)
 
 
 def resolve_image_url(request, image_field, legacy_url):
@@ -34,6 +56,10 @@ class DashboardMenuItemWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = MenuItem
         fields = ["name", "price", "is_available", "image"]
+        extra_kwargs = {"price": {"min_value": MIN_PRICE}}
+
+    def validate_image(self, value):
+        return _sanitized_image(value)
 
 
 class MenuItemSerializer(serializers.ModelSerializer):
@@ -49,13 +75,30 @@ class MenuItemSerializer(serializers.ModelSerializer):
 
 class RestaurantListSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
+    # Whether checkout should offer "Pay now in the app" (Stripe Connect,
+    # see Restaurant.accepts_online_payment). A UI hint only — the server
+    # re-checks it when creating the PaymentIntent and again at placement.
+    # Only the boolean is public; the account id and the other cached
+    # flags stay dashboard-only.
+    accepts_online_payment = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "is_active"]
+        fields = ["id", "name", "description", "image_url", "is_active", "accepts_online_payment"]
 
     def get_image_url(self, restaurant):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)
+
+
+class RestaurantBySlugSerializer(RestaurantListSerializer):
+    """GET /api/restaurants/by-slug/<slug>/ — the share link's lookup.
+    Same public fields as the list (no token, nothing beyond what
+    /api/restaurants/ already exposes) plus the slug itself; the student
+    app then loads the full menu via the existing id-based endpoint, so
+    there's still exactly one menu serializer."""
+
+    class Meta(RestaurantListSerializer.Meta):
+        fields = RestaurantListSerializer.Meta.fields + ["slug"]
 
 
 class ActiveDealSerializer(serializers.ModelSerializer):
@@ -86,10 +129,11 @@ class RestaurantMenuSerializer(serializers.ModelSerializer):
     menu_items = serializers.SerializerMethodField()
     bundles = serializers.SerializerMethodField()
     active_deal = serializers.SerializerMethodField()
+    accepts_online_payment = serializers.BooleanField(read_only=True)  # see RestaurantListSerializer
 
     class Meta:
         model = Restaurant
-        fields = ["id", "name", "image_url", "is_active", "menu_items", "bundles", "active_deal"]
+        fields = ["id", "name", "description", "image_url", "is_active", "accepts_online_payment", "menu_items", "bundles", "active_deal"]
 
     def get_image_url(self, restaurant):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)
@@ -176,16 +220,42 @@ class DashboardDealWriteSerializer(serializers.ModelSerializer):
 
 
 class DriverSerializer(serializers.ModelSerializer):
-    """Full driver detail for the restaurant's own dashboard — includes the
-    driver's magic-link token so staff can copy it to hand to the driver.
-    Same "treat as a secret, only ever shown to the owning restaurant"
-    posture as Restaurant.dashboard_token, which Django admin already
-    exposes the same way (a readonly field visible for copying, never
-    logged)."""
+    """A driver on the restaurant's own roster. No token: only its SHA-256
+    is stored, so an existing driver's link can't be shown again — the
+    roster offers "regenerate & share" instead (DriverWithLinkSerializer
+    below is returned exactly once, on create/regenerate)."""
 
     class Meta:
         model = Driver
-        fields = ["id", "name", "token", "is_active"]
+        fields = ["id", "name", "is_active"]
+
+
+def driver_login_url(raw_token):
+    # Token in the URL *fragment*: never sent to any server, so it can't
+    # land in access logs; the driver app reads it and strips it from the
+    # address bar/history immediately.
+    return f"{settings.DRIVER_APP_BASE_URL}/login#t={raw_token}"
+
+
+def dashboard_login_url(raw_token):
+    return f"{settings.DASHBOARD_APP_BASE_URL}/login#t={raw_token}"
+
+
+class DriverWithLinkSerializer(DriverSerializer):
+    """Create/regenerate response: includes the new raw token + magic link,
+    the only time either is ever available."""
+
+    token = serializers.SerializerMethodField()
+    login_url = serializers.SerializerMethodField()
+
+    class Meta(DriverSerializer.Meta):
+        fields = DriverSerializer.Meta.fields + ["token", "login_url"]
+
+    def get_token(self, driver):
+        return driver.token
+
+    def get_login_url(self, driver):
+        return driver_login_url(driver.token) if driver.token else None
 
 
 class DriverWriteSerializer(serializers.ModelSerializer):
@@ -267,6 +337,10 @@ class DashboardBundleWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Bundle
         fields = ["name", "price", "is_available", "starts_at", "ends_at", "image", "items"]
+        extra_kwargs = {"price": {"min_value": MIN_PRICE}}
+
+    def validate_image(self, value):
+        return _sanitized_image(value)
 
     def to_internal_value(self, data):
         # An empty string from the dashboard's datetime-local input means
@@ -333,3 +407,86 @@ class DashboardBundleWriteSerializer(serializers.ModelSerializer):
                 for entry in items_data
             ]
         )
+
+
+class DashboardAlertSettingsSerializer(serializers.ModelSerializer):
+    """The restaurant's own missed-order escalation settings (see
+    CLAUDE.md's "Missed-order escalation" section). Only alert_phone is
+    writable; the model's E.164 validator runs here too. An empty string
+    is a valid value and means "SMS escalation off"."""
+
+    class Meta:
+        model = Restaurant
+        fields = ["alert_phone"]
+
+    def to_internal_value(self, data):
+        # Forgive inner spaces from a pasted number ("+49 151 2345 6789")
+        # — the stored form is strict E.164. Normalized here, *before*
+        # field validation, because DRF runs the model's E.164 validator
+        # ahead of any validate_alert_phone() hook.
+        value = data.get("alert_phone") if hasattr(data, "get") else None
+        if isinstance(value, str):
+            # Plain dict via .get() per key, never {**data}: a multipart
+            # QueryDict would copy its internal per-key *lists* that way
+            # (same family as the ListSerializer/QueryDict quirk in
+            # CLAUDE.md's Bundle meals section).
+            data = {key: data.get(key) for key in data}
+            data["alert_phone"] = "".join(value.split())
+            # Security audit L3: format alone isn't enough — escalation
+            # SMS to a premium-rate or foreign number is toll fraud billed
+            # to us. Same normalization + country allowlist + mobile-only
+            # rule as student OTP (apps/students/phones.py), canonical E.164
+            # stored. Blank still means "SMS escalation off".
+            if data["alert_phone"]:
+                try:
+                    data["alert_phone"] = normalize_alert_phone(data["alert_phone"])
+                except InvalidPhoneNumber as exc:
+                    raise serializers.ValidationError({"alert_phone": [str(exc)]})
+        return super().to_internal_value(data)
+
+
+class DeliverySlotSerializer(serializers.ModelSerializer):
+    """Dashboard read shape for a restaurant's own recurring slots. `time`
+    is rendered as "HH:MM" (local wall-clock, see models.DeliverySlot)."""
+
+    time = serializers.TimeField(format="%H:%M")
+
+    class Meta:
+        model = DeliverySlot
+        fields = ["id", "time", "cutoff_minutes", "is_active"]
+
+
+class DashboardDeliverySlotWriteSerializer(serializers.ModelSerializer):
+    """Create/update for a restaurant's own slots (always partial on PATCH).
+    The (restaurant, time) uniqueness is checked here with a readable
+    message rather than surfacing as an IntegrityError 500 — `restaurant`
+    isn't a client field (comes from context), so DRF's automatic
+    UniqueTogetherValidator can't see it."""
+
+    time = serializers.TimeField(input_formats=["%H:%M", "%H:%M:%S"])
+    # Upper bound is a sanity cap (12h), not a business rule — a cutoff
+    # longer than the slot horizon would just mean "never orderable".
+    cutoff_minutes = serializers.IntegerField(min_value=0, max_value=720, required=False)
+
+    class Meta:
+        model = DeliverySlot
+        fields = ["time", "cutoff_minutes", "is_active"]
+
+    def validate_time(self, value):
+        value = value.replace(second=0, microsecond=0)
+        duplicates = DeliverySlot.objects.filter(restaurant=self.context["restaurant"], time=value)
+        if self.instance is not None:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError("You already have a delivery slot at that time.")
+        return value
+
+
+class SlotOccurrenceSerializer(serializers.Serializer):
+    """Public, student-facing: one concrete orderable occurrence of a slot
+    (see slots.upcoming_slot_occurrences). The student app echoes
+    slot_id + scheduled_for back at checkout, where both are re-validated."""
+
+    slot_id = serializers.IntegerField(source="slot.id")
+    scheduled_for = serializers.DateTimeField()
+    cutoff_at = serializers.DateTimeField()

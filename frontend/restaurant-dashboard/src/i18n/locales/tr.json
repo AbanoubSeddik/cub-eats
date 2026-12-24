@@ -19,7 +19,8 @@
       "queue": "Sıra",
       "manage": "Yönet",
       "analytics": "Analiz",
-      "history": "Geçmiş"
+      "history": "Geçmiş",
+      "report": "Rapor"
     },
     "logOut": "Çıkış yap"
   },
@@ -27,11 +28,12 @@
     "title": "CUB Eats",
     "subtitle": "Restoran paneli",
     "tokenLabel": "Panel bağlantısı/token",
-    "tokenPlaceholder": "Panel token'ınızı yapıştırın",
+    "tokenPlaceholder": "Panel bağlantınızı veya token'ınızı yapıştırın",
     "invalidToken": "Bu panel bağlantısı geçerli değil. Kontrol edip tekrar deneyin.",
     "serverError": "Sunucuya ulaşılamadı. Tekrar deneyin.",
     "checking": "Kontrol ediliyor…",
-    "openDashboard": "Paneli aç"
+    "openDashboard": "Paneli aç",
+    "linkNoLongerValid": "Bu bağlantı artık geçerli değil — yeni bir bağlantı isteyin."
   },
   "queue": {
     "live": "Canlı",
@@ -85,7 +87,11 @@
     "loadError": "Sipariş geçmişi yüklenemedi.",
     "empty": "Eşleşen sipariş yok.",
     "driver": "Sürücü: {{name}}",
-    "declineMessage": "Öğrencinin gördüğü: \"{{message}}\""
+    "declineMessage": "Öğrencinin gördüğü: \"{{message}}\"",
+    "loadMore": "Daha eski siparişleri göster",
+    "loadingMore": "Yükleniyor…",
+    "loadMoreError": "Daha fazla sipariş yüklenemedi.",
+    "phoneMaskedHint": "Bir haftadan eski siparişlerde telefon numaraları gizlenir."
   },
   "analytics": {
     "topItems": "En çok sipariş edilen ürünler",
@@ -98,7 +104,8 @@
   },
   "paymentMethod": {
     "cash": "nakit",
-    "card": "kart"
+    "card": "kart",
+    "online": "uygulamada ödendi"
   },
   "status": {
     "placed": "Yeni",
@@ -141,6 +148,7 @@
     "starts": "Başlangıç",
     "ends": "Bitiş",
     "announce": "Bu Happy Hour'u push bildirimiyle duyur",
+    "announceSkipped": "Happy Hour kaydedildi ancak duyurulmadı: 24 saatte en fazla {{n}} push duyurusu gönderebilirsiniz.",
     "saveError": "Happy Hour kaydedilemedi. Tekrar deneyin."
   },
   "dealRow": {
@@ -161,7 +169,12 @@
     "updateError": "Sürücü güncellenemedi. Tekrar deneyin.",
     "removeError": "Sürücü kaldırılamadı. Tekrar deneyin.",
     "activeLabel": "{{name}} aktif",
-    "tokenHint": "Sürücü token'ı — WhatsApp/SMS ile gönderin (henüz sürücü uygulaması yok)"
+    "linkHint": "Giriş bağlantıları yalnızca bir kez gösterilir. Bu sürücünün yeni bir bağlantıya ihtiyacı varsa “Bağlantıyı yenile ve paylaş”ı kullanın.",
+    "regenerateLink": "Bağlantıyı yenile ve paylaş",
+    "confirmRegenerate": "{{name}} adlı sürücünün mevcut bağlantısı çalışmayı durduracak ve sürücü uygulamasından çıkış yapılacak.",
+    "confirmRegenerateButton": "Bağlantıyı yenile",
+    "regenerating": "Yenileniyor…",
+    "regenerateError": "Yeni bağlantı oluşturulamadı. Tekrar deneyin."
   },
   "menuItemForm": {
     "editTitle": "Öğeyi düzenle",
@@ -192,5 +205,300 @@
     "updateError": "Kombi güncellenemedi. Tekrar deneyin.",
     "removeError": "Kombi kaldırılamadı. Tekrar deneyin.",
     "availableLabel": "{{name}} mevcut"
+  },
+  "escalation": {
+    "overdueBanner_one": "{{numbers}} numaralı sipariş onay bekliyor!",
+    "overdueBanner_other": "{{count}} sipariş onay bekliyor: {{numbers}}",
+    "goToQueue": "Sıraya git",
+    "soundOff": "Sesli uyarılar kapalı — yeni siparişleri kaçırabilirsiniz.",
+    "soundBlocked": "Sesli uyarılar tarayıcı tarafından engellendi. Tekrar açmak için herhangi bir yere veya düğmeye dokunun.",
+    "enableSound": "Sesli uyarıları aç",
+    "soundToggleOn": "Ses: açık",
+    "soundToggleOff": "Ses: kapalı",
+    "tabTitle_one": "⚠ {{count}} sipariş bekliyor!",
+    "tabTitle_other": "⚠ {{count}} sipariş bekliyor!",
+    "cardWaiting": "{{time}} süredir bekliyor — şimdi kabul edin veya reddedin"
+  },
+  "alertPhone": {
+    "title": "Kaçırılan sipariş SMS'i",
+    "description_one": "Bir sipariş {{count}} dakika içinde kabul edilmezse bu numaraya bir kez SMS göndeririz.",
+    "description_other": "Bir sipariş {{count}} dakika içinde kabul edilmezse bu numaraya bir kez SMS göndeririz.",
+    "descriptionGeneric": "Bir sipariş zamanında kabul edilmezse bu numaraya bir kez SMS göndeririz.",
+    "invalid": "Numarayı uluslararası biçimde girin, ör. +4915123456789.",
+    "saveError": "Kaydedilemedi. Tekrar deneyin.",
+    "loadError": "SMS uyarı ayarları yüklenemedi.",
+    "savedOn": "Kaydedildi — SMS uyarıları açık.",
+    "savedOff": "Kaydedildi — SMS uyarıları kapalı.",
+    "currentlyOff": "Numara girilmedi — SMS uyarıları kapalı."
+  },
+  "report": {
+    "title": "Gün sonu raporu",
+    "loading": "Yükleniyor…",
+    "loadError": "Rapor yüklenemedi.",
+    "previousDay": "Önceki gün",
+    "nextDay": "Sonraki gün",
+    "dateLabel": "Rapor tarihi",
+    "today": "Bugün",
+    "print": "Yazdır",
+    "printReceipt": "Fiş yazdır",
+    "dayInProgress": "Bugün henüz bitmedi — rakamlar kapanışa kadar değişecek.",
+    "printedAt": "Yazdırıldı: {{time}}",
+    "ordersTitle": "Siparişler",
+    "inProgress": "Devam eden",
+    "inProgressNote": "Devam eden siparişler aşağıdaki tutarlara henüz dahil değil.",
+    "moneyTitle": "Tutarlar",
+    "moneyNote": "Yalnızca teslim edilen siparişler. Sipariş anındaki fiyatlar; CUB Eats hizmet bedeli dahil değildir.",
+    "gross": "Brüt",
+    "discounts": "İndirimler",
+    "net": "Net",
+    "paymentMethod": "Ödeme yöntemi",
+    "orders": "Siparişler",
+    "method": {
+      "cash": "Nakit",
+      "card": "Kapıda kart",
+      "online": "Uygulamada ödendi",
+      "online_capture_failed": "Uygulamada — başarısız, kapıda tahsil edildi"
+    },
+    "driversTitle": "Kuryeler",
+    "driversNote": "Her kuryenin kapanışta teslim etmesi gereken tutar (indirimler düşülmüş).",
+    "noDeliveries": "Bu günde teslimat yok.",
+    "driver": "Kurye",
+    "deliveries": "Teslimatlar",
+    "driverColumn": {
+      "cash": "Toplanacak nakit",
+      "card": "Kapıda kart",
+      "online": "Uygulamada ödendi (tahsil edilmez)",
+      "online_capture_failed": "Başarısız online ödeme — tahsil et"
+    },
+    "total": "Toplam",
+    "noDriver": "Kurye yok",
+    "serviceTitle": "Hizmet süreleri",
+    "placedToConfirmed": "Verildi → kabul edildi",
+    "confirmedToDelivered": "Kabul edildi → teslim edildi",
+    "average": "Ortalama",
+    "max": "En uzun",
+    "basedOn": "{{n}} siparişe göre",
+    "durationMinSec": "{{min}} dk {{sec}} sn",
+    "durationSec": "{{sec}} sn",
+    "notCollected": "Doğrudan Stripe hesabınıza online ödendi — kuryeler bunu tahsil etmez."
+  },
+  "shareLink": {
+    "title": "Sipariş bağlantınızı paylaşın",
+    "hint": "WhatsApp grubunuzda paylaşın — öğrenciler dokununca doğrudan CUB Eats'teki menünüze gider.",
+    "linkLabel": "Bağlantınız",
+    "copy": "Bağlantıyı kopyala",
+    "copied": "Kopyalandı!",
+    "shareWhatsApp": "WhatsApp'ta paylaş",
+    "loadError": "Bağlantı yüklenemedi.",
+    "message": "{{name}} siparişini artık CUB Eats'ten ver: menüye göz at, teslimat noktanı seç ve siparişini canlı takip et.\n{{url}}"
+  },
+  "slots": {
+    "title": "Teslimat saatleri",
+    "hint": "Öğrencilerin \"hemen\" yerine seçebileceği sabit günlük teslimat saatleri. Siparişler varsayılan olarak her saatten {{cutoff}} dk önce kapanır.",
+    "add": "+ Saat ekle",
+    "time": "Saat",
+    "cutoff": "Sipariş kapanışı (dakika önce)",
+    "noSlots": "Teslimat saati yok — öğrenciler yalnızca hemen sipariş verebilir.",
+    "cutoffLabel": "Siparişler {{minutes}} dk önce kapanır",
+    "activeLabel": "{{time}} saati aktif",
+    "loadError": "Teslimat saatleri yüklenemedi.",
+    "saveError": "Saat kaydedilemedi.",
+    "removeError": "Saat kaldırılamadı."
+  },
+  "schedule": {
+    "asap": "Hemen",
+    "today": "Bugün {{time}}",
+    "tomorrow": "Yarın {{time}}",
+    "scheduledFor": "Planlandı · {{when}}",
+    "ordersInSlot_one": "{{count}} sipariş",
+    "ordersInSlot_other": "{{count}} sipariş"
+  },
+  "group": {
+    "tag_one": "Grup siparişi · {{count}} kişi",
+    "tag_other": "Grup siparişi · {{count}} kişi",
+    "forPerson": "{{name}} için"
+  },
+  "payment": {
+    "paid": "ÖDENDİ",
+    "paidHint": "Uygulamada ödendi — para almayın",
+    "processing": "Online ödeme işleniyor…",
+    "captureFailed": "Online ödeme başarısız — kapıda €{{amount}} tahsil edin",
+    "captureReview": "Online ödeme geç gerçekleşti — yine de kapıda €{{amount}} tahsil edin; CUB Eats online ödemeyi iade edecek",
+    "source_wa": "WhatsApp bağlantısıyla"
+  },
+  "onlinePayments": {
+    "title": "Online ödemeler",
+    "intro": "Öğrencilerin tüm siparişi uygulamada ödemesine izin verin. Yemek parası Stripe üzerinden doğrudan banka hesabınıza gider — CUB Eats bu parayı asla tutmaz. Öğrencilerin ödediği hizmet bedeli aynı kalır.",
+    "setUp": "Online ödemeleri kur",
+    "continueSetup": "Kuruluma devam et",
+    "refresh": "Durumu yenile",
+    "incomplete": "Kurulum tamamlanmadı — öğrenciler online ödeme yapabilmeden önce Stripe'ın bazı bilgilere ihtiyacı var.",
+    "enabledNote": "Öğrenciler artık ödeme adımında “Şimdi öde”yi seçebilir. Stripe parayı otomatik olarak bankanıza aktarır.",
+    "payments": "Ödemeler",
+    "payouts": "Bankanıza aktarımlar",
+    "enabled": "Etkin",
+    "pending": "Beklemede",
+    "openDashboard": "Stripe panelini aç",
+    "redirecting": "Stripe açılıyor…",
+    "loadError": "Online ödeme durumu yüklenemedi.",
+    "actionError": "Stripe ile bir sorun oluştu. Tekrar deneyin."
+  },
+  "driverLink": {
+    "label": "{{name}} için giriş bağlantısı",
+    "message": "Merhaba {{name}}, {{restaurant}} için CUB Eats sürücü bağlantın burada. Teslimatlarını görmek için telefonunda aç:\n{{url}}"
+  },
+  "oneTimeLink": {
+    "shownOnce": "Şimdi kopyalayın veya paylaşın — güvenlik nedeniyle tekrar gösterilmeyecek.",
+    "copy": "Bağlantıyı kopyala",
+    "shareWhatsApp": "WhatsApp'ta paylaş",
+    "done": "Tamam"
+  },
+  "dashboardLink": {
+    "title": "Panel bağlantısı",
+    "hint": "Panel bağlantınıza sahip olan herkes bu paneli kullanabilir — sipariş kabul edebilir, menüyü düzenleyebilir ve sürücüleri yönetebilir. Yalnızca personelinizle paylaşın. Yanlış ellere geçtiyse yeni bir bağlantı oluşturun.",
+    "generate": "Yeni bağlantı oluştur",
+    "confirm": "Mevcut bağlantıyı kullanan tüm cihazlardan çıkış yapılacak. Bu sekme oturumda kalır.",
+    "confirmButton": "Evet, yeni bağlantı oluştur",
+    "generating": "Oluşturuluyor…",
+    "error": "Yeni bağlantı oluşturulamadı. Tekrar deneyin.",
+    "newLinkLabel": "Yeni panel bağlantınız"
+  },
+  "menuImport": {
+    "title": "Menüyü fotoğraf/PDF'den içe aktar",
+    "open": "Menüyü içe aktar",
+    "intro": "Basılı menünüzün fotoğraflarını veya PDF'ini yükleyin. Ürünleri ve fiyatları sizin için okuyoruz; hiçbir şey eklenmeden önce her şeyi siz kontrol edersiniz.",
+    "limits": "En fazla {{images}} fotoğraf (JPEG, PNG veya WebP, her biri en fazla {{imageMb}} MB) ya da bir PDF (en fazla {{pdfMb}} MB, {{pages}} sayfa).",
+    "chooseFiles": "Fotoğraf veya PDF seçin",
+    "read": "Menüyü oku",
+    "uploading": "Yükleniyor…",
+    "left": "Bugün {{max}} içe aktarmadan {{n}} hakkınız kaldı",
+    "privacy": "Dosyalarınız menüyü okumak için Anthropic'in Claude yapay zekâsına gönderilir ve CUB Eats tarafından saklanmaz.",
+    "processing": "Menünüz okunuyor… bu genellikle 1–3 dakika sürer. Bu sayfada kalabilirsiniz.",
+    "tryAgain": "Tekrar dene",
+    "done": "Menünüze {{n}} ürün eklendi.",
+    "reviewIntro": "{{n}} ürün bulundu. İsimleri ve fiyatları kontrol edip ekleyin.",
+    "needsCheckCount": "Sarı işaretli {{n}} ürüne daha yakından bakın.",
+    "duplicateCount": "{{n}} ürün zaten menünüzde var gibi görünüyor.",
+    "truncated": "Bu menüde tek bir içe aktarmanın alabileceğinden fazla ürün var — yalnızca ilkleri listelendi. Kalanları ayrıca içe aktarın.",
+    "selectAll": "Tümünü seç",
+    "selectNone": "Seçimi kaldır",
+    "selectNeedsCheck": "Sarı satırları seç",
+    "selectDuplicates": "Tekrarları seç",
+    "selectedCount": "{{n}} seçildi",
+    "selectRow": "{{name}} seç",
+    "merge": "Seçilenleri birleştir",
+    "removeSelected": "Seçilenleri kaldır",
+    "addRow": "+ Satır ekle",
+    "addHidden": "Mevcut değil olarak ekle (siz açana kadar öğrencilerden gizli)",
+    "confirm": "Menüye {{n}} ürün ekle",
+    "discard": "İçe aktarmayı iptal et",
+    "noImages": "Fotoğraflar yeni ürünlere eklenmez — yemek fotoğraflarını daha sonra Menü ürünleri'nden ekleyebilirsiniz.",
+    "fixRows": "Bir şey eklenebilmesi için {{n}} satırın düzeltilmesi gerekiyor.",
+    "duplicateOf": "Menüde zaten var: {{name}}",
+    "repeated": "İki kez geçiyor",
+    "col": {
+      "name": "Ad",
+      "price": "Fiyat",
+      "category": "Bölüm",
+      "check": "Kontrol"
+    },
+    "confidence": {
+      "medium": "Kontrol et",
+      "low": "Emin değil"
+    },
+    "flag": {
+      "price_unreadable": "Fiyat okunamadı",
+      "price_ambiguous": "Fiyat belirsiz",
+      "name_unclear": "Ad belirsiz",
+      "not_eur": "Euro değil",
+      "possibly_not_food": "Yemek olmayabilir"
+    },
+    "rowError": {
+      "name": "Adı kontrol edin",
+      "price": "Fiyat 0 €'dan büyük olmalı (örn. 8.50)",
+      "other": "Bu satırı kontrol edin"
+    },
+    "errors": {
+      "no_files": "En az bir fotoğraf veya bir PDF seçin.",
+      "too_many_files": "Her içe aktarmada en fazla {{max_images}} fotoğraf.",
+      "unsupported_type": "Yalnızca JPEG, PNG veya WebP fotoğraflar ya da bir PDF.",
+      "file_too_large": "Bir dosya çok büyük (fotoğraflar en fazla {{max_image_mb}} MB, PDF en fazla {{max_pdf_mb}} MB).",
+      "image_too_large": "Bir fotoğrafta çok fazla piksel var. Daha küçük bir fotoğraf deneyin.",
+      "pdf_must_be_alone": "Tek bir PDF ya da fotoğraflar yükleyin — ikisini birden değil.",
+      "pdf_too_many_pages": "PDF {{max_pdf_pages}} sayfadan uzun.",
+      "pdf_encrypted": "Bu PDF parola korumalı. Lütfen korumasız bir kopya yükleyin.",
+      "invalid_file": "Dosyalardan biri açılamadı. Başka bir fotoğraf veya PDF deneyin.",
+      "daily_limit": "Bugünkü içe aktarma haklarınızın tamamını kullandınız. Yarın tekrar deneyin.",
+      "already_running": "Zaten bir içe aktarma çalışıyor.",
+      "throttled": "Çok fazla yükleme. Lütfen biraz bekleyip tekrar deneyin.",
+      "not_configured": "Menü içe aktarma şu anda kullanılamıyor.",
+      "timeout": "Menünün okunması çok uzun sürdü. Daha az fotoğraf veya sayfa deneyin.",
+      "busy": "Okuma hizmeti şu anda yoğun. Lütfen birkaç dakika sonra tekrar deneyin.",
+      "service_unavailable": "Okuma hizmetine şu anda ulaşılamıyor. Lütfen daha sonra tekrar deneyin.",
+      "refused": "Bu dosyalar işlenemedi. Lütfen menünün başka fotoğraflarını deneyin.",
+      "too_long": "Bu menü tek bir içe aktarma için çok uzun. Bir seferde daha az sayfa yükleyin.",
+      "unreadable": "Bu dosyalardan menü okunamadı. Daha net, iyi aydınlatılmış fotoğraflar deneyin.",
+      "not_a_menu": "Bu bir menüye benzemiyor. Lütfen menünüzün fotoğraflarını veya PDF'ini yükleyin.",
+      "no_items": "Hiç yemek bulunamadı. Daha net, iyi aydınlatılmış fotoğraflar deneyin.",
+      "interrupted": "İçe aktarma yarıda kesildi. Lütfen tekrar deneyin.",
+      "not_ready": "Bu içe aktarma zaten eklendi veya iptal edildi.",
+      "network": "Sunucuya bağlantı yok. İnternetinizi kontrol edip tekrar deneyin.",
+      "unknown": "Bir şeyler ters gitti. Lütfen tekrar deneyin."
+    }
+  },
+  "prep": {
+    "acceptGroup": "Hazırlık süresiyle kabul et",
+    "acceptReadyIn": "Kabul et · hazır olacağı süre",
+    "acceptWith": "Kabul et, {{n}} dakikada hazır",
+    "minutes": "{{n}} dk",
+    "readyIn": "Hazır {{time}} · {{n}} dk sonra",
+    "readyNow": "Hazır {{time}} · şimdi",
+    "readyOverdue": "Hazır {{time}} · {{n}} dk gecikti",
+    "arriving": "Öğrenci görür: tahmini varış ~{{time}}",
+    "plusTen": "+10 dk",
+    "markReady": "Şimdi hazır",
+    "tooManyChanges": "Bu siparişin hazır olma saati çok sık değiştirildi.",
+    "settingsTitle": "Varsayılan hazırlık süresi",
+    "settingsDescription": "Sipariş kabul edilirken önceden seçilir. Her cihaz en son seçtiğiniz süreyi hatırlar.",
+    "saved": "Kaydedildi.",
+    "loadError": "Hazırlık süresi yüklenemedi.",
+    "saveError": "Kaydedilemedi. Tekrar deneyin."
+  },
+  "feedback": {
+    "thumbsUp": "Beğendi",
+    "thumbsDown": "Beğenmedi",
+    "problemReported": "Sorun: {{category}}",
+    "problemStatus": {
+      "open": "açık",
+      "resolved": "çözüldü",
+      "rejected": "reddedildi"
+    },
+    "tags": {
+      "fast": "Hızlı",
+      "tasty": "Lezzetli",
+      "friendly_driver": "Güler yüzlü kurye",
+      "late": "Geç",
+      "cold": "Soğuk",
+      "wrong_item": "Yanlış ürün",
+      "missing_item": "Eksik ürün",
+      "rude": "Kaba"
+    },
+    "categories": {
+      "missing_items": "Eksik ürünler",
+      "wrong_item": "Yanlış ürün",
+      "cold_damaged": "Soğuk veya hasarlı",
+      "never_arrived": "Hiç gelmedi",
+      "charged_incorrectly": "Yanlış ücretlendirme",
+      "other": "Diğer"
+    },
+    "analyticsTitle": "Öğrenci memnuniyeti",
+    "thumbsUpRate": "Beğeni",
+    "ratedOf": "Teslim edilen {{delivered}} siparişten {{rated}} tanesi puanlandı",
+    "noRatings": "Bu dönemde henüz puanlama yok.",
+    "topComplaints": "En sık şikayetler",
+    "noComplaints": "Bu dönemde bildirilen sorun yok.",
+    "complaintCount": "{{n}}×",
+    "downTags": "👎 puanlamalarda en sık",
+    "loadError": "Memnuniyet verileri yüklenemedi."
   }
 }

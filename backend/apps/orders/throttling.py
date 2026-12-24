@@ -11,3 +11,11 @@ class OrderPlacementThrottle(UserRateThrottle):
     a scripted rapid-fire spam loop, not to second-guess normal usage."""
 
     scope = "order_placement"
+
+
+class ReadyTimeAdjustThrottle(UserRateThrottle):
+    """Per-restaurant cap on "+10 min" / "Ready now" calls across all its
+    orders (the per-order cap lives in services.adjust_ready_time). Keys on
+    the authenticated Restaurant (Restaurant.is_authenticated)."""
+
+    scope = "ready_time_adjust"

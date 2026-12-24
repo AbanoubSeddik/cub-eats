@@ -5,6 +5,7 @@ from django.conf import settings
 from pywebpush import WebPushException, webpush
 
 from .models import PushSubscription
+from .push_endpoints import is_allowed_push_endpoint
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,16 @@ def send_push_to_students(queryset, title, body):
     dead_ids = []
 
     for subscription in subscriptions:
+        # Defense in depth for security audit H1 (SSRF): the subscribe
+        # serializer now rejects non-push-service endpoints, but rows stored
+        # before that fix (or made non-conforming by a later allowlist
+        # change) must never be contacted either. Deleted, not just
+        # skipped — a browser will re-subscribe a legitimate one on its next
+        # ensurePushSubscription() call.
+        if not is_allowed_push_endpoint(subscription.endpoint):
+            logger.warning("Deleting push subscription %s: endpoint not on the push-service allowlist.", subscription.id)
+            dead_ids.append(subscription.id)
+            continue
         subscription_info = {
             "endpoint": subscription.endpoint,
             "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
@@ -46,6 +57,9 @@ def send_push_to_students(queryset, title, body):
                 data=payload,
                 vapid_private_key=settings.VAPID_PRIVATE_KEY,
                 vapid_claims={"sub": settings.VAPID_SUBJECT},
+                # Bounded so one slow/hanging endpoint can't stall a
+                # broadcast (or the request that triggered it) indefinitely.
+                timeout=10,
             )
             sent += 1
         except WebPushException as exc:

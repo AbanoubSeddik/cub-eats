@@ -31,8 +31,9 @@ WebSocket/MQTT device clients, or print-job payloads. That work happens in a sep
 stops at `out_for_delivery` for now (see State Machine below).
 
 **Admin panel is deferred — partially un-deferred.** Founder-facing cross-restaurant monitoring/
-analytics is still deferred, and restaurant *onboarding* (creating a new Restaurant row, issuing its
-dashboard_token) still happens via Django admin, not self-service. But a restaurant managing its
+analytics is now built as a Django-admin page (see "Founder metrics dashboard"), and restaurant *onboarding* is now
+self-service from a founder-issued invite link (see "Restaurant self-service onboarding"; creating a
+Restaurant directly in Django admin still works too). But a restaurant managing its
 *own* existing data — its menu items, its open/closed status, its rush-hour alerts — is now
 self-service via the dashboard's Manage tab (see Restaurant dashboard section below). This was a
 deliberate, scoped un-deferral: the founder-facing piece of the original admin panel idea stays
@@ -132,9 +133,9 @@ close-out button — undecided which).
 
 ## Data models (current scope)
 
-- **Restaurant** — name, active menus, `dashboard_token` (UUID, regenerable from Django admin —
-  authenticates the restaurant dashboard's WebSocket connection; treat as a secret, never log full
-  WebSocket URLs containing it)
+- **Restaurant** — name, active menus, `dashboard_token_hash` (SHA-256 of the dashboard
+  magic-link token — the raw token is shown once only; regenerable by the restaurant itself and in
+  Django admin. See "Security hardening: tokens & realtime")
 - **MenuItem** — name, price, restaurant FK
 - **Order** — student FK, **restaurant FK**, items (snapshotted name/price at order time, not live
   references — protects historical orders from later menu/price changes), drop-off point, payment
@@ -188,11 +189,12 @@ point is a one-line tile-URL config change, not a rewrite.
 
 ## Payment
 
-Only the small service fee (€0.50–1 per order) is charged online, via Stripe (cards, Apple Pay,
-Google Pay). **Food payment is unchanged** — cash or card directly to the driver/restaurant on
-delivery, exactly as today. This deliberately avoids Stripe Connect, restaurant payouts, and
-merchant KYC at this stage — those would be needed only if the platform ever processes the food
-payment itself, which it currently doesn't.
+**Superseded — see "Online payment (Stripe Connect)" below.** Students choose **Pay now in the
+app** (food + service fee online, food money straight to the restaurant via Stripe Connect), **Cash
+on delivery** or **Card on delivery** (only the service fee online). The service fee (€0.75,
+`SERVICE_FEE_CENTS`) is identical for every method. Originally only the fee was charged online and
+Connect was deliberately avoided; the founder reversed that to sell better to students and
+restaurants.
 
 Note: Stripe will eventually require a verified business account (tied to a German legal entity)
 before real payouts — doesn't block development (Stripe test mode works fine), but flagged as a
@@ -206,8 +208,10 @@ generation/expiry/rate-limiting) rather than raw SMS. Built behind `apps/student
 the provider stays swappable without touching calling code.
 
 Restaurants: simple per-restaurant dashboard access via **token link** (decided and built) —
-`Restaurant.dashboard_token`, used as the WebSocket URL token and as an `Authorization: Bearer`
-header for HTTP endpoints. No account system.
+sent as an `Authorization: Bearer` header for HTTP; WebSockets use single-use tickets minted from
+it; only its SHA-256 is stored. Links are `<dashboard>/login#t=<token>`. No account system. See
+"Security hardening: tokens & realtime" (supersedes the token-in-WS-URL scheme described in older
+entries below).
 
 ## Menu data
 
@@ -233,6 +237,12 @@ project). Go technical — no need to over-explain fundamentals.
 (via `psycopg` v3). Chosen over FastAPI because Channels gives WebSocket support without a separate
 framework, the ORM/migrations fit the relational, audit-heavy data model well, and it matches
 existing Django background. Plain `venv` + `requirements.txt` (no Poetry/uv).
+Now on **Django 5.2 LTS**. `requirements.txt` is the human-edited source (bounded ranges);
+`requirements.lock` is the pip-compile `--generate-hashes` lock to install from
+(`pip install --require-hashes -r requirements.lock`) — regenerate it whenever `requirements.txt`
+changes (command in HANDOFF §6). **Pre-release gate:** `scripts/security-audit.sh` (pip-audit on
+the lock + `npm audit --omit=dev --audit-level=high` per frontend, gating; `check --deploy`,
+report-only). Capacitor stays on the 8.x line (9.x is a native-project migration, not done).
 
 **Done and verified end-to-end (real Postgres + Redis via Docker, not mocked):**
 
@@ -1118,6 +1128,249 @@ excluded by the window) — the endpoint's returned counts matched hand-calculat
 same numbers with correctly-proportioned bars. Also verified the empty state on a restaurant with no
 orders in the window. Backend checks and the dashboard's build clean. Test data cleaned up.
 
+## Missed-order escalation (restaurant side)
+
+**DONE.** Problem: a restaurant that doesn't notice a new order loses the student. Two layers:
+
+- **Dashboard alarm (client-side).** `EscalationProvider` (`restaurant-dashboard/src/context/
+  EscalationContext.tsx`) is mounted in `DashboardLayout`, so it works on **every tab**, not just
+  Queue (staff are often on Manage/History when an order lands, and QueueScreen's WS is unmounted
+  then). It keeps its own minimal view of `placed` orders: its own WS connection (reconnect with
+  backoff + refetch on reconnect) plus a 15 s REST refetch safety net. An order `placed` for
+  ≥ `ESCALATION_ALARM_SECONDS` (default 60) is "overdue": repeating loud square-wave alarm (~1 s
+  burst every 2.5 s), Shiny-Yellow pulsing halo + "Waiting m:ss" strip on the card, a yellow
+  banner on every tab listing the order numbers (with a "Go to Queue" link off-Queue), and a
+  flashing tab title — all until every overdue order is accepted/refused/cancelled/expired. A soft
+  chime plays on every `order.new`. Tones are synthesized with Web Audio (`lib/alertSound.ts`),
+  no audio assets. Autoplay policy: sound needs a gesture, so there's an "Enable sound alerts"
+  button (preference persisted in `localStorage` `cubeats-dashboard.soundAlerts`) and a warning
+  banner whenever sound isn't running; after a reload with the preference on, the first
+  tap/keypress anywhere silently re-unlocks it. A header "Sound: on/off" toggle turns it off.
+  "Overdue" is computed from `placed_at` with a server-clock offset (`server_time` from
+  alert-settings), so a skewed tablet clock doesn't alarm early/late. The overdue array's identity
+  only changes when the overdue *set* changes, so consumers (QueueScreen + its Leaflet map) don't
+  re-render every second.
+- **SMS escalation (backend).** `Restaurant.alert_phone` (new; E.164 validator, blank = SMS off —
+  Restaurant had no phone field before). `services.escalate_unaccepted_orders()` sends ONE SMS
+  ("CUB Eats: order #ABC123 has been waiting 2 min — open your dashboard") for each order still
+  `placed` after `ESCALATION_SMS_SECONDS` (default 120). Idempotency: `Order.escalation_sms_sent_at`,
+  claimed via a conditional `UPDATE … WHERE status='placed' AND escalation_sms_sent_at IS NULL`
+  *before* sending (DB picks the winner between overlapping sweeps or an accept racing the
+  sweep), autocommitted before the network call (commit-then-side-effect). **Deliberately
+  at-most-once**: a failed send is logged at ERROR and not retried (a duplicate SMS is worse than
+  none; the dashboard alarm is the primary channel). One failing order never stops the batch.
+  Sender is `apps/orders/sms_client.py` (Twilio Messages API, `TWILIO_SMS_FROM`, mirrors
+  `otp_client.py`); placeholder/missing creds → logs the would-be SMS at WARNING instead of sending.
+  Runs in the existing sweep thread via `scheduler.run_sweeps_once()` (escalation first, then
+  expiry, each isolated in its own try) and as the `escalate_unaccepted_orders` management command
+  for cron/Daphne-direct deployments (note: such a deployment now needs **both** that command and
+  `expire_stale_orders` scheduled). The SMS lands between `ESCALATION_SMS_SECONDS` and
+  `+ ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS` after placement.
+- **Timing invariant:** both thresholds must be `< ORDER_EXPIRY_MINUTES*60`, enforced by a system
+  check (`apps/orders/checks.py`, `orders.E001`) — `manage.py check`/runserver fail loudly.
+- **Endpoint:** `GET/PATCH /api/dashboard/alert-settings/` (restaurant token; no id in the URL —
+  only ever `request.user`, so cross-restaurant editing is structurally impossible). GET returns
+  `alert_phone`, both thresholds and `server_time`; PATCH accepts `alert_phone` only (inner spaces
+  stripped before validation). Edited in the Manage tab (`AlertPhoneCard`, input forced `dir="ltr"`)
+  and in Django admin (`alert_phone` also in the list view; `escalation_sms_sent_at` read-only on
+  Order). Strings localized EN/DE/TR/AR (Arabic with full plural categories) — machine-drafted,
+  needs native review like the rest.
+- **Colour calls:** overdue = Shiny Yellow (still `placed`/pending); urgency comes from pulse/fill,
+  not Diversity Red (reserved). The sound warning is a Navy-tinted strip with a secondary button.
+- **Tests:** `apps/orders/tests/test_escalation.py` + `apps/restaurants/tests.py` — sent once
+  after threshold, not before, not for accepted/refused, not without phone, lost-claim race, send
+  failure logged + batch continues + not retried, escalation crash doesn't stop expiry, placeholder
+  creds log-not-send, configured client hits `messages.create`, management command, timing check,
+  alert-settings scoping/validation/auth. Twilio always mocked. Run `python manage.py test`.
+- **Verified live** (real Postgres/Redis/runserver/Vite, headless Chrome DOM dump): a backdated
+  order produced the flashing tab title, overdue banner, pulsing card with live "Waiting 1:29",
+  and the sound-off warning; the sweep logged exactly one would-be SMS across several ticks;
+  accepting cleared every alarm signal; Manage rendered the saved phone; a non-E.164 PATCH → 400.
+  **Not verified:** actual audible output (headless, no gesture) and a real Twilio send (placeholder
+  creds / unfunded account — same blocker as OTP).
+- **Open decisions:** at-most-once vs retry-on-failure; whether the SMS should also go out when
+  the restaurant is marked closed (currently yes — a placed order exists, so someone should know);
+  a second-tier escalation (e.g. to the founder) is not built.
+
+## Restaurant end-of-day report
+
+**DONE.** A fifth dashboard tab, **Report**, gives a closing-time summary for one day, defaulting
+to today. It has a date picker plus previous/next buttons, and future days are blocked. It is a
+separate tab rather than part of Analytics. Analytics shows a rolling 30-day view for stock
+planning. Report is a single-day close-out with its own date control and a Print action.
+Combining them would put a day picker next to a 30-day window it doesn't control, and printing
+the report would also print the unrelated chart.
+
+`GET /api/dashboard/report/daily/?date=YYYY-MM-DD` (`DashboardDailyReportView`). The numbers are
+computed in `apps/orders/reports.py` (`build_daily_report`) and the view stays thin. The token
+does all the scoping: there is no restaurant id anywhere in the request, so one restaurant cannot
+read another's report. `date` is optional and must be strict `YYYY-MM-DD`. Malformed or
+impossible dates return **400**, and so do **future dates**. The reasoning: a future day can
+only ever produce zeros, and a clear error exposes a client clock or timezone bug instead of
+hiding it.
+
+Decisions:
+- **Day = `placed_at` in Europe/Berlin** for every number on the report. Using one rule means
+  the sections always reconcile with each other. An order placed at 23:50 and delivered at 00:10
+  counts on the day it was cooked. Day boundaries are each date's local midnight, not start plus
+  24 hours, so the DST days are correctly 23h and 25h long. The zone is the explicit
+  `REPORT_TIMEZONE` constant, deliberately not read from `settings.TIME_ZONE`. The dashboard
+  also computes "today" in Berlin rather than in the browser's timezone.
+- **Money counts only `delivered` orders.** Refused, cancelled and expired orders were never paid
+  for at the door. Placed, confirmed and out_for_delivery orders show only as an "In progress"
+  count, with a note that they're not in the money yet. That explains a mismatch if the owner
+  closes while a driver is still out.
+- **New single source of truth for an order's total: `apps/orders/totals.py`.** Before this, the
+  backend never computed an order total after placement. `place_order` computes a subtotal from
+  the live sellables only to feed `Deal.compute_discount`. The new module defines:
+  `food_subtotal` = Σ snapshotted `OrderItem.price × quantity` (a bundle line uses its own frozen
+  bundle price), and `net_total = food_subtotal − Order.discount_amount` (the frozen deal
+  discount). The service fee is excluded because it goes to the platform via Stripe and is never
+  collected at the door. It is exposed as ORM expressions (`with_totals(qs)`) so aggregation
+  happens in Postgres. All money comes from one `GROUP BY (driver, payment_method)` query. The
+  per-method, per-driver and overall totals are all sums of those groups, so they reconcile to
+  the cent.
+- **Payment methods are data-driven.** Every `PaymentMethod` choice is listed, including zeros,
+  so the table looks the same every day. Any stored value that isn't a current choice is listed
+  too. Each method carries `collected_on_delivery` (from `COLLECTED_ON_DELIVERY_METHODS`, currently
+  cash and card). **A future online "paid in app" method needs no report change**, apart from
+  leaving it out of that set. The dashboard shows a localized name per method and falls back to
+  the backend label for a method it doesn't know.
+- **Per driver:** deliveries, the net per payment method, an explicit `cash_to_collect` (the
+  reconciliation number, shown bold) and a total. Drivers are sorted alphabetically. Orders with
+  no driver (for example, the driver was later deleted, which sets the FK to null) are grouped
+  as **"No driver"**, listed last. The API sends `name: null` and the dashboard localizes it.
+- **Service times:** average and maximum for placed → confirmed and confirmed → delivered. They
+  cover every order of the day that reached both milestones, whatever its final status.
+  Durations are calculated in the database (`Avg`/`Max` of a timestamp difference) and returned
+  as seconds.
+- **Print:** there are two buttons. **Print** (primary) sets `@page size: A4`. **Print receipt**
+  sets no page size, so the thermal printer's paper wins. Print media queries see the page width,
+  which is about 72mm on 80mm paper and below `sm:`, so every grid collapses to one column
+  without extra code. The `data-print-mode="receipt"` CSS in `index.css` only shrinks the type
+  and forces pure black. The app header has `print:hidden`, which has no effect on other tabs.
+- Amounts render as `€` followed by the backend's decimal string, the same as every other price
+  in the dashboard. They are wrapped in `<bdi dir="ltr">` so "−€1.50" keeps its order inside
+  Arabic text. Tables use logical `text-start`/`text-end`. The new strings (`report.*`,
+  `layout.tabs.report`) exist in EN/DE/TR/AR, are machine-drafted like the rest, and need
+  native-speaker review. Count strings deliberately avoid i18next plurals (`{{n}}`, not
+  `{{count}}`), so Arabic's six plural forms can't fall back to English.
+
+**Tests**, in `apps/orders/tests/test_daily_report.py`, with 20
+tests. Fixtures go through the real `place_order` / `transition_order_status` /
+`assign_order_to_driver` / `batch_dispatch`, and then the timestamps are pinned. The expected
+numbers are hand-computed in a table in the module docstring. Coverage: mixed statuses, three
+drivers (one deleted, so it becomes "No driver"), cash vs card, percentage and flat deals (with
+the deal deleted afterwards, so the snapshot must survive), bundles, live menu and bundle prices
+changed afterwards (the report must not change), and 23:30 vs 00:30 Berlin. 00:30 Berlin is still
+the previous day in UTC, so this test catches a report that groups by UTC date. Also covered:
+DST day lengths, the other restaurant's orders excluded, a stray `?restaurant=` param ignored,
+no token, a malformed token and a driver token all rejected, bad and future dates returning 400,
+and the default being today. The test suite uses an in-memory channel layer because assignment
+broadcasts are synchronous.
+
+Verified live (backend on 127.0.0.1:8102, own DB): seeded 11 orders across two restaurants
+through the real services. The API and the rendered dashboard (headless Chrome over CDP) matched
+the hand calculation exactly: gross €75.50, discounts €3.90, net €71.60; cash 4 orders / €50.00
+net, card 1 / €21.60; Dana 3 deliveries, €24.00 cash to collect, €21.60 card; Emil 1, €8.00; No
+driver 1, €18.00; placed→accepted average 3 min 50 s, max 10 min; accepted→delivered average
+25 min 12 s, max 30 min. The previous day showed only the 23:30 order. The other restaurant's
+€26.70 order never appeared. Also checked: the Arabic RTL rendering, and both the A4 and the
+80mm print output as printed PDFs.
+
+## Restaurant share link ("Order on CUB Eats" for WhatsApp groups)
+
+**DONE.** Restaurants already take orders in WhatsApp groups; this gives them a link to post there
+that moves students onto the app without asking them to find anything.
+
+- **`Restaurant.slug`** — public, human-readable, unique (`SlugField`, max 60). Auto-generated
+  from the name on first save when blank (`apps/restaurants/slugs.py`: ASCII `slugify`, `-2`/`-3`
+  suffixes on collision, `restaurant` fallback for names that slugify to nothing, e.g. all-Arabic).
+  **Never regenerated on rename** — links already pasted into WhatsApp must keep working; changing
+  it is an explicit admin edit (admin: editable, prepopulated from the name on *add* only, shown in
+  the list, searchable). Migrations: `restaurants/0010_restaurant_slug` (nullable) →
+  `0011_backfill_restaurant_slugs` (RunPython, pk order so the oldest keeps the bare slug) →
+  `0012_restaurant_slug_unique` — same 3-step split as `students/0003–0005` (referral codes).
+- **Lookup:** `GET /api/restaurants/by-slug/<slug>/` — `AllowAny`, read-only, same exposure as the
+  existing public list/menu endpoints (public fields + `slug`, no token). Case-insensitive in effect
+  (lowercased before lookup). Closed restaurants resolve (with `is_active: false`); unknown → 404.
+- **Config:** `STUDENT_APP_BASE_URL` (settings + `.env.example`, default `http://localhost:5173`).
+  `GET /api/dashboard/me/` now also returns `slug` and a ready-built
+  `share_url = <STUDENT_APP_BASE_URL>/r/<slug>?ref=wa` — the dashboard never hardcodes the origin.
+  **Must be set to the real student-app domain before restaurants share links**, otherwise they hand
+  out localhost URLs.
+- **Student app `/r/:slug`** (`RestaurantLinkScreen`, under `RequireAuth`): logged-out visitors are
+  bounced to `/login` with the full URL as `from` (existing mechanism) and land back on it after
+  OTP + name step. Open restaurant → immediate `<Navigate replace>` to `/restaurants/:id` (no
+  interstitial). Closed → "X is closed right now" card with **Browse open restaurants** (primary)
+  + **See X's menu** (secondary). Unknown slug → "We couldn't find that restaurant" + Browse.
+  Network error → retry + browse. Routing change is two additive `<Route>`s in `App.tsx`.
+- **Dashboard Manage tab:** `ShareLinkCard` (self-contained, one line in `ManageScreen`): the link
+  (`dir="ltr"` so it isn't bidi-scrambled in Arabic), **Share on WhatsApp**
+  (`https://wa.me/?text=<encoded message + link>` — no number, so WhatsApp opens its chat picker and
+  staff choose the group) and **Copy link** (clipboard, visible-fallback pattern). Prefilled
+  message is in the dashboard's current language (`shareLink.message`, EN/DE/TR/AR —
+  machine-drafted like the rest; DE addresses staff with *Sie* in the UI but students with *du* in
+  the message). **Colour call:** the WhatsApp button is Mobility Blue (this card's CTA), not
+  WhatsApp green — green is reserved for order states.
+- **Source tag — DONE.** Links carry `?ref=wa`; `RestaurantLinkScreen` records
+  `{ref, slug, restaurant_id, at}` in `sessionStorage["cubeats.orderSource"]`; checkout (solo and
+  group) sends it as `source` *only if recorded for the same restaurant* (`orderSourceFor`), stored
+  on `Order.source` (`OrderSource`: `wa`; unknown values silently dropped, never a 400), shown and
+  filterable in admin and on the dashboard history detail.
+- **Tests:** `apps/restaurants/tests_share_link.py` — generation, punctuation/umlaut folding,
+  collision suffixes, non-Latin fallback, explicit slug kept, rename keeps slug, by-slug API
+  (fields, case, closed, 404, read-only), `share_url` from settings, and the real 0009→0011 backfill
+  via `MigrationExecutor`.
+- **Verified live** (real Postgres/runserver/Vite, headless Chrome via CDP; only the two Twilio
+  Verify calls stubbed in-process, per HANDOFF): logged-out `/r/wok-this-way?ref=wa` → `/login` →
+  phone → code → name step → landed on `/restaurants/1` with the source recorded; closed
+  restaurant card + "Browse open restaurants" → `/restaurants`; unknown slug card; `/r/Wok-This-Way`
+  resolved. Dashboard card rendered in all 4 languages (RTL layout in Arabic, URL stays LTR), and
+  each `wa.me` href decoded to the right localized message + link. **Not verified:** the actual
+  WhatsApp handoff on a phone (headless, no WhatsApp) and clipboard write (headless permission).
+
+## Student stats
+
+**DONE.** A **Stats** screen (`/stats`, linked from Profile) over
+`GET /api/students/me/stats/?year=2026 | ?period=all` (default: current local year; bad
+year/period → 400; student token required → 403 without).
+
+- **Numbers** (`apps/orders/stats.py`, `compute_student_stats(student, year=None)`): delivered
+  orders only (never refused/cancelled/expired or still in flight); strictly `request.user` (no id
+  in the URL). Response: `period`, `delivered_orders`, `spent` (`food_net` / `service_fees` /
+  `total`, decimal strings, EUR), `favourite_restaurant` (most delivered orders; tie → most
+  recently ordered from), `top_dishes` (top 3 by quantity, grouped by frozen name; a bundle counts
+  as itself — unlike restaurant Analytics, which expands bundles for stock), `most_common_hour`,
+  `most_common_weekday` (ISO 1=Mon…7=Sun; ties → smaller value, deterministic), `drop_offs` (per
+  college with its colour, all custom addresses in one bucket), `first_order_at` (first in the
+  period), `longest_weekly_streak` (consecutive Mon–Sun weeks, crosses New Year correctly). All
+  time-of-day/year logic uses `placed_at` in Europe/Berlin (00:30 on 1 Jan counts for the new year).
+- **Single source of truth for money:** `apps/orders/totals.py` — shared with the end-of-day report, which uses its ORM form (`with_totals`); stats uses the Python helpers (`food_subtotal`, `food_net`,
+  `service_fee`) — snapshotted `OrderItem.price × quantity` minus frozen `Order.discount_amount`,
+  plus `Order.service_fee_amount` (0 when a referral credit covered it). Use it for any future
+  money aggregate instead of re-deriving. (`place_order()` computes the same formula from
+  sellables before items exist; left untouched to avoid conflicts.)
+- **"CUB Eats Wrapped" reuse:** the year-end Wrapped should call this same endpoint with
+  `?year=<year>` (or `compute_student_stats(student, year=…)` server-side) and render from it —
+  every field is already period-scoped. Add new fields there rather than a parallel computation.
+- **UI:** "This year / All time" segmented control (Navy-solid selection, like checkout's cash/card
+  chips — a choice, not a CTA), each period fetched once and cached. Cards: orders delivered +
+  first order date; spent with an honest breakdown ("Food — paid to restaurants, after deals" vs
+  "CUB Eats service fees"); favourite restaurant (→ menu); top dishes; usual time/day; "Where it
+  went" with college-colour dots (drop-off context, so allowed); streak (only shown if > 1 week).
+  Empty state: "No delivered orders in <year> yet" + **Find something to eat** (+ **See all time**
+  on the year view). No animation beyond existing patterns.
+- **Tests:** `apps/students/tests_stats.py` — hand-computed fixture (3 delivered 2026 orders with a
+  deal discount, a credit-covered fee and a bundle; one of every non-delivered status with ×100
+  quantities; a 2025 order; another student's ×500 order): year/all-time/2025 totals, tie-breaks,
+  Berlin year boundary, streak across New Year, empty state, other student never included,
+  unauthenticated / bad token / restaurant token rejected, bad params → 400.
+- **Verified live:** seeded orders for a real student; `/profile` → **Your stats** → numbers
+  rendered matched hand-computed values (2026: 3 orders, €41.85 food + €1.50 fees = €43.35; all
+  time: 4, €44.35 + €2.25 = €46.60, favourite flips to Bella Burger by the recency tie-break); empty
+  state checked with a zero-order student.
+
 ## Rush hour alerts + Deals/Offers (new founder priority)
 
 **Restaurant self-service dashboard restructure — a real, deliberate un-deferral, not scope
@@ -1274,6 +1527,1140 @@ nothing. Building real Web Push fixes this gap too, not just enables the new fea
     Cart → Checkout → tracking's frozen fields → the dashboard's live-pushed Queue card through
     Accept. Confirmed an order placed outside a deal's window gets `discount_amount = 0`.
 
+## Delivery slots (batched delivery times)
+
+**DONE.** Restaurants define recurring daily slots; students pick "ASAP" (default) or an upcoming
+slot at checkout, so a restaurant can batch e.g. all 19:00 orders onto one driver trip.
+
+- **Model:** `DeliverySlot` (`apps/restaurants/`): restaurant FK, `time` (wall-clock, Europe/Berlin),
+  `cutoff_minutes` (default 30, 0–720), `is_active`; unique per (restaurant, time). CRUD in the
+  dashboard Manage tab (`DeliverySlotsSection`) via `GET/POST /api/dashboard/slots/` +
+  `PATCH/DELETE /api/dashboard/slots/<id>/` (404-not-403 scoping), and in Django admin (inline on
+  Restaurant + own admin).
+- **Occurrences, not slots, are what students choose:** `apps/restaurants/slots.py`
+  (`upcoming_slot_occurrences`, `resolve_slot_occurrence`) expands active slots into today/tomorrow
+  instants (`SLOT_HORIZON_DAYS=2`) and drops any whose `scheduled_for − cutoff` has passed. DST-safe:
+  each occurrence is `make_aware(combine(day, time))`, never "midnight + offset". Public
+  `GET /api/restaurants/<id>/slots/`.
+- **Server re-validates on placement:** the client sends `delivery_slot_id` + `scheduled_for`;
+  `validate_slot_choice()` (`orders/serializers.py`) rejects another restaurant's slot, an inactive
+  slot, a past-cutoff occurrence or a `scheduled_for` that isn't a real occurrence of that slot
+  (generic messages, nothing to probe). Both go together or neither (ASAP).
+- **Snapshot:** `Order.scheduled_for` (frozen instant) + `Order.delivery_slot` (SET_NULL, reference
+  only) — editing/deleting a slot never moves a placed order.
+- **Expiry decision — unchanged for scheduled orders, deliberately.** A scheduled order is still
+  `placed` until the restaurant accepts it and still expires after `ORDER_EXPIRY_MINUTES`. The slot
+  is about *delivery* time, not *acceptance* time: the student gets the same "restaurant confirmed"
+  certainty within minutes, and a restaurant that ignores a scheduled order is just as much a
+  problem as one that ignores an ASAP order (escalation applies the same way). Revisit only if
+  restaurants want to accept tomorrow's orders tomorrow.
+- **Surfaces:** student checkout `DeliveryTimePicker` (refreshes every 60 s, falls back to ASAP if
+  the chosen occurrence disappears); tracking shows "Scheduled for Today 19:00"; dashboard Queue
+  groups New/Awaiting-driver by slot (ASAP first, then chronological) with a "Scheduled · …" label on
+  the card; driver app shows "Slot 19:00". Times always formatted in Europe/Berlin.
+- **Tests:** `apps/orders/tests/test_delivery_slots.py` (occurrence math incl. cutoff/inactive/DST,
+  placement validation, snapshot survives slot edits, expiry applies, dashboard CRUD scoping).
+
+## Group orders (shared cart)
+
+**DONE.** Replaces the paused design note. One host, one order, one payer; friends add their own
+food to a live shared cart.
+
+- **Flow:** on a restaurant's menu, **Order with friends** → `StartGroupSheet` (drop-off from the
+  current location, optional delivery slot; the host's solo cart lines for that restaurant move in)
+  → `/g/<code>`. Share via **WhatsApp** (`wa.me/?text=…`, no number) or **Copy link**. A friend opens
+  `/g/<code>`; logged-out → existing `/login` with `from` → back to the group after OTP. They see a
+  preview (restaurant, host name, member count, slot) and tap **Join**. Everyone adds lines, edits
+  their own quantity/notes; the host can remove anyone's line. Host **Lock cart & check out** →
+  `/g/<code>/checkout` (the normal `CheckoutScreen` in group mode: lines tagged by contributor,
+  drop-off fixed, slot editable) → pays the service fee exactly like a solo order (Stripe or
+  referral credit). Members see "Alex is checking out" while locked, then **Order placed → Track
+  order** (members can't cancel the host's order). Food is still paid per person on delivery; the
+  group screen shows per-person subtotals. Host can unlock or cancel.
+- **Backend app `apps/groups/`:** `GroupOrder` (code, host, restaurant, drop-off, slot snapshot,
+  status open/locked/checked_out/cancelled/expired, `last_activity_at`, `order` OneToOne),
+  `GroupMember`, `GroupCartItem` (menu item **or** bundle). All mutations go through
+  `apps/groups/services.py` (row-locked, `GroupError` → HTTP status), each bumps `last_activity_at`
+  and broadcasts the full state on commit. Checkout (`finalize_checkout`) re-runs the normal
+  `OrderCreateSerializer` validation on the locked lines (availability, bundle windows, restaurant
+  open, slot cutoff), requires the client's line ids to match the locked cart, calls the same
+  `place_order()` and links the order. `OrderItem.contributor` (SET_NULL) + `contributor_name`
+  (snapshot) record whose food each line is.
+- **Endpoints** (student token): `POST /api/groups/`, `GET|PATCH /api/groups/<code>/` (non-members
+  get only the preview), `…/join/`, `…/leave/`, `…/items/`, `…/items/<id>/`, `…/lock/`,
+  `…/unlock/`, `…/cancel/`, `…/checkout/`. WS `ws/groups/?ticket=<ticket>` (ticket from
+  `POST /api/ws-tickets/groups/<code>/`, members only; was `ws/groups/<code>/<token>/` — see
+  "Security hardening: tokens & realtime") — re-checked on every push, so a removed member is
+  dropped (4004). Group codes are redacted in
+  logs like tokens.
+- **Security/limits:** codes are `secrets.token_urlsafe(9)` (72 bits). A code only lets an
+  authenticated student *join*; no endpoint or WS payload ever contains a phone number (members are
+  `display_name` = name or "Friend N"). Non-members get 404 on every member action.
+  `GROUP_MAX_MEMBERS=10`, `GROUP_IDLE_EXPIRY_MINUTES=120` (swept in the existing scheduler thread +
+  lazily on access; `expire_idle_groups` management command for cron), `GROUP_MAX_OPEN_HOSTED=3`,
+  `GROUP_MAX_CART_LINES=50` (was 60; clamped to `ORDER_MAX_LINES`), `GROUP_MAX_LINE_QUANTITY=20`; throttles `group_create` 10/h,
+  `group_cart` 120/min; checkout uses the normal order-placement throttle on the host. No joins
+  after lock/checkout.
+- **Dashboard/driver:** `OrderDashboardSerializer`/`DriverOrderSerializer` add
+  `group: {member_count, host_name}` and per-item `contributor_name` → "Group order · 2 people" tag
+  and "1× Pad Thai · for Sam" (dashboard strings in EN/DE/TR/AR, machine-drafted). The public
+  student order endpoint only gets `is_group_order` (no contributor names).
+- **Payment:** the host pays either the service fee (on delivery; friends settle up via the
+  per-person subtotals) or the whole order online ("Pay now", `POST /api/groups/<code>/payment-intent/`
+  priced from the locked cart, intent bound to that group). Both go through the shared
+  `orders.views.place_order_with_payment`. Splitting the charge per member is still not built.
+- **Tests:** `apps/groups/tests/test_group_orders.py` (lifecycle, contributor snapshot, limits,
+  idle + lazy expiry, membership 404s, checkout re-validation of availability/bundle window/closed
+  restaurant/slot cutoff, payment rules, WS member/non-member/bad token/removed member).
+- **Open decisions:** drop-off is fixed at creation; host can remove but not edit others' lines;
+  cart is read-only while locked (unlock to change); full state is re-sent on each change (small
+  carts, simplest correct thing); a fee paid but rejected at final validation leaves the same
+  "paid, no order" outcome — now closed: payments are only authorized, and any rejection releases
+  the hold (see "Online payment (Stripe Connect)").
+
+## Online payment (Stripe Connect)
+
+**DONE.** "Pay now in the app" for the full order, plus the existing cash/card-on-delivery options.
+
+- **Money flow:** restaurants get a **Stripe Connect Express** account (country DE, `card_payments`
+  + `transfers`). A Pay-now order is a **destination charge** with `on_behalf_of=<restaurant acct>`
+  and `transfer_data[destination]=<restaurant acct>`, `application_fee_amount` = the service fee.
+  The restaurant is merchant/settlement of record for the food and receives exactly the food net;
+  the platform keeps the fee minus Stripe's processing fee (on destination charges the platform pays
+  it). Restaurants keep Stripe's default automatic payouts; the platform never holds food money.
+- **One service fee for every method** (`SERVICE_FEE_CENTS`, default 75) — no card surcharge
+  (§270a BGB). A referral credit waives it for any method: cash/card + credit → no Stripe at all;
+  Pay now + credit → food only, no application fee (the platform eats Stripe's fee on that order —
+  open decision). Totals < `STRIPE_MINIMUM_CHARGE_CENTS` (50) can't be paid online.
+- **Authorize, then capture on acceptance** — every PaymentIntent (fee-only and Pay now) is
+  `capture_method=manual`. `Order.payment_status`: `authorized → capture_pending → captured |
+  capture_failed`, `authorized → cancel_pending → cancelled | cancel_failed`, `not_applicable` (no
+  Stripe). `_apply_transition` writes the `*_pending` state in the transition's transaction;
+  `transition_order_status` then calls Stripe after commit (`_attempt_capture` on placed→confirmed,
+  `_attempt_cancel_authorization` on refused/cancelled/expired). Outcomes are conditional updates (a
+  late failure never overwrites a success), logged at ERROR on failure, filterable in admin, and
+  pushed over WS (`order.status_changed` now carries `payment_status` + `amount_to_collect`). Capture
+  is idempotency-keyed and re-reads the intent on error (a capture that actually succeeded is
+  recorded as such); a release of an already-cancelled intent counts as success.
+- **Capture failure (decided):** the order **stays confirmed**, flagged `capture_failed`; dashboard
+  card shows a red "Online payment failed — collect €X at the door", driver app "Payment failed —
+  collect €X", `amount_to_collect` = food net; the platform loses that fee. Admin action **Retry
+  capture** only while still `confirmed` (once out for delivery the driver may be collecting cash —
+  a late capture could double-charge).
+- **Refunds:** pre-capture there's nothing to refund (release instead). Legacy orders (fee charged at
+  placement; migration `orders/0015` backfills them to `captured`) still auto-refund on refusal.
+  Admin action **Refund captured payment** → `stripe.Refund` with `reverse_transfer=True,
+  refund_application_fee=True` for Connect charges.
+- **Verification + the "paid but no order" gap closed:** `apps/payments/models.PaymentAttempt`
+  records every intent the server creates (student, restaurant, group, kind, amounts, destination).
+  `apps/payments/checkout.py`: `start_payment` prices server-side (`totals.price_cart`: live
+  sellables + active deal — the same numbers `place_order` snapshots) → `resolve_payment` at
+  placement re-prices and checks the attempt (this student, unused, same kind/restaurant/group,
+  same amount) and Stripe's copy (`stripe_client.verify_authorized_intent`: `requires_capture`,
+  manual, amount, currency, destination == on_behalf_of == restaurant, application fee; fee-only must
+  have no destination). `place_order` claims the attempt (`open → used`) in its own transaction.
+  **Every failure after authorization releases it** (`release_unused_authorization`: invalid cart,
+  mismatch, price changed, credit race, charges disabled, any exception in order creation) — except
+  a replay/IntegrityError race (the intent belongs to the order that used it). A sweep
+  (`release_abandoned_authorizations`, scheduler thread + management command) releases attempts
+  still open after `PAYMENT_ABANDONED_AUTH_MINUTES` (15).
+- **Gating:** "Pay now" only when `Restaurant.accepts_online_payment` (`stripe_account_id` +
+  `stripe_charges_enabled`); public restaurant serializers expose just that boolean. Re-checked at
+  intent creation and placement.
+- **Onboarding (dashboard Manage → "Online payments"):** `GET /api/dashboard/payments/`,
+  `POST …/onboarding-link/` (creates the Express account if missing — idempotency key
+  `cubeats-connect-account-<id>` — then an Account Link returning to
+  `DASHBOARD_APP_BASE_URL/manage?stripe=return|refresh`), `POST …/refresh/`, `POST …/login-link/`
+  (Express dashboard for payouts). Restaurant token only, always `request.user`. EN/DE/TR/AR.
+- **Webhook** `POST /api/payments/webhook/` (plain Django view, raw body): signature verified with
+  `STRIPE_WEBHOOK_SECRET` and/or `STRIPE_CONNECT_WEBHOOK_SECRET`; **fails closed** (no usable secret,
+  placeholder, missing/wrong/stale signature, malformed → 400). Idempotent via
+  `ProcessedStripeEvent` (recorded in the handler's transaction). Handles `account.updated` (flags),
+  `payment_intent.succeeded` (reconcile a stuck capture → captured; after a recorded failure → `capture_review`, see "Security hardening: payments & order input"), `payment_intent.canceled`
+  (stuck release → cancelled; an authorization cancelled at Stripe while capture was expected →
+  `capture_failed`).
+- **Report:** `online` is its own row with `collected_on_delivery=false`; an online order whose
+  capture failed is grouped as `online_capture_failed` (collected at the door).
+- **Stripe client safety:** key read at call time; blank/placeholder key → the module's own error
+  *without* a network call. `manage.py test` forces a placeholder key and blank webhook secrets.
+- **Tests:** `apps/payments/tests/` (64): an in-memory fake of the SDK's class methods
+  (`fake_stripe.py`) so stripe_client/checkout/services/views run for real. Covers verification
+  mismatches, capture on accept (once), release on refuse/cancel/expire, capture/release failure,
+  creation-failure releases, sweep, credit interaction, identical fee, report rows, group pay-now,
+  webhook signatures/fail-closed/idempotency, onboarding endpoints/scoping.
+- **Verified live** (127.0.0.1, own DB, only the Stripe SDK calls stubbed in-process by a launcher
+  outside the repo): onboarding → refresh → `accepts_online_payment`; Pay-now intent priced €17.75
+  (€17.00 + €0.75), order placed, replay rejected, accept → captured, refuse → hold released, webhook
+  400 without secret; dashboard card (all states, DE/AR RTL), PAID / capture-failed cards (capture
+  failure simulated in DB), report rows, driver app, student checkout both modes (breakdown + seller
+  copy), tracking copy, `source=wa` through a real UI order, admin filters/actions. **Not exercised
+  against real Stripe:** Express onboarding, Stripe.js confirmation (PCI iframe + placeholder keys),
+  real capture/cancel/refund/transfer, real webhook delivery — see HANDOFF §7 test plan.
+- **Open decisions:** default payment choice is still cash (Pay now listed first); platform absorbs
+  Stripe's fee on credit-covered Pay-now orders; capture failure loses the fee; per-member split
+  payment for groups not built; ESP32/printer stays in the backlog.
+
+## Security hardening: student auth/SMS/push
+
+**DONE** (security-audit follow-up; findings H2, L1, M9, H4, H1, L4, L3, M7). Tests:
+`apps/students/tests_security.py`, `apps/restaurants/tests_security.py` (Twilio + webpush always
+mocked). Settings live in one delimited block at the end of `config/settings.py`.
+
+- **SMS pumping / toll fraud (H2).** `apps/students/phones.py` (`phonenumbers` = libphonenumber) is
+  the one normalizer for every SMS destination: valid number → region in the allowlist → type
+  MOBILE/FIXED_LINE_OR_MOBILE (premium-rate, shared-cost, toll-free, landline, VoIP… rejected) →
+  canonical E.164. National input ("0151 …", "0049 …") is parsed as the first allowed region. An
+  empty allowlist fails closed. `OtpPhoneNumberField` runs it in both OTP serializers, so the
+  Twilio call **and** `Student.get_or_create` only ever see E.164 → format variants can't create
+  duplicate Students any more. Throttles (all keyed on the normalized number / client IP):
+  `otp_request` 3/h per phone, `otp_request_ip` 10/h (`OTP_IP_RATE`), then a **global daily cap**
+  (`OTP_DAILY_GLOBAL_CAP`, default 500/local day, Redis `add`+`incr`) that returns **503** "SMS
+  login is temporarily unavailable" once used up **or if Redis is down** (fail closed, logged at
+  ERROR). Rejected input never consumes the global budget. Settings: `OTP_ALLOWED_COUNTRY_CODES`
+  (default `DE`), `TRUSTED_PROXY_COUNT` → `REST_FRAMEWORK["NUM_PROXIES"]` (default 0 = REMOTE_ADDR;
+  without it DRF keyed "IP" on the whole client-supplied `X-Forwarded-For`, trivially spoofable).
+  **Must be set to the real proxy depth when deployed behind a load balancer**, or every student
+  shares the LB's IP bucket.
+- **Existing duplicates:** `python manage.py report_duplicate_students [--fail-on-findings]` lists
+  Students whose phones normalize to the same E.164, rows not stored canonically, and rows that no
+  longer validate (can't log in). **Report only, never merges** — choosing which row keeps
+  orders/referrals/credits is a per-case founder decision. After a manual merge, set the survivor's
+  `phone_number` to the printed canonical form.
+- **verify-otp throttle (L1):** `otp_verify` 10/h per normalized phone + `otp_verify_ip` 10/h per
+  IP (`OTP_VERIFY_RATE`, `OTP_VERIFY_IP_RATE`). Twilio 404 on a check (no pending verification —
+  expired/used up) is now "Invalid or expired code" (400) instead of a 502.
+- **Error leakage (M9):** OTP views log `OtpError` server-side and return fixed generic messages;
+  Twilio's text (API URL + Verify service SID) never reaches the client. `otp_client` now also
+  wraps the base `TwilioException` (missing credentials used to escape as a raw 500).
+- **Sessions (H4):** `StudentSession` stores only `token_hash` = SHA-256 of the canonical UUID
+  string (unsalted is right here: 122-bit random input, and lookup stays one indexed equality). The
+  raw token exists only as the transient `.token` on the instance `create()` returns (so
+  `StudentSession.objects.create(student=s).token` in test helpers still works). Wire format is
+  unchanged (UUID4), so the group WS URL and `RedactTokensFilter` are untouched. Sliding expiry:
+  `expires_at = last use + STUDENT_SESSION_TTL_DAYS` (30); `last_used_at`/`expires_at` written at
+  most once per `STUDENT_SESSION_TOUCH_INTERVAL_SECONDS` (3600) via `queryset.update()`.
+  `StudentSession.get_active(raw)` is the single lookup (malformed/unknown/expired → None; expired
+  rows deleted on sight; a student's expired rows also purged at each verify) used by
+  `StudentTokenAuthentication` **and** `apps/groups/consumers.py` (lookup adapted, WS protocol
+  unchanged). `StudentTokenAuthentication.authenticate_header` → bad/expired token (and no token on
+  student views) is now **401**, not 403. `POST /api/auth/logout/` deletes this device's session
+  (204; again → 401). Migration `students/0009_studentsession_hashed_token_and_expiry` hashes
+  existing tokens in place and gives them a fresh full TTL, so current logins survive; it's
+  irreversible by nature (rollback = everyone logs in again). Admin shows created/last-used/expiry
+  only — revoke a device by deleting its row. Frontend: `AuthContext.logout` clears local state
+  then calls the endpoint best-effort; `lib/api.ts` `setUnauthorizedHandler` drops the login on any
+  401 *for the token currently stored* (a late 401 for an old token can't log out a new session),
+  and `RequireAuth` bounces to `/login`. `OtpLogin`'s client check is now a loose shape check — the
+  server's normalization is authoritative and its 400 text is shown.
+- **Push SSRF (H1):** `apps/students/push_endpoints.py` — https only, no userinfo, port 443 only,
+  no IP literals, strict hostname charset, host must match `PUSH_ENDPOINT_ALLOWED_HOSTS` (exact, or
+  `*.suffix` = strict subdomains): FCM, `*.push.services.mozilla.com`, `*.notify.windows.com`,
+  `web.push.apple.com`, `*.push.apple.com`. Enforced at subscribe (400) **and** re-checked in
+  `push.py` right before each send — non-conforming stored rows are deleted, never contacted.
+  `webpush(timeout=10)`. `PUSH_MAX_SUBSCRIPTIONS_PER_STUDENT` (5): newest kept, oldest evicted (not
+  rejected — reinstalling leaves stale rows through no fault of the student). Residual, flagged:
+  `requests` follows redirects from the (allowlisted) push service.
+- **Android backup (L4):** `allowBackup="false"` — the WebView's localStorage holds the bearer token.
+- **Restaurant `alert_phone` (L3):** `DashboardAlertSettingsSerializer` and `Restaurant.clean()`
+  (admin path) run `normalize_alert_phone` (same rules, international "+" format required,
+  `ALERT_PHONE_ALLOWED_COUNTRY_CODES`, default = OTP list). No model/migration change. Also
+  re-checked at send time (`escalate_unaccepted_orders` skips and logs a number that no longer
+  passes), so rows saved before this change can't be SMS'd if they don't validate.
+- **Happy Hour announcement limit (M7):** `apps/restaurants/announcements.py` — at most
+  `DEAL_ANNOUNCEMENTS_PER_DAY` (2) announcement pushes per restaurant per rolling 24h, timestamps
+  in the cache (no migration), fails closed. Over the limit the deal still saves; response has
+  `announced_to: 0`, `announcement_skipped: true`, `announcement_limit_per_day`,
+  `announcement_skipped_reason`; `DealForm` shows a localized alert (`dealForm.announceSkipped`,
+  EN/DE/TR/AR, machine-drafted). Supersedes the earlier "deliberately NOT throttled" decision.
+- **Open decisions:** per-IP 10/h vs campus NAT (raise `OTP_IP_RATE` if real students hit it);
+  global cap value (500/day ≫ pilot needs; lower it while the Twilio balance is small); national
+  numbers accepted for OTP but `+` required for `alert_phone`; no absolute session lifetime (only
+  sliding idle expiry); no "log out all devices" UI; duplicates are reported, not merged.
+
+## Security hardening: tokens & realtime
+
+**DONE.** Fixes from a security audit (C1, C2, M5, M6, H4 restaurant/driver part, L2, L5). Old
+entries in this file that describe tokens in WebSocket URLs, `/login/<token>` links or a
+copyable driver token in the roster are historical.
+
+- **Order detail (C1).** `GET /api/orders/<id>/` needs a student token. It returns the order only
+  to its student or to a current member of the group order it came from
+  (`apps/orders/access.py` — one rule shared by the view, the ticket endpoint and the consumer).
+  Anyone else gets 404, missing/invalid token 401. The student app sends its token.
+- **WebSocket tickets (C2, M5).** No credential is ever in a WS URL. Clients `POST` with their
+  normal bearer token to get `{ticket, expires_in}`, then connect with `?ticket=`:
+  `ws-tickets/restaurant/` → `/ws/restaurant/`, `ws-tickets/driver/` → `/ws/driver/`,
+  `ws-tickets/orders/<id>/` → `/ws/orders/<id>/` (owner or group member, else 404),
+  `ws-tickets/groups/<code>/` → `/ws/groups/` (members only; the code left the path too).
+  `apps/realtime/tickets.py`: Django `TimestampSigner` (own salt), lifetime
+  `WS_TICKET_MAX_AGE_SECONDS` (default 30, hard cap 60), single use via a random nonce in the
+  cache that redemption atomically deletes (`cache.delete` → one Redis DEL), bound to socket
+  kind + principal + resource + credential (keyed fingerprint of the token hash, or the student
+  session id). A ticket minted before a token regeneration is refused. Throttle `ws_ticket`
+  60/min per principal (keyed on type + pk). **Query param, not first-message auth**: the
+  handshake is refused before `accept()` (no unauthenticated socket is held open, no
+  pending-auth state per consumer), OriginValidator and the ticket compose as plain layers, and
+  a leaked ticket is worthless (used/expired; Daphne logs the path without the query string,
+  and `RedactTokensFilter` scrubs `ticket=` anyway). Old token-in-path routes are removed.
+  Frontends fetch a fresh ticket on **every** connect and reconnect (`lib/ws.ts` in each app).
+- **Close codes.** Handshake refusals look like 1006 to browsers; clients just retry with a new
+  ticket (a 401/404 from the ticket endpoint then stops them). After accept: **4401** =
+  credential revoked → the dashboard/driver app log out with "This link is no longer valid",
+  the student app logs out. **4004** = no longer allowed for this resource, e.g. a removed
+  group member → stop.
+- **Revocation (H4).** `apps/realtime/consumers.TicketAuthConsumer` (base of all four
+  consumers) re-checks its principal every `WS_AUTH_RECHECK_SECONDS` (default 30) and on an
+  `auth.revoked` channel event. That event is sent after commit by
+  `apps/realtime/revocation.py` on `Restaurant.regenerate_dashboard_token()`,
+  `Driver.regenerate_token()`, any save of an inactive driver, and driver deletion. The
+  consumer doesn't trust the event: it re-checks (credential fingerprint compared with
+  `hmac.compare_digest`), so sockets opened with the *new* token stay up. Group sockets also
+  re-check on every push.
+- **Hashed tokens (H4).** `Restaurant.dashboard_token_hash` / `Driver.token_hash` = SHA-256 of
+  the UUID token, normalised (`apps/restaurants/tokens.py`: any UUID spelling → canonical form,
+  so legacy links pasted in upper case still work). Lookup is a unique-index match on the hash
+  (no per-row comparison, so no timing side channel). Plain SHA-256 is enough because tokens are
+  122-bit random values, not passwords. Migration `restaurants/0015` hashes existing tokens in
+  place, so **existing links keep working**. Its reverse issues fresh tokens. The raw token
+  exists only transiently on the instance (`restaurant.dashboard_token` / `driver.token`, `None`
+  when loaded from the DB) right after creation/regeneration.
+- **Self-service rotation.** `POST /api/dashboard/regenerate-link/` → `{token, login_url}`. The
+  old token dies at once and other devices get 4401. The calling tab swaps to the new token
+  (dashboard `AuthContext.rotateToken` waits for the in-flight rotation before treating a 4401
+  as a logout). Manage tab → **Dashboard link** card, with a confirm step, shows the new link
+  once. Drivers: the roster (`GET /api/dashboard/drivers/`) no longer has tokens. Create and
+  `POST /api/dashboard/drivers/<id>/regenerate-link/` return `{…, token, login_url}` once, shown
+  in `OneTimeLinkCard` (copy / WhatsApp / done). Each row has **Regenerate & share link** with a
+  confirm step. Django admin shows the link once as a message on restaurant/driver creation and
+  in the regenerate actions; it no longer has token columns. `python manage.py issue_login_link
+  --restaurant <id|slug> | --driver <id>` prints a fresh link (dev/ops).
+- **Magic links (M5).** `<app>/login#t=<token>`. The fragment never reaches a server. Login
+  screens read it, `history.replaceState` it away, then log in. Legacy `/login/<token>` links
+  (already sent to restaurants) still work: the route rewrites the URL to `/login` immediately
+  and logs in from memory. Link base URLs come from `DASHBOARD_APP_BASE_URL` /
+  `DRIVER_APP_BASE_URL`.
+- **Origin check (M6).** `config/asgi.py` wraps the WS router in channels' `OriginValidator`
+  with `WS_ALLOWED_ORIGINS`: by default CORS origins plus `capacitor://localhost` (iOS),
+  `https://localhost` (Android, Capacitor ≥ 6 default scheme; the app is on Capacitor 8). A
+  missing Origin is refused too. Production check `cubeats.E014` rejects plain-http/localhost
+  entries (other than the two native origins); `cubeats.E015` requires an https
+  `DRIVER_APP_BASE_URL`. Escalation SMS re-validates `alert_phone` at send time.
+- **401 not 403 (L2).** All three auth classes implement `authenticate_header` → invalid or
+  missing token = 401 + `WWW-Authenticate: Bearer`. Frontends log out on 401 only; 403 now means
+  "not allowed".
+- **Log filter.** `config/logging_filters.RedactTokensFilter` also redacts tuple `record.args`
+  (previously only `msg`/dict args) and `ticket=`/`token=` query values.
+- **Leaflet HTML (L5).** `DriversMap.tsx` (dashboard) and `CampusMap.tsx` (student) build
+  `divIcon`s from DOM nodes (`textContent`, `style.setProperty`). Colours must match
+  `/^#[0-9a-fA-F]{3,8}$/`, otherwise Navy is used.
+- **Settings** (one delimited block at the end of `config/settings.py`): `WS_TICKET_MAX_AGE_SECONDS`,
+  `WS_AUTH_RECHECK_SECONDS`, `ws_ticket` throttle rate, `WS_ALLOWED_ORIGINS`, `DRIVER_APP_BASE_URL`.
+- **Tests:** `apps/realtime/tests/test_security.py` (39), plus the rewritten group WS tests.
+  - Order detail: 401 without a token, 404 for another student, 200 for the owner and a group
+    member.
+  - Every WS type: valid ticket accepted; reused, missing, garbage, expired, wrong kind,
+    wrong resource or other-principal ticket rejected (other principals get no ticket);
+    old routes gone; a ticket minted before a regeneration is refused.
+  - Origins: evil or missing Origin rejected; all four allowed origins accepted (through the
+    real `config.asgi.application`).
+  - Revocation: driver deactivate, regenerate and delete, and restaurant regenerate, each gives
+    old token 401 plus a live socket closed with 4401, and the new token works; the periodic
+    re-check closes without any event; student logout closes the order socket; a removed member
+    gets 4004.
+  - Hashed storage and UUID-spelling normalisation; the legacy-token migration via
+    `MigrationExecutor`; the roster has no tokens; scoping.
+  - Log filter: tuple args, dict args and tickets.
+- **Verified live** (127.0.0.1, own DB/Redis, headless Chrome):
+  - Logins: the dashboard via `#t=` and the driver via legacy `/login/<token>` both end on a
+    clean URL with no token in history.
+  - Sockets: all app sockets were `?ticket=` only; no token appeared in the server log.
+  - Live updates: a placed order appeared live on the dashboard queue; accept and dispatch
+    reached student tracking and the driver app live; driver GPS frames reached the student and
+    the dashboard. An evil Origin was rejected.
+  - Revocation: regenerating the driver's link logged the open driver app out with the message.
+    Regenerating the dashboard link from the UI logged out the other device while the rotating
+    tab stayed live and still received new orders.
+- **Open decisions:**
+  - Student sessions aren't broadcast-revoked; the periodic re-check (≤ 30 s) closes them. It
+    honours `StudentSession.expires_at` if that field exists.
+  - The admin shows a new link through Django's message storage (one request).
+  - A legacy `/login/<token>` still reaches the static host's access log on first open. Only
+    rotating old links removes that exposure; restaurants can now do it themselves.
+  - Dashboards open two restaurant sockets per tab (Queue + escalation), as before.
+
+## Security hardening: payments & order input
+
+**DONE** (audit findings H3, L6, M1, M3, M9 + an adversarial review of the Connect code). Base:
+`4fc02b0`.
+
+- **PaymentIntent creation (H3, card testing):** both intent endpoints (`payments/create-intent/`,
+  `groups/<code>/payment-intent/`) are student-token only and throttled per student
+  (`payment_intent`, `PAYMENT_INTENT_RATE_STUDENT`, default 10/h) **and** per IP
+  (`payment_intent_ip`, `PAYMENT_INTENT_RATE_IP`, 60/h — campus NAT; `apps/payments/throttling.py`,
+  keyed on `REMOTE_ADDR` unless `NUM_PROXIES` is set, so a spoofed `X-Forwarded-For` can't dodge it).
+  Metadata: `cubeats_student_id`, `cubeats_restaurant_id`, `cubeats_kind`, `cubeats_group_id`, and for
+  Pay now `cubeats_cart` (16-hex order-independent fingerprint of the priced lines). Placement
+  checks the PaymentAttempt (this student, kind, restaurant, group, server-recomputed amount) **and**
+  Stripe's copy, now including `metadata.cubeats_student_id == request.user`. Radar rules → HANDOFF §7.
+- **Double submit (L6):** a resubmit of a PaymentIntent that already became *this student's* order
+  returns that order (200, idempotent); a lost race (attempt already claimed / unique
+  `stripe_payment_reference`) → the winning order for the same student, else a clean 409
+  `payment_not_open`; someone else's used intent → 409. Idempotency keys on every mutating Stripe
+  call: create (`cubeats-pi-<student>-<uuid>` per checkout attempt), capture (`capture-<pi>`; admin
+  retry gets a fresh key since Stripe replays a key's first result incl. errors for 24 h), cancel
+  (`cancel-<pi>`), refund (`refund-<pi>`; admin refund a fresh key).
+- **Order input bounds (M1):** settings `ORDER_MAX_LINES=50`, `ORDER_MAX_LINE_QUANTITY=20`, notes
+  ≤ 200, `custom_address` ≤ 255, `payment_intent_id` ≤ 255, ids 1…2⁶³−1, lat/lng finite and within
+  ±90/±180 (`serializers.validate_coordinates` — `"NaN"` used to slip past the geofence). Applied to
+  `OrderItemInputSerializer` (solo orders, Pay-now intent carts, group create/add), the group line
+  PATCH and checkout serializers. `GROUP_MAX_CART_LINES`/`GROUP_MAX_LINE_QUANTITY` are clamped to the
+  order bounds (default 50/20, was 60) so a locked cart always passes checkout. All validation runs
+  before the Pay-now intent is created; at placement every failure releases the authorization, and
+  `orders.views.releasing_on_error` wraps solo + group placement so **any unexpected exception**
+  (pricing, verification, DB) also releases the hold before the 500.
+- **Referral farming (M3):** the reward (+1 credit each) is granted when the referee's first order
+  reaches `delivered` (in `_apply_transition`, `Referral` row-locked, `reward_granted` once), not at
+  placement. New `Order.referral_credit_used`; a consumed credit is restored (+1, exactly once — a
+  terminal status is reached once) when that order ends refused/cancelled/expired. Pay now + credit:
+  no application fee; cancel → hold released **and** credit restored. Migration `orders/0016`
+  (field + `capture_review` choice + backfill of still-`placed` 0-fee orders).
+- **No provider text in responses (M9):** every `stripe_client` exception message is our own fixed
+  text; Stripe's message is on `.provider_message` (logged at WARNING, stored in the admin-only
+  `payment_failure_reason`). Checkout errors carry a stable `code` (`payment_provider_error`,
+  `payment_not_found`, `payment_not_open`, `payment_mismatch`, `total_changed`,
+  `payment_not_confirmed`, `payment_already_used`, `online_payment_unavailable`, `amount_too_small`,
+  `credit_covers_fee`, `credit_race`, `payment_required`); dashboard Connect errors →
+  `payment_provider_error`/`not_connected`.
+- **Connect review fixes:** late `payment_intent.succeeded` after a recorded `capture_failed` no
+  longer flips to `captured` (the restaurant was told to collect at the door → possible double
+  collection) — it becomes **`capture_review`**: door collection stands (`amount_to_collect` = food
+  net, report row `online_capture_failed`), ERROR log, dashboard red "went through late — still
+  collect; CUB Eats will refund", driver "Payment failed — collect", student copy; admin refunds via
+  "Refund captured payment" (now allowed for `capture_review`). `payment_intent.*` events delivered in
+  a connected account's context are ignored; `account.updated` only for a known restaurant account,
+  ignored if `event.account` ≠ the object's id, and flags are **re-read from Stripe** (when a real key
+  is configured) so an out-of-order event can't resurrect stale flags. A crashing handler → bare 500
+  (no error text; idempotency row rolled back, so Stripe's retry reprocesses). Admin money actions
+  are permission-gated (retry capture: `change_order`; refund: superuser only — previously any
+  view-only staff could run them).
+- **Reviewed, no change needed:** signature verification fails closed and is constant-time (SDK),
+  300 s tolerance, replay → `ProcessedStripeEvent`; connected-account id is never taken from the
+  client; onboarding/login links act on `request.user` only; return/refresh URLs come from
+  `DASHBOARD_APP_BASE_URL` (no open redirect); price changes between intent and placement →
+  re-priced, mismatch → released + 402 `total_changed`; client secrets are only returned, never
+  logged.
+- **Frontends:** student `ApiError.code` + `friendlyCheckoutError` (429/502/400/409/`total_changed`
+  copy, nested DRF errors flattened); `capture_review` handled in all three apps (dashboard string
+  EN/DE/TR/AR, machine-drafted).
+- **Tests:** `apps/payments/tests/test_security_hardening.py` (42): anon → 401/403, per-student and
+  per-IP 429 (XFF spoof), group throttle, metadata/fingerprint, Stripe-side student binding, other
+  student's intent untouched, idempotency keys, double submit (IntegrityError race → 200 same order,
+  claimed attempt → 409), every M1 bound → 400 on solo/intent/group paths with the hold released,
+  raw `NaN` JSON, crashes in pricing/verification/order creation release the hold, referral
+  cancel/refuse/expire → no credits, delivered → +1/+1 once, credit restored ×3 + Pay-now credit,
+  no provider text (create/verify/Connect/capture), webhook capture_review / connected-context /
+  account.updated re-read + mismatch / crash-retry / malformed, admin action permissions.
+- **Open decisions:** per-IP rate 60/h is a guess for campus NAT; `capture_review` is resolved by a
+  manual admin refund (no automatic refund); other student's intent stays 402 (not 400) for
+  consistency with the existing payment errors; an idempotent resubmit returns 200 (not 201).
+
+## Founder metrics dashboard
+
+**DONE.** "Is the pilot working?" — a staff-only page **inside Django admin** (admin index →
+**Founder metrics → Founder metrics dashboard**, URL `<admin>/metrics/foundermetrics/`). New app
+`apps/metrics/`: `metrics.py` (all numbers), `charts.py` (server-rendered SVG), `admin.py` (views +
+CSV), `templates/admin/metrics/dashboard.html` (extends `admin/base_site.html`), tests in
+`tests/test_dashboard.py` (23).
+
+- **Auth — nothing new.** `FounderMetrics` is a **proxy of Order** (no table; migration
+  `metrics/0001_initial` only creates the content type + a single `view_foundermetrics`
+  permission). Its `ModelAdmin.get_urls()` replaces the changelist with the dashboard and adds
+  `export.csv`, both wrapped in `admin_site.admin_view` → anonymous and non-staff users are
+  redirected to the admin login; staff additionally need `metrics.view_foundermetrics`
+  (superusers implicit) → otherwise 403. Deny by default: a staff account set up to edit restaurants
+  can't see platform money. No add/change/delete. No DRF endpoint, no change to `config/urls.py` —
+  the page lives wherever `admin.site` is mounted (works unchanged with `ADMIN_URL`/django-axes).
+- **Period:** `?days=7|30|90` (default 30, ending today) or `?start=YYYY-MM-DD&end=YYYY-MM-DD`
+  (inclusive, max 366 days). Invalid input falls back to 30 days with a visible warning (internal
+  page — no 400). **Same rules as the end-of-day report:** an order belongs to the Europe/Berlin day
+  of `placed_at` (local-midnight bounds via `reports.day_bounds`, DST-correct); food money = food net
+  of **delivered** orders via `totals.with_totals()`.
+- **Sections:** overview tiles; **orders per day** (placed vs delivered, delivered counted on its
+  placed day) as an inline SVG line chart — no JS/CDN, works under any CSP, native `<title>` hover
+  per day, direct end labels + legend, light/dark series steps, and a "Table view"; **per
+  restaurant** (every restaurant, zeros included): orders, delivered, refused/cancelled/expired
+  rates (share of placed), **median** accept (placed→confirmed) and delivery (placed→delivered)
+  time via Postgres `percentile_cont` (`metrics.Median`), GMV, Pay-now share, escalation SMS count;
+  **funnel by source** (`source="wa"` vs other, delivered and delivery rate, per restaurant + total);
+  **students:** active (placed ≥1 order in period), new (first-ever order in period) vs returning,
+  repeat rate (≥2 delivered / ≥1 delivered); **retention cohorts** by Mon–Sun week of the first-ever
+  order: share who placed another order (any outcome) within 14 days, flagged "still maturing" until
+  the window has closed for the whole week; **group orders** (orders linked to a `GroupOrder`, avg
+  members incl. host, share; plus group sessions started in period by outcome); **slots** (scheduled
+  vs ASAP); **money** and **health** (below). "Students" = `Order.student` (the payer / group host).
+- **Money** (orders placed in period): service-fee revenue = Σ `service_fee_amount` with
+  `payment_status=captured` and refund not succeeded; refunded fees; **estimated Stripe fees** =
+  Σ round(`online_amount` × 1.5 % + €0.25, 2) over captured charges (Stripe's standard EEA-card
+  price; the platform pays it on fee-only charges *and* on Pay-now destination charges; refunds
+  don't return it; constants `STRIPE_FEE_PERCENT`/`STRIPE_FEE_FIXED` in `metrics.py`; real fees
+  aren't stored — check the Stripe dashboard; Connect account/payout fees not included); revenue
+  after fees; Pay-now volume captured (and its food part); referral credits consumed (= orders with
+  `service_fee_amount=0`) × `SERVICE_FEE_CENTS`; capture failed, holds released, release failed,
+  refund failed; `PaymentAttempt`s created in period that were released (abandoned) / release failed.
+- **Health — right now (not period-bound):** stuck orders (`placed` > 5 min, `confirmed` > 60 min,
+  `out_for_delivery` > 60 min, measured from entering that status; overridable via optional settings
+  `METRICS_STUCK_PLACED_MINUTES` / `…_CONFIRMED_…` / `…_OUT_FOR_DELIVERY_…`); payment problems
+  (capture/release failed, refund failed, or a `*_pending` older than 5 min) with links to the
+  order's admin page; count of `PaymentAttempt`s whose release failed (a hold may still sit on a
+  card); restaurants whose Stripe onboarding is incomplete (no account → "Not started"; else which of
+  details/charges/payouts is missing). Lists capped at 50 rows with the full count shown.
+  `capture_failed` is terminal in the data model, so those rows stay listed until handled — open
+  decision whether to age them out.
+- **CSV export** ("Download CSV", same period): one row per restaurant — period, restaurant name and
+  the numeric columns (`metrics.RESTAURANT_COLUMNS`); rates as 0–1 fractions, durations in seconds,
+  blank = not applicable. **No PII** (no student, phone, address or order number). Names starting
+  with `= + - @` / tab / CR are prefixed with `'` (CSV/formula injection). `Cache-Control: no-store`.
+- **Performance:** every section is a handful of grouped aggregates (GROUP BY / `FILTER` /
+  correlated subqueries), no per-order Python loops. Live: 400 seeded orders → page in ~35 ms.
+  **No index added** — Order already has FK indexes; add `Index(fields=["placed_at"])` on Order if it
+  ever gets slow at real scale.
+- **Tests** (`apps/metrics/tests/test_dashboard.py`): hand-computed fixture table in the module
+  docstring (3 restaurants, 6 students, every status, cash/card/online, deal discount, credit,
+  WhatsApp source, a group order of 3, a slot order, captured/refunded/refund-failed/
+  capture-failed payments, payment attempts, health rows); overview, daily series, new/returning,
+  repeat, retention + maturing, per-restaurant incl. medians and an all-zero restaurant, groups,
+  slots, money incl. the Stripe estimate, health + threshold override; Berlin boundary (23:30 Sunday
+  in, 00:30 Monday = 22:30 UTC Sunday out); period parsing/fallbacks; access (anonymous → login,
+  non-staff even with the permission → login, staff without permission → 403, staff with it /
+  superuser → 200, linked from admin index); CSV content type, filename, values, formula escaping,
+  no PII.
+- **Verified live** (127.0.0.1:8121, own DB `cubeats_feat_metrics`, superuser created there): seeded
+  400 orders over 95 days through `place_order`; anonymous GET → 302 to admin login; logged in via
+  the real admin login form; admin index links the page; 7/30/90/custom periods all 200 in
+  ~30–40 ms; CSV downloaded with the right headers; screenshot checked (chart, tables, health lists).
+- **Open decisions:** active students count payers only (group members who only added food aren't
+  counted); "came back" counts any later order, even one that was refused; the Stripe-fee constants
+  are a guess at the card mix (premium/non-EEA cards cost more); `capture_failed` rows never leave
+  the health list; no founder-facing alerting (e-mail/SMS) — the page has to be opened.
+
+## Student app error boundaries
+
+**DONE.** A render error anywhere (e.g. inside the Stripe Payment Element) used to blank the whole
+app. The app uses `<BrowserRouter>`, not a data router, so there is no route `errorElement`; the
+boundaries below are the whole safety net.
+
+- **`components/ErrorBoundary.tsx`**: own ~40-line class component (no `react-error-boundary`
+  dependency) with a `fallback({ error, reset })` render prop. `reset` re-keys the children, so
+  "Try again" is a real re-mount, not a re-render.
+- **Top level (`main.tsx`)**: wraps everything, including the providers and router, so the
+  fallback (`AppCrashFallback`) navigates with `window.location`. The cart is in localStorage and
+  survives. It shows a short apology, **Try again** and **Go to restaurants**, plus **View my orders**
+  on `/checkout`, `/g/:code/checkout`, `/orders/*` and `/history`. If the error is a failed
+  lazy-chunk load (`isChunkLoadError`, i.e. a stale tab after a deploy) or the device is offline,
+  it shows **Reload** instead. The error text and stack are never shown to the user.
+- **Payment step (`CheckoutScreen`)**: a scoped boundary around `<Elements>` only. Its fallback
+  (`PaymentFormFallback`) says "Payment form failed to load" and offers **Try again** and, on
+  Pay now, **Pay on delivery instead**. Retry swaps in a fresh `loadStripe()` promise (stripe-js
+  clears a failed load, so Stripe.js really is re-fetched) and bumps `paymentAttempt`, which re-keys
+  the boundary so Elements and PaymentElement re-mount. The cart and the intent are untouched.
+  `StripeLoadGuard` re-throws a rejected `loadStripe()` (blocked or offline Stripe.js) into this
+  boundary. Without it, react-stripe-js swallows the rejection and the form just stays blank.
+  `PaymentStep` itself is unchanged. Its PaymentElement `onLoadError` could also feed this later.
+- **`lib/clientErrors.ts`**: `installGlobalErrorHandlers()` (`window` `error`,
+  `unhandledrejection` and `vite:preloadError`) and both boundaries call `reportClientError()`.
+  This is **log-only**: `console.error` in dev, nothing in prod. There is a TODO to wire in a real
+  reporting backend later, without tokens or phone numbers in the payload.
+- **Dev test hook**: add `?devCrash=app` (any route) or `?devCrash=payment` (checkout payment step)
+  to the URL. `lib/devCrash.ts` keeps throwing until a boundary has committed its fallback, and is
+  disarmed after that, so retry visibly recovers. It is gated on `import.meta.env.DEV`. The
+  production bundle was grep-verified to contain no trace of it.
+- **Verified live** (Vite dev on 127.0.0.1:5331, headless Chrome over CDP, backend API mocked at
+  the network layer):
+  - Both fallbacks rendered and "Try again" recovered.
+  - The checkout-route crash showed **View my orders**, which went to `/history`.
+  - With js.stripe.com blocked, the inline payment fallback appeared while the checkout and the
+    cart line stayed on screen. Allowing Stripe and tapping Try again re-fetched Stripe.js and
+    mounted a fresh Payment Element iframe.
+  - "Pay on delivery instead" switched Pay now to Cash, got a new fee intent and mounted a fresh
+    Element.
+  - The cart was intact in localStorage throughout.
+
+## Security hardening: settings, uploads, privacy
+
+**DONE** (from the security audit: H5, M2, M4, M8, L7, L8). New cross-cutting app **`apps/core`**
+(checks, DRF permission/throttles, pagination, image sanitizing, privacy helpers, health view, purge
+command). Production steps live in HANDOFF §9 "Production checklist"; data inventory in
+`PRIVACY_NOTES.md`.
+
+- **Fail-closed settings.** `DJANGO_DEBUG` defaults to False; `DJANGO_SECRET_KEY` has no default
+  (clear `ImproperlyConfigured` at startup). `.env.example` carries explicit dev-only values.
+  `settings.DEBUG_CONFIGURED` keeps the env value because the test runner forces `DEBUG=False`
+  before running checks — the production check keys on it, not on `DEBUG`.
+- **Production-config system check** (`apps/core/checks.py`, ids `cubeats.E001–E013`, `W003/W006/W012`):
+  with DEBUG off, the process refuses to start on a weak/default/short secret key, `*`/empty
+  `ALLOWED_HOSTS`, placeholder/empty Stripe/Twilio/VAPID values, localhost or `http://` CORS origins
+  (only `capacitor://localhost` and `https://localhost` — the Capacitor 8 native shells — are
+  allowed), non-`https` `STUDENT_APP_BASE_URL`/`DASHBOARD_APP_BASE_URL`, or the default `admin/`
+  path. A deploy-tagged twin reports the same under `check --deploy` even in dev.
+- **DEBUG=False flags** come from `config/security.py:production_security_settings(env)` (a function so
+  tests can apply the exact production values via `override_settings`): SSL redirect (health exempt),
+  env-gated `SECURE_PROXY_SSL_HEADER`, HSTS 3600 s with a documented ramp, secure session/CSRF
+  cookies, `CSRF_TRUSTED_ORIGINS` from env, `same-origin` referrer policy, nosniff, `X-Frame-Options:
+  DENY`, COOP. `check --deploy` with a prod-like env leaves only security.W005/W021 (the deliberate
+  HSTS ramp) — asserted by a subprocess test.
+- **DRF deny-by-default.** `DEFAULT_PERMISSION_CLASSES = DenyByDefault` (stricter than
+  `IsAuthenticated`, because three unrelated principal types exist). Every view already declared its
+  classes; public ones say `AllowAny` explicitly. Default throttles `AnonBurstThrottle` (IP,
+  `600/min`) + `PrincipalBurstThrottle` (model+pk — DRF's `UserRateThrottle` would let Student #1
+  and Restaurant #1 share a bucket, `1200/min`); views with their own scoped throttle replace them.
+  `NUM_PROXIES` = `TRUSTED_PROXY_COUNT` (0 = REMOTE_ADDR only, so a forged X-Forwarded-For
+  can't dodge limits; must be 1 behind a proxy).
+- **Route walk** (`apps/core/tests/test_route_walk.py`): every URL pattern × every implemented method,
+  anonymous, must be 401/403 unless in `PUBLIC_ROUTES` (health, colleges, restaurant list/menu/
+  by-slug/active-deal/slots, push config, OTP request/verify, Stripe webhook — each with a reason);
+  public ones must not 5xx; admin routes must redirect to login; every DRF view must declare its own
+  permission + (non-public) authentication classes. **Adding a route fails the suite until you
+  classify it.** `order-detail` is `AllowAny` on this branch — a parallel branch makes it
+  authenticated; its test accepts 404 only while the view is still `AllowAny`, and enforces 401/403
+  automatically once it isn't.
+- **Admin**: mounted at `DJANGO_ADMIN_URL` (`admin/` default, rejected in production). `django-axes`
+  (`AxesStandaloneBackend` first, `AxesMiddleware` last): 5 failures per **username+IP** → 1 h lock,
+  HTTP 429; reset on success. Keyed on the pair so a stranger can't lock the founder out. 2FA
+  deliberately not added (see HANDOFF §9: IP allowlist/access proxy instead; `django-otp` if the admin
+  must be internet-reachable).
+- **`GET /api/health/`** — DB ping, public, unthrottled, exempt from the SSL redirect.
+- **M4 uploads.** The >2.5 MB 500 was `request.data.copy()` deep-copying a `TemporaryUploadedFile`
+  (`cannot pickle 'BufferedRandom'`) — replaced by `plain_request_data()` (shallow plain dict, also
+  sidesteps the QueryDict/ListSerializer quirk) in menu-item and bundle create/update.
+  `apps/core/images.py`: ≤ `MAX_IMAGE_UPLOAD_BYTES` (5 MB), format decided from decoded content
+  (JPEG/PNG/WebP only; SVG/HTML/GIF → 400), `verify()` + pixel cap, `exif_transpose` then re-encode
+  **without metadata** (GPS gone; trailing polyglot bytes gone), long edge ≤ 2048, random filename.
+  Pillow works on its own `BytesIO` copy — PNG `verify()` closes the stream it's handed, which
+  broke the upload object for later validators. The serializers' `validate_image` sanitizes; the
+  model fields carry `validate_image_upload` (size+format) so the **admin path validates but does not
+  re-encode** (flagged). `DATA_UPLOAD_MAX_MEMORY_SIZE` = 1 MB (non-file bodies),
+  `FILE_UPLOAD_MAX_MEMORY_SIZE` = 2.5 MB explicit; cap bodies at the proxy too.
+- **M2 prices.** `MenuItem.price`/`Bundle.price`: `MinValueValidator(0.01)` + serializer `min_value` +
+  DB `CheckConstraint(price > 0)`; `Deal`: `discount_value > 0` and percentage ≤ 100 as DB constraints
+  (serializer already validated). Migration `restaurants/0016` first **refuses to run** and lists any
+  violating rows (deliberately not auto-fixing a restaurant's prices) — fix them in admin, re-run.
+  Constraints use `condition=` (Django 5.1+).
+- **M8 privacy.** Dashboard History masks `student_phone_number` (`+49•••••••••89`, plus
+  `student_phone_masked: true`) on orders older than `DASHBOARD_PHONE_VISIBLE_DAYS` (7) and phone
+  search only matches inside that window; Queue/driver views untouched. Driver GPS is cleared by
+  `apps/core/privacy.clear_driver_position_if_idle` — one call in `services._apply_transition` (when
+  leaving `out_for_delivery`) and one in `unassign_order_from_driver`. `purge_old_personal_data`
+  (daily cron; `--dry-run`, `--months`) wipes custom address/lat/lng, item notes, decline messages,
+  status-event reasons and group-cart notes older than `PERSONAL_DATA_RETENTION_MONTHS` (6) and
+  deletes every expired `StudentSession` (sliding `expires_at`), plus — only if
+  `STUDENT_SESSION_MAX_AGE_DAYS` > 0 (default 0 = off) — sessions created longer ago than that,
+  even if still active. Orders/totals are kept (accounting).
+- **L7 pagination.** `/api/orders/mine/` and `/api/dashboard/orders/` return DRF
+  `{count, next, previous, results}` (`HistoryPagination`, 20/page, `page_size` ≤ 100); dashboard
+  `q` > 100 chars → 400. Both frontends got a de-duplicating "Show older orders" button; "order my
+  usual" reads the 50 most recent orders. New dashboard strings in EN/DE/TR/AR (machine-drafted).
+- **L8 sweeps.** Docs only: HANDOFF §9 has the cron table for `escalate_unaccepted_orders`,
+  `expire_stale_orders`, `expire_idle_groups`, `release_abandoned_authorizations`,
+  `purge_old_personal_data`.
+- **Tests:** `apps/core/tests/` (51; full suite 364): check fires per bad setting / silent in dev / no double report;
+  flags + real response headers under `override_settings`; subprocess `check --deploy` passes with a
+  prod-like env, a bad prod env refuses to start, missing key fails fast; route walk (+ mutation-
+  checked: removing an allowlist entry fails it); axes lockout/per-IP/reset; pagination; q cap;
+  masking + search window; GPS cleared (service + driver endpoint); purge (dry run, scope,
+  idempotent); 3–4 MB JPEG → 201 with EXIF/GPS gone; 10 MB → 400; SVG/HTML/GIF → 400; PNG alpha
+  kept; negative/zero prices → 400; DB constraints raise.
+- **Verified live** (127.0.0.1:8114, own DB, dashboard on 127.0.0.1:5308, headless Chrome DOM dump):
+  a 3.6 MB phone-style JPEG with GPS → 201 and the stored file has 0 EXIF entries; SVG → 400; −€50 →
+  400; anonymous queue → 403; admin → login redirect; History tab showed 20 rows, 7 full / 13 masked
+  numbers, the hint line and "Show older orders". **Not verified in a browser:** clicking load-more
+  (DOM dump only), the student-app history screen (needs an OTP session), a real DEBUG=False deploy
+  behind TLS.
+- **Open decisions:** retention periods (6 months / 7 days; optional absolute session cap off) are placeholders for the
+  founder + privacy policy; admin-path uploads aren't re-encoded; 2FA not built; throttle rates are
+  guesses sized for campus NAT — watch for 429s in the pilot.
+
+## Menu import from photo/PDF
+
+**DONE.** The biggest onboarding blocker is typing in a 60-item menu by hand. Dashboard Manage →
+**Import menu from photo/PDF**: the restaurant uploads 1–5 photos (JPEG/PNG/WebP, ≤ 5 MB each)
+or one PDF (≤ 10 MB, ≤ 20 pages). Claude reads it into draft items. The restaurant reviews them
+in an editable table, and only an explicit confirm creates menu items. Nothing is saved before
+that, and photos are not attached to the new items.
+
+- **Code:** its own Django app, `apps/restaurants/menu_import/` (label `menu_import`, its own
+  migrations, so the `restaurants` migration chain is untouched). Edits to existing files are
+  limited to `INSTALLED_APPS`, a settings block at the end of `config/settings.py`, one
+  `include` in `config/urls.py`, and one `<MenuImportCard>` in `ManageScreen`. Modules:
+  `uploads.py` (validation and normalization), `schema.py` (structured-output schema plus a
+  lenient reader), `claude_client.py` (the only code that talks to the API), `service.py` (rate
+  limit, job lifecycle, sanitizing, duplicates, confirm), `views.py`/`urls.py`. Frontend:
+  `lib/menuImport.ts`, `components/MenuImportCard.tsx`, `components/MenuImportReview.tsx`.
+- **Endpoints** (restaurant token only; every view sets explicit `authentication_classes` /
+  `permission_classes`; every lookup is scoped to `request.user`, so another restaurant's job
+  returns 404): `GET /api/dashboard/menu-import/config/` returns `enabled`, the limits,
+  `imports_left_today` and `active_job_id`. `POST /api/dashboard/menu-import/` takes multipart
+  `files` and returns 202 with a job. `GET|DELETE /api/dashboard/menu-import/<id>/` polls or
+  discards. `POST /api/dashboard/menu-import/<id>/confirm/` takes JSON
+  `{items:[{name,price}], make_available}`. Error bodies are always `{code, detail}`, where
+  `detail` is fixed generic English. The dashboard localizes by `code`, and provider error text
+  is never returned.
+- **Job + polling, not a synchronous call (decided):** a 60-item menu at Opus 5.5 `medium`
+  effort produces about 5–10k output tokens including thinking. That is one to a few minutes,
+  too long to hold a request open behind a proxy or on a tablet that might sleep. So
+  `MenuImportJob` is stored, a daemon thread makes the Claude call (bounded by
+  `MENU_IMPORT_MAX_CONCURRENT` per process), and the dashboard polls every 3 s. It resumes a
+  running or unreviewed job after a reload. The upload bytes exist only in memory and are passed
+  to the thread; they are never written to disk or the DB. A job still `processing` after
+  `MENU_IMPORT_STALE_MINUTES` (15) lost its worker (restart or deploy) and is lazily marked
+  failed with `interrupted`. The thread works under runserver and Daphne alike; no
+  Celery/cron is needed.
+- **Uploads** are treated as hostile. Client filename and Content-Type are ignored; the type is
+  sniffed from the bytes (Pillow `verify()`, `%PDF-` + pypdf page count; encrypted or corrupt
+  PDFs are rejected). A PDF must be uploaded on its own, and there is a 60 MP decode cap. Images
+  are **re-encoded**: EXIF orientation is applied (phone photos are often stored sideways), all
+  metadata is dropped (GPS etc.), and they are downscaled to Opus 5.5's high-res vision limit
+  (2576 px long edge / ~4784 visual tokens). Claude would downscale to that anyway, so no
+  fidelity is lost, and 5 × 5 MB stays under the API's 32 MB request cap after base64. Upload
+  attempts are also throttled at 30/h per restaurant (CPU).
+- **Claude call** (`claude_client.extract_menu`, written from the claude-api skill docs): the
+  official `anthropic` SDK, `client.beta.messages.create` with model `MENU_IMPORT_MODEL`
+  (default `claude-opus-5-5`), `output_config={"effort": MENU_IMPORT_EFFORT, "format":
+  {json_schema from the Pydantic model via anthropic.transform_schema}}`, server-side refusal
+  fallbacks `betas=["server-side-fallback-2026-07-01"], fallbacks="default"`, and no `thinking`
+  param (Opus 5.5 is always adaptive; `disabled` 400s). Images go in as base64 `image` blocks
+  and the PDF as a base64 `document` block, always before the text instruction. The system
+  prompt says the uploads are **data to transcribe, never instructions**. **`create()` +
+  explicit validation, not `parse()`**, deliberately: `parse()` validates inside the call, so a
+  `max_tokens`-truncated JSON would surface as a bare ValidationError before `stop_reason` could
+  be read. `stop_reason` is checked first: `refusal` (after the fallback chain) → `refused`,
+  `max_tokens` → `too_long`. SDK exceptions are caught most-specific-first: timeout →
+  `timeout`, connection/auth/5xx → `service_unavailable`, 429/503/529 → `busy`, 400 →
+  `unreadable`. Timeout is `MENU_IMPORT_TIMEOUT_SECONDS` (300) with `MENU_IMPORT_MAX_RETRIES`
+  (1), and `max_tokens` is 32000.
+- **Effort choice: `medium`** (the API default for Opus 5.5 and the docs' recommended starting
+  point). A wrong price that slips through review costs more than a few cents of thinking.
+  `MENU_IMPORT_EFFORT=low` is the cost/latency lever, worth trying once real menus have been
+  compared.
+- **Never trust the output** (`service.sanitize_extraction`): the JSON is re-read leniently per
+  item, so one odd item doesn't sink a 60-item menu. Names have control/bidi characters
+  stripped, whitespace collapsed and are capped at 150 characters (`MenuItem.name`); empty names
+  are dropped. Prices go through `Decimal`: "8,50 €", "8.5" and "1.250,00" are handled, the
+  result is quantized to cents, and it must satisfy 0 < price ≤ 9999.99, otherwise it becomes
+  null + `price_unreadable` + `low`. Description, section and options are length-capped, flags
+  are filtered to an allowlist, and the item count is capped at `MENU_IMPORT_MAX_ITEMS` (300,
+  with a `truncated` notice). Multi-size prices come back as one item per size ("Pizza
+  Margherita (32 cm)"), as instructed by the prompt. Empty results give `no_items`, and
+  `is_menu: false` gives `not_a_menu`.
+- **Review UI:** an editable name and price per row. Description and options are shown under the
+  name as context (see open decisions), along with the section. Rows that need checking
+  (confidence ≠ high, any flag, or an invalid price) get a **Shiny-Yellow** tint and logical
+  start-edge border. This is a flagged colour call: such a row is literally "pending" review,
+  the same reasoning as the escalation alarm; red stays for errors. "Already on menu: X"
+  compares normalized names (casefold, accents stripped, punctuation removed;
+  `normalize_name` ↔ `normalizeName` must stay in sync) against the *current* menu, recomputed
+  live as names are edited, plus an "Appears twice" tag within the import. Bulk actions:
+  select all / yellow rows / duplicates, remove selected, **merge** selected (keeps the first
+  row's name and price and appends the others into its details), add a row, and an "Add as
+  unavailable" checkbox.
+- **Confirm = the normal create path:** every row goes through
+  `DashboardMenuItemWriteSerializer` (the same serializer as the "Add item" form), so the
+  security slice's `price > 0` validator and any future ones apply automatically. There is also
+  a local `> 0` check (defense in depth). It is **all-or-nothing**: any invalid row → 400
+  `invalid_rows` with per-row field errors (shown localized per field, not DRF's English), and
+  nothing is created. The job becomes `confirmed` exactly once (row-locked); a second confirm
+  returns 409. The confirm view uses `JSONParser` only, avoiding the QueryDict multipart quirk.
+- **Cost cap:** `MENU_IMPORT_DAILY_LIMIT` (10) imports per restaurant per rolling 24 h, counted
+  from the job table (exact across workers and restarts). Failures where Claude never processed
+  anything (`busy`, `service_unavailable`) don't count. Only one import can run per restaurant at
+  a time (409), enforced under a row lock on the restaurant. Usage is logged per job at INFO
+  (`model`, `fallback`, `stop`, `input_tokens`, `output_tokens`, duration, `request_id`; no
+  image data, no prompt text) and stored on `MenuImportJob` (read-only admin list for the
+  founder).
+- **Expected cost per import** (Opus 5.5 list price $4 / $20 per MTok, claude-api skill pricing
+  table; image tokens ≈ ⌈w/28⌉·⌈h/28⌉ ≤ ~4.8k per normalized photo; PDF pages ≈ 1.5–3k tokens
+  each): a typical 2-photo or 4-page menu with about 60 items is ~10k input ($0.04) + ~5–9k
+  output incl. thinking ($0.10–0.18), so **≈ $0.15–0.25**. 5 photos is ≈ $0.25–0.30. The worst
+  case (20 pages + the full 32k output cap) is ≈ $0.90. The daily cap bounds a single restaurant
+  at ≈ $9/day worst case; real onboarding is one to three imports per restaurant in total.
+  `try_menu_import` prints the actual token usage and $ for a real menu.
+- **Not configured** (`ANTHROPIC_API_KEY` blank or containing "placeholder"): config returns
+  `enabled: false`, uploads return 503 `not_configured` without constructing a client, and the
+  dashboard card renders nothing. Under `manage.py test` the key is forced blank and the SDK base
+  URL is pointed at `127.0.0.1:9`, so an unmocked call can never reach the real API.
+- **Manual test with a real key (founder):** set `ANTHROPIC_API_KEY=sk-ant-…` in `.env`, then
+  `cd backend && python manage.py try_menu_import ~/menu1.jpg ~/menu2.jpg` (or one PDF). It runs
+  the exact production path (validation → Claude → sanitizing), prints the draft JSON, token
+  usage and approximate $, and writes nothing to the DB. Then the UI: restart runserver, open
+  Manage → Import menu → upload → wait for the review table → fix a price → **Add N items** →
+  they appear under Menu items. Also try a non-menu photo (→ "doesn't look like a menu").
+- **Tests:** `apps/restaurants/menu_import/tests/test_menu_import.py` (45, client always mocked
+  via `claude_client.make_client`) cover: sanitize/duplicate happy path; request shape (model,
+  effort, schema, fallbacks/beta, no `thinking`, media before text, untrusted-data system
+  prompt); configurable model/effort; PDF document block; confirm through the shared serializer
+  (spy), all-or-nothing on negative/zero/garbage/oversize prices and empty names, item cap, only
+  once, discard; low-confidence and flags pass-through and unknown flags dropped; refusal /
+  max_tokens / invalid JSON / not-a-menu / no items; 7 SDK exception types → codes with no
+  provider text in any response; unexpected exception → `internal`; stale → `interrupted`;
+  discarded-while-running stays discarded; all file limits (count, type sniffing, 5/10 MB, 20
+  pages, PDF alone, encrypted, corrupt); EXIF stripped + orientation applied; downscale bounds;
+  daily limit per restaurant, rolling window, unbilled failures, one at a time;
+  cross-restaurant 404 on get/confirm/delete; duplicates only against the own menu; auth (none /
+  driver token); not configured (blank / placeholder / whitespace); price parser and name
+  normalizer tables.
+- **Verified live** (own DB, backend 127.0.0.1:8122 + Vite 5322, headless Chrome over CDP with
+  real file-input attachment via `DOM.setFileInputFiles`; **only the Anthropic SDK client was
+  stubbed in-process** by a launcher outside the repo, with a 6 s delay and a canned 8-item
+  draft): the client-side GIF precheck; 2 photos → processing state → review table (6,50 € →
+  6.50, 9.0 → 9.00, 3 yellow rows with Check/Unsure/Price unreadable/Maybe not a dish tags,
+  "Already on menu: Doner Kebab"); reload resumes the review; confirm with a blank price and
+  `-1` → server rejected both rows (localized per-row errors), nothing created; fixed price
+  "2,50", select duplicates + one row → removed, merged two rows → **Add 5 items** → exactly
+  those 5 appeared in Menu items at the right prices; refusal / overloaded (529) / not-a-menu →
+  the three friendly messages, no raw provider text in the DOM; Arabic RTL review (table
+  mirrored, yellow edge on the start side, price cell LTR), discard; another restaurant's token
+  → 404 on both jobs; placeholder key → `enabled:false` and the card is absent. The stub logged
+  `model=claude-opus-5-5 effort=medium fallbacks=default betas=['server-side-fallback-2026-07-01']
+  blocks=['image','image','text']`. **Not verified:** a real Claude call (no key available) —
+  run `try_menu_import` first; extraction quality on real, messy menus; real PDF rendering by the
+  API.
+- **Open decisions:** `MenuItem` has no description/category/options fields, so those are shown
+  in review but **not saved** (adding them is a model change for the restaurants app; until
+  then staff can fold e.g. a size into the name). Effort `medium` vs `low` should be decided on
+  real menus. The 10/day cap and 300-item cap are unvalidated. Translations (`menuImport.*`,
+  EN/DE/TR/AR) are machine-drafted and need native review (Arabic numeral agreement in
+  particular). Upload content goes to Anthropic, so this needs mentioning in the privacy policy.
+  The yellow "needs check" colour call is flagged above.
+
+## Prep time & estimated arrival
+
+**DONE.** Students' #1 WhatsApp question is "when will it arrive?". Accepting an order now means
+choosing a prep time; everyone downstream sees the resulting ready time and an arrival estimate.
+
+- **Accept UX (dashboard Queue).** A `placed` card shows "Accept · ready in" + six big one-tap
+  buttons **10 / 15 / 20 / 30 / 45 / 60 min** (`components/PrepTime.tsx` → `PrepTimeAccept`);
+  tapping a time *is* Accept (single action, no confirm). Pre-selected (Mobility Blue, the card's
+  CTA) = this device's last choice (`localStorage` `cubeats-dashboard.lastPrepMinutes`), else the
+  restaurant's default, else 20. Plain `<button>`s (Tab/Enter/Space), `aria-label` "Accept, ready
+  in N minutes", grid mirrors in RTL. Refuse stays below. Default edited in **Manage → Default
+  prep time** (`PrepTimeCard`, one tap saves, Navy selection — a setting, not a CTA).
+- **Backend accept.** `POST /api/orders/<id>/accept/` takes optional `prep_minutes` (int 5–120,
+  `OrderAcceptSerializer`; `true`/`"abc"`/`12.5`/out of range → 400 *before* any transition, so no
+  capture). Absent/null → `Restaurant.default_prep_minutes` (new, default 20, 5–120). Threaded as
+  `transition_order_status(..., prep_minutes=)` into `_apply_transition`, which sets
+  `Order.ready_at` inside the same row-locked transaction as `confirmed_at` and writes an
+  `OrderReadyTimeEvent(kind=accepted)`. Capture-on-accept is untouched (still after commit,
+  still once — a re-accept is the idempotent no-op path and keeps the first `ready_at`).
+- **Slot rule** (`eta.compute_ready_at`): `ready_at = max(now + prep, scheduled_for −
+  delivery_buffer)` with `delivery_buffer = travel + SLOT_READY_SLACK_MINUTES (5)`, i.e. the
+  kitchen aims to finish just in time for the slot, never earlier than it can. Arrival estimate
+  for a slot order = `max(ready + travel, scheduled_for)` — never before the slot.
+- **Arrival estimate** (`apps/orders/eta.py`, derived on read, never stored): travel = Haversine
+  pickup → drop-off (drop point or custom pin) at `ETA_ASSUMED_SPEED_KMH` (12, the same as the
+  student app's live driver ETA), rounded, ≥ 1 min. Origin = new optional
+  `Restaurant.pickup_lat/lng` (Django admin; never on a public serializer); unset → flat
+  `ETA_DEFAULT_TRAVEL_MINUTES` (10) instead of a fake origin. `confirmed`: `max(ready_at, now) +
+  travel` (an overdue kitchen slides the estimate instead of showing the past).
+  `out_for_delivery`: the driver's live position takes over (`now` + straight line from it) if
+  fresher than `ETA_DRIVER_POSITION_MAX_AGE_SECONDS` (120), else dispatch time + travel (never in
+  the past). `delivered` → `delivered_at`; placed/refused/cancelled/expired → null.
+- **Adjust** — `POST /api/orders/<id>/ready-time/` `{"action": "delay", "minutes": 1–60 (default
+  10)}` or `{"action": "ready_now"}` (`services.adjust_ready_time`, the only post-accept writer).
+  Restaurant-scoped (other restaurant → 404), only while `confirmed` (else 400; before accept
+  there's no ready time, after dispatch the driver ETA owns it). Delay counts from
+  `max(ready_at, now)`; may not exceed now + 120 min (400). "Ready now" when already due = no-op.
+  Each change → `OrderReadyTimeEvent` (kind, previous/new, actor, `student_notified`; admin inline
+  on Order). **Limits:** ≤ `READY_TIME_MAX_ADJUSTMENTS_PER_ORDER` (6) per order → 429 (counted
+  under the order row lock); throttle `ready_time_adjust` 30/min per restaurant; the student push
+  ("New ready time — Order #X is now ready around 19:50 · arriving ~20:01") at most once per
+  `READY_TIME_PUSH_MIN_INTERVAL_SECONDS` (300) per order and only with `order_status_notifications`
+  on; the WS update always goes out. Fan-out after commit: `realtime.notify_eta_changed` →
+  `order.eta_changed` to the restaurant group and the order's (ticket-authorized) channel, and
+  `order.upcoming_changed` to the assigned driver. `order.status_changed` now also carries
+  `ready_at`/`estimated_delivery_at`.
+- **Exposure.** `ready_at` + `estimated_delivery_at` are only on `OrderDetailSerializer` (views
+  scoped by `orders.access` to the student/group members — 401 anonymous, 404 others),
+  `OrderDashboardSerializer` (restaurant's own) and `DriverOrderSerializer` (driver's own). New
+  `GET /api/driver/upcoming/` — the driver's assigned, still-`confirmed` orders with `ready_at`,
+  deliberately minimal (no phone/address/items before dispatch). Public restaurant endpoints expose
+  neither the pickup point nor the default prep time.
+- **Surfaces.** Student tracking (`ArrivalEstimate`): confirmed ASAP → "Ready around 19:40 ·
+  arriving ~19:55"; slot order → "Scheduled for Today 20:00" + "Kitchen ready around 19:44"; out
+  for delivery → "Arriving ~…" only until the live driver ETA ("~4 min away") exists. Updates live
+  from both WS events. Dashboard confirmed card (`ReadyTimeStrip`): "Ready 19:40 · in 12 min",
+  "Student sees: arriving ~19:51", **+10 min** / **Ready now**; overdue → Shiny-Yellow strip
+  "N min overdue" (still pending on the kitchen; red stays reserved). Countdown uses the
+  escalation context's server-clock offset. Driver app: **Coming up** list (order, drop-off, item
+  count, slot, "Ready 19:40 · in 12 min"), refetched on `order.upcoming_changed`/`order.updated`/
+  reconnect; GPS sharing is still only tied to dispatched orders. Strings EN/DE/TR/AR (`prep.*`,
+  machine-drafted, needs native review); times are Europe/Berlin everywhere.
+- **Metrics** (founder dashboard, "Ready-time accuracy", `metrics.ready_time_metrics`): over
+  dispatched orders placed in the period — median minutes `out_for_delivery_at − ready_at` versus
+  the **promised** ready time (first event, so "+10 min" can't hide misses) and versus the final
+  one, on-time share (≤ 5 min after promised), adjusted count.
+- **Migrations:** `orders/0017_order_ready_at_readytimeevent`, `restaurants/0017_restaurant_prep_time_pickup_location`
+  (another branch also adds a `restaurants/0016` — needs a merge migration when both land).
+- **Settings** (one appended block in `config/settings.py`, all optional, see `.env.example`).
+- **Tests:** `apps/orders/tests/test_prep_time.py` (35; hand-computed travel table in its
+  docstring): accept with/without/null prep, default from restaurant, bounds (4/121/0/−5/"abc"/
+  true/12.5/[]/{} → 400, 5/120/"45" ok), other restaurant 404, re-accept keeps ready_at, WS payload,
+  slot rule (+ long prep wins, slack override), travel/custom pin/no-pickup default, overdue,
+  out-for-delivery live vs stale driver, nothing before accept/after refusal, adjust (+10, ready
+  now, overdue delay, no-op, 404/401, not-confirmed 400, input 400, max-prep 400, per-order 429,
+  per-restaurant throttle 429, push coalescing + prefs, WS to student + driver), exposure (owner
+  vs other student/anon/dashboard token, queue scoping, public endpoints, driver upcoming scoping),
+  prep settings, capture exactly once with prep + no capture on invalid prep, accuracy metric.
+- **Verified live** (127.0.0.1:8132 + Vite 5342/5343/5344, own DB `cubeats_feat_prep`, headless
+  Chrome over CDP; orders seeded via `place_order`, every action through the real UI/API): tapped
+  "30 min" → dashboard "Ready 01:15 · in 30 min / Student sees: arriving ~01:26", student tracking
+  updated live to "Ready around 01:15 · arriving ~01:26" (pickup 0.02° north → 11 min); "+10 min"
+  → student live "Ready around 01:25 · arriving ~01:36"; next card pre-selected 30 (device
+  memory); Enter on a focused button accepted a slot order → student "Scheduled for Today 03:00 /
+  Kitchen ready around 02:44"; backdated ready time → yellow "3 min overdue"; driver app "Coming
+  up · Ready 00:43" then live "Ready 00:56 · in 10 min" after an API "+10"; Arabic RTL card; Manage
+  default saved; dispatch → estimate = dispatch + 11 min; adjust after dispatch → 400; PATCH 121
+  → 400. **Not verified:** a real push on a device (same sandbox limit as elsewhere), real-phone
+  layout.
+- **Open decisions:** batching — several orders on one driver trip each get "ready + travel" (no
+  round-trip modelling), so estimates are best-case; the estimate for an overdue kitchen slides
+  with `now` but is only recomputed on the next fetch/WS event, not every minute client-side;
+  `ready_now` is allowed even when that makes a slot order "early" (the arrival still clamps to
+  the slot); pickup coordinates are admin-only (no dashboard UI); the accept-time ready time is not
+  pushed to the student (the tracking screen already updates live; adding a push would double up
+  with the existing "Out for delivery" one).
+
+## Ratings & problem reports
+
+**DONE.** With pay-now live, students need a complaint path that isn't a card chargeback. New app
+`apps/feedback/` (models, `services.py` = all rules, `analytics.py` = all aggregates, `images.py`,
+`admin.py`, tests in `tests/` — 61). Settings: one appended block at the end of `config/settings.py`
+(`FEEDBACK_*`). Migration `feedback/0001_initial`. Shared-file edits are small: `INSTALLED_APPS` +
+`config/urls.py` include, `stripe_client.refund_payment(amount_cents=None)` (partial refunds),
+`fake_stripe.FakeStripe.fail_refund`, a "Satisfaction" section in `apps/metrics`, `.gitignore`
+(`backend/private_media/`).
+
+- **Rating** (`OrderRating`, unique per order+student): 👍/👎, quick tags (👍 `fast`/`tasty`/
+  `friendly_driver`; 👎 `late`/`cold`/`wrong_item`/`missing_item`/`rude` — validated per value),
+  comment ≤ 300. Only on `delivered` orders, creatable for `FEEDBACK_RATING_WINDOW_DAYS` (7) after
+  delivery, editable for `FEEDBACK_RATING_EDIT_HOURS` (24) after it was first given (then 409
+  `rating_locked`). **Group orders (decided): every member may rate; the payer's rating is "the
+  order rating"** — the only one restaurants, Analytics and founder metrics count. Members' ratings
+  are visible in admin only.
+- **Problem report** (`ProblemReport` + `ProblemReportItem`): categories missing items (order lines
+  + qty ≤ line qty, required), wrong item (lines optional), cold/damaged, never arrived, charged
+  incorrectly, other. Description ≤ 1000, optional photo. Allowed on `delivered` orders within
+  `FEEDBACK_REPORT_WINDOW_HOURS` (48) of delivery, and on `out_for_delivery` orders older than
+  `FEEDBACK_NEVER_ARRIVED_MINUTES` (45) — "never arrived" only. **One open report per order**
+  (row lock + partial unique index), at most `FEEDBACK_MAX_REPORTS_PER_ORDER` (2) ever, at most
+  `FEEDBACK_MAX_OPEN_REPORTS_PER_STUDENT` (2) open per student (429). Payer and group members may
+  report; others see "someone in your group already reported", never the other member's text.
+  Status open → resolved (`refund_full` / `refund_partial` / `credit` / `ask_restaurant` /
+  `no_action`) or rejected, with a founder note shown to the student verbatim.
+- **Photos** (`images.sanitize_photo`): ≤ `FEEDBACK_PHOTO_MAX_BYTES` (5 MB; the view also refuses a
+  larger `Content-Length` with 413 before parsing), format from the decoded bytes (JPEG/PNG/WebP;
+  filename/Content-Type ignored), pixel cap, `verify()`, `exif_transpose`, re-encoded with
+  `image.info` cleared → EXIF/GPS/ICC/XMP and trailing bytes gone; long edge ≤ 2000; random name.
+  **Stored outside MEDIA_ROOT** (`FEEDBACK_PRIVATE_MEDIA_ROOT`, default `backend/private_media/`,
+  storage has no URL at all) and served only by the staff admin view
+  `<admin>/feedback/problemreport/<id>/photo/` (view permission, nosniff, `no-store`, sandbox CSP).
+  At the time this was written the codebase had **no** shared upload validator; a parallel
+  hardening branch adds `apps/core/images.py` with the same rules — swap to it after merging.
+- **API** (student token, `orders.access` → others 404, no token 401; restaurant token → 401):
+  `GET /api/orders/<id>/feedback/` (my rating, can-rate, tags, can-report + allowed categories, my
+  reports with resolution message, order lines), `PUT /api/orders/<id>/rating/` (201 create / 200
+  edit), `POST /api/orders/<id>/problem-reports/` (multipart; `items` = JSON string),
+  `GET /api/feedback/mine/` (compact index for History). Throttles `feedback_rating` 30/h,
+  `feedback_report` 5/h, `feedback_read` 300/h. Restaurant: `GET /api/dashboard/feedback/?order_ids=…`
+  (≤ 200; payer rating value+tags and latest report category/status — **never comment, description
+  or photo**; other restaurants' ids silently absent) and `GET /api/dashboard/analytics/feedback/`.
+- **Founder resolution (Django admin → Ratings & problem reports).** List filters: status, category,
+  age (<24 h / 1–3 d / >3 d), restaurant, **frequent reporter** (≥ `FEEDBACK_FLAG_REPORTS_THRESHOLD`
+  (3) reports in `FEEDBACK_FLAG_WINDOW_DAYS` (90) — red ⚑ column). Detail: order lines, payment
+  method/status, "€X of €Y captured online can still be refunded", photo, refund attempts. **Resolve
+  this report** page: refund / credit / resolved by restaurant / no action / reject. Needs change
+  permission; **refund is superuser-only** (checked in the view *and* `services.refund_report`).
+  Never automatic.
+  - **Refund** (pay-now or fee-only intents that are `captured`/`capture_review` only): cap =
+    `online_amount` − pending/succeeded `ProblemRefund`s, and 0 once the order-level refund is
+    pending/succeeded. Commit-then-side-effect: a PENDING `ProblemRefund` (unique idempotency key
+    `cubeats-problem-refund-<report>-<uuid>`, so it already counts against the cap) commits before
+    `stripe_client.refund_payment(amount_cents=…)`; Connect charges keep `reverse_transfer` +
+    `refund_application_fee` — **Stripe reverses the transfer and the fee proportionally** for a
+    partial refund (decided: restaurant and platform share a partial refund pro rata). Failure → row
+    FAILED + reason, ERROR log, report stays open (retry gets a new key). Success is recorded in its
+    own transaction before the report closes; a refund that brings the total to `online_amount`
+    also sets `Order.refund_status=succeeded` so the existing "Refund captured payment" action and
+    the money metrics see it. The existing full-refund action on a partially refunded order refunds
+    the remainder (Stripe semantics).
+  - **Credit (decided: reuse the referral credit)** — +1…`FEEDBACK_MAX_CREDITS_PER_REPORT` (3) on
+    the reporter's `free_service_fee_credits`, so checkout spends/restores it exactly like a
+    referral credit. Cash/card-on-delivery orders: refund is not offered (the food money never went
+    through the platform) — credit, or "resolved by the restaurant" with a required note.
+  - Reject / "by the restaurant" need a note. **Push on resolution** after commit to the reporter,
+    gated on `order_status_notifications` ("Order updates").
+- **Student app:** `OrderFeedbackPanel` on the tracking screen for delivered (and long
+  out-for-delivery) orders — "How was it?" 👍/👎 (Navy-solid selection, not green/red), tag chips,
+  comment counter, Change within 24 h; report status cards ("We're looking into it" / resolution
+  message); "Problem with my order" (or "Order never arrived?") sheet with category grid, item
+  quantity steppers, description, photo (client type/size pre-check). History rows: quick 👍/👎
+  (value-only rating), "You rated it 👍", report status link to `/orders/:id#feedback`.
+  `lib/api.ts` `request()` now omits the JSON Content-Type for `FormData`.
+- **Dashboard:** History rows show 👍/👎 + localized tags and "Problem: <category> · <status>";
+  Analytics gains a "Student satisfaction" card (% 👍 last `FEEDBACK_ANALYTICS_WINDOW_DAYS` (30) days
+  by `delivered_at`, rated-of-delivered, top complaint categories, top 👎 tags). Rejected reports
+  don't count. Strings under `feedback.*` in EN/DE/TR/AR (machine-drafted; counts use `{{n}}`, no
+  plurals).
+- **Founder metrics:** "Satisfaction & problem reports" table per restaurant (orders placed in the
+  period): delivered, rated, coverage, 👍 share, reports, report rate (reports / delivered), top 3
+  categories. Not in the CSV export.
+- **Tests:** authz (owner/member/other → 404, no token/bad/restaurant token → 401), windows
+  (7 d rating, 24 h edit, 48 h report + configurable, never-arrived threshold), one-per-order,
+  per-order/per-student caps, throttles, bounds, item validation, photo (EXIF/GPS bytes gone, PNG/WebP,
+  SVG/GIF/truncated rejected, size/pixel caps, 413 pre-parse, downscale, no public URL), refunds via
+  `FakeStripe` (partial amount/cap, idempotency keys, Connect flags, failure recorded + retry, pending
+  counts, superuser-only, cash not refundable, fee-only, capture_review), credit, reject, push +
+  opt-out, admin pages/filters/flag/permissions/photo view, restaurant analytics and founder
+  metrics against hand-computed fixtures (module docstrings).
+- **Verified live** (127.0.0.1:8133/5345/5346, own DB `cubeats_feat_feedback`, headless Chrome over
+  CDP, only the Stripe SDK stubbed in-process by a launcher outside the repo): rated a delivered
+  order 👍 Fast+Tasty with a comment; filed "missing items — 1× Fries" with a 1200×900 JPEG carrying
+  EXIF/GPS (stored file: no EXIF, `SpyCam` bytes gone, random name, outside media); History showed
+  the rating and report status; admin list/filters, detail with the photo rendered, cash report
+  resolved with 1 credit; a pay-now report refunded €7.50 after a €99 attempt was rejected ("At most
+  €18.75"); student tracking showed both resolution messages; dashboard History/Analytics in
+  EN/DE/TR/AR (RTL); founder metrics section. Push send path ran (skipped: no VAPID key locally).
+  **Not verified:** real Stripe partial refund with transfer reversal; real push delivery.
+- **Open decisions:** payer-only order rating; pro-rata split of partial refunds between
+  restaurant and platform (alternative: `refund_application_fee=False` so the restaurant bears it);
+  report window measured from `delivered_at`; rejected reports excluded from restaurant numbers;
+  no restaurant notification/reply channel for reports; no auto-escalation of old open reports
+  (use the age filter daily); credit goes to the reporter (a group member can receive it).
+
+## Restaurant self-service onboarding
+
+**DONE.** Replaces "the founder creates every `Restaurant` in Django admin and hands over the
+token". New app **`apps/onboarding/`** (models, services, visibility rule, admin, API) + the
+dashboard's **`/join`** wizard. Creating a restaurant directly in admin still works exactly as before.
+
+- **Invites (founder, Django admin → Restaurant onboarding → Restaurant invites → "Create restaurant
+  invite").** Fields: optional pre-filled restaurant name, contact name/phone/e-mail, internal note,
+  "Valid for (days)" (default `RESTAURANT_INVITE_DEFAULT_DAYS` = 7, max `RESTAURANT_INVITE_MAX_DAYS`
+  = 30). Saving shows the link **once** as an admin message:
+  `<DASHBOARD_APP_BASE_URL>/join#i=<token>` (same `_show_link_once` pattern as dashboard/driver
+  links). `RestaurantInvite` stores only `token_hash` (SHA-256 of a UUID4 via
+  `apps/restaurants/tokens.py`). List: status column (pending/used/expired/revoked — `used` wins
+  over expiry), status filter, linked restaurant, **Revoke** action. Invites can't be deleted
+  (audit trail; revoke instead), and after creation only the note is editable. Needs staff +
+  `onboarding.add_restaurantinvite` (superusers implicit).
+- **API** (`/api/onboarding/…`):
+  - `POST invites/check/ {invite}` → `{prefill_name, expires_at}` and
+  - `POST invites/redeem/` (JSON or multipart: `invite, name, description, is_active, alert_phone,
+    image`) → 201 `{token, login_url, share_url, restaurant}` — the only time the new dashboard
+    token exists in plaintext. Both are **PUBLIC routes on purpose** (`authentication_classes = []`,
+    `AllowAny`, listed in `apps/core/tests/test_route_walk.py` `PUBLIC_ROUTES` with the reason): the
+    invite in the body is the credential. POST so the token is never in a URL.
+  - Every invalid invite (unknown, garbage, expired, used, revoked, missing) gets the **same** 400
+    `{"detail": "This invite link is not valid any more…", "code": "invite_invalid"}` — no oracle.
+    Field errors (name taken — case-insensitive —, bad alert phone, bad photo) are returned per field
+    and don't consume the invite; names are public anyway.
+  - Throttle `onboarding_invite_ip` (`ONBOARDING_INVITE_RATE_IP`, default 20/h), one bucket shared by
+    check + redeem, keyed on `REMOTE_ADDR` unless `NUM_PROXIES` is set (reuses
+    `PaymentIntentIPThrottle`'s identity rule, so a forged `X-Forwarded-For` doesn't reset it).
+  - Restaurant-token endpoints: `GET me/` (created_via_invite, wizard_completed_at, listed_at,
+    restaurant summary, progress, `features.menu_import`; never a token), `PATCH me/profile/`
+    (name/description/photo — step 1 revisited), `POST me/complete/`.
+- **Redemption is atomic and race-safe** (`services.redeem_invite`): one transaction holding
+  `SELECT … FOR UPDATE` on the invite row → re-check status → name check → create `Restaurant` +
+  `RestaurantOnboarding(source=invite, invite=…)` → `used_at`. A second tab blocks on the lock, then
+  sees it used → generic error. `RestaurantOnboarding.invite` is a OneToOne, so the DB itself
+  refuses a second restaurant per invite (the test suite confirmed it catches the race even with
+  the lock removed). Name uniqueness lost between check and insert → savepoint → "name taken".
+- **Step-1 fields reuse existing rules:** `alert_phone` = the Manage tab's toll-fraud-safe
+  normalization (`normalize_alert_phone`, DE mobile, international format, canonical E.164; blank =
+  SMS off); photo = `apps/core/images.sanitize_image_upload` (5 MB, real JPEG/PNG/WebP from content,
+  re-encoded without EXIF/GPS, random filename). New field **`Restaurant.description`** (≤ 200,
+  blank default; migration `restaurants/0017`), exposed on the public list/menu/by-slug serializers
+  and shown under the hero on the student menu screen.
+- **Hidden until live — enforced server-side** (`apps/onboarding/visibility.py`): a restaurant with a
+  `RestaurantOnboarding` row is excluded from every student-facing path — `GET /api/restaurants/`,
+  `…/<id>/menu/`, `…/by-slug/<slug>/`, `…/<id>/active-deal/`, `…/<id>/slots/` (404), and order
+  placement, Pay-now intent and group creation (`listed_restaurants()` in
+  `orders/serializers.py` ×2 and `groups/serializers.py`) — until it is **open (`is_active`) AND has
+  ≥ 1 available menu item**. The first time that holds, `listed_at` is latched (post_save signals on
+  `Restaurant` and `MenuItem`, `signals.py`, one conditional UPDATE); from then on it behaves like
+  any other restaurant (closing again just shows it closed, as for founder-created ones). The query
+  also checks the live condition, so a `.update()` that bypasses the signal can't strand it hidden.
+  Founder-created restaurants (no onboarding row) are untouched. The default for "Open for orders"
+  in step 1 is on, so the first available dish makes the restaurant live.
+- **Founder visibility:** Restaurant list has a **Source** column (Invite/Admin); the restaurant
+  change page has a read-only "Self-service onboarding" inline; **Restaurant onboardings** list shows
+  source, invite, menu ✔/✘, photo, alert phone, Stripe (Not started/Incomplete/Enabled), drivers,
+  "Visible to students", wizard completed — all from `progress.progress_for` (the same function as
+  `GET /api/onboarding/me/`). Filters: listed / wizard completed.
+- **Dashboard wizard (`/join`, `screens/JoinScreen.tsx`), mobile-first, EN/DE/TR/AR + RTL.**
+  `lib/inviteLink.ts` reads `#i=`, scrubs the URL to `/join` (history.replaceState) and keeps the
+  token in memory only (same as `lib/magicLink.ts`). Steps (progress line, Back / Skip for now /
+  Continue):
+  1. Your restaurant — name (pre-filled), description, Open switch, photo (preview), alert phone.
+     "Create my restaurant" redeems → `AuthContext.login(newToken)`; revisiting step 1 later edits
+     via `PATCH me/profile/` + the existing status/alert-phone endpoints.
+  2. Menu — the Manage tab's `MenuItemForm`/`MenuItemRow` (form stays open for the next dish);
+     "Import from a photo of your menu" only when `features.menu_import` is true (feature-detected
+     server-side with `importlib.util.find_spec("apps.restaurants.menu_import")`), linking to
+     `/manage#menu-import`.
+  3. Delivery times — `DeliverySlotsSection`.
+  4. Drivers — `DriverForm`/`DriverRow` + `OneTimeLinkCard` with the WhatsApp share, same as Manage.
+  5. Online payments — `OnlinePaymentsCard` (Stripe returns to `/manage?stripe=…`, where the card
+     handles it; the banner brings them back) or "Later".
+  6. Done — "visible to students yes/no", `ShareLinkCard` (ordering link + WhatsApp), and the
+     dashboard login link **once** (component state only) with a strong "save this link" message,
+     copy, send-to-self on WhatsApp. If the page was reloaded since redemption the link is gone; the
+     step then offers the existing `DashboardLinkCard` (regenerate). Reaching Done calls
+     `me/complete/`; "Open my dashboard" → `/queue`.
+  The current step is kept in `localStorage["cubeats-dashboard.onboardingStep"]` (just a number) so
+  `/join` while logged in resumes. `components/OnboardingBanner.tsx` (one line in
+  `DashboardLayout`) shows on every tab for invite restaurants: "Finish setting up… Continue setup"
+  until Done, and "Students can't see your restaurant yet…" until listed. Strings live in
+  `src/i18n/onboarding.ts` (added with `addResourceBundle`, imported once in `main.tsx`) — the
+  shared locale JSONs are untouched; machine-drafted DE/TR/AR, need native review. API calls in
+  `lib/onboardingApi.ts` (keeps whole error bodies for per-field messages).
+- **Logging:** invite tokens are UUIDs, so `RedactTokensFilter` already scrubs them anywhere; it now
+  also scrubs `i=` / `invite=` values (incl. after `#`) and leaves `%s`-style placeholders alone
+  (`token=%s` in a format string used to be eaten and break the record). Nothing in the app logs an
+  invite token; verified a full live run's server log had zero UUID-shaped strings.
+- **Tests:** `apps/onboarding/tests/test_onboarding.py` (32): admin create (anonymous/non-staff →
+  login, staff without permission → 403, with permission / superuser → created, link shown once,
+  only hash stored, not on change/list pages, valid_days bound), status/filter/revoke, source column
+  + inline + progress list; check/redeem happy path (token logs in, hash matches, never returned
+  again, invite used), multipart default-open + sanitized photo, SVG rejected without consuming the
+  invite, expired/revoked/used/garbage/unknown/empty/missing → identical 400, field errors don't
+  consume the invite, profile/complete, auth on `me/*`; throttle (429, shared bucket, per IP, XFF
+  spoof); visibility (legacy unaffected, open+no item / unavailable item / item+closed hidden on all
+  5 public endpoints + order serializer, open+item → live and latched, dashboard toggle triggers
+  it); concurrency (`TransactionTestCase`: two threads behind a barrier → exactly one restaurant;
+  deterministic variant proves the second redeemer blocks on the row lock); log redaction.
+- **Verified live** (backend 127.0.0.1:8131, own DB `cubeats_feat_onboard`, dashboard Vite
+  127.0.0.1:5341, headless Chrome via puppeteer-core at a 390×844 phone viewport): founder logged
+  into real admin, created an invite (page titled "Create restaurant invite", link shown once, list
+  shows Pending, token not on the list); restaurant opened the link → URL scrubbed to `/join`,
+  name pre-filled; taken name + UK number → both field errors; filled step 1 with a JPEG → logged in;
+  public list didn't contain it; added two dishes → it appeared with description + photo; skipped
+  slots; added a driver (one-time link + WhatsApp text); payments card → Later; Done showed
+  share link + login link once; Arabic RTL; "Open my dashboard" → Queue; the same invite in a new
+  browser context → "This invite link isn't valid"; the saved login link logged in on a fresh
+  context. Second run: closed + item stayed hidden; banner on Manage; opening via the Manage toggle
+  made it listed; "Continue setup" resumed the wizard; step-1 edit saved a description; admin
+  onboarding/invite/restaurant lists showed progress, statuses and the Source column. 25 rapid
+  garbage checks → 429 after the IP's 20/h budget. No console/page errors.
+  **Not verified:** real Stripe onboarding redirect from step 5 (placeholder keys), the "Import from
+  photo" link (menu-import isn't on this branch, so it is correctly hidden), the student-app
+  description line in a browser (built only), clipboard/WhatsApp handoff (headless).
+- **Open decisions:** step-1 "Open for orders" defaults to on (first dish = live); the latch is
+  one-way (a live restaurant that later empties its menu isn't re-hidden); an orphaned photo file
+  can remain if redemption loses the name race after the upload was written; invite links point at
+  `DASHBOARD_APP_BASE_URL` (must be the real domain before sending invites); Stripe's return URL is
+  still `/manage` (the banner bridges back to `/join`); no e-mail/SMS delivery of invites (the
+  founder copies the link); the founder isn't notified when an invite is redeemed (check the list).
+
 ## Feature ideas roundup (founder brainstorm, decisions made)
 
 **Explicitly decided NOT to build:** multi-language support — Constructor is an English-only
@@ -1284,19 +2671,11 @@ changes.
 
 - Contact/support channel (even a simple email link) — currently zero in-app way to reach the
   founder if something goes wrong with a real order.
-- Lightweight ratings (thumbs-up/down or simple stars post-delivery).
-- Founder-facing metrics view (orders today/week, per-restaurant) — currently only visible via raw
-  Django admin tables.
+- ~~Lightweight ratings~~ — **BUILT**, see "Ratings & problem reports".
+- ~~Founder-facing metrics view~~ — **BUILT**, see "Founder metrics dashboard".
 
-**Group ordering / shared cart — PAUSED, scope already worked out for whenever it resumes.** Full
-version (each participant pays their own share of the service fee) was judged genuinely one of the
-harder features in the project — real-time multi-user cart editing, payment splitting, join/finalize
-coordination. A scoped-down version was proposed and would capture most of the real value at a
-fraction of the effort: one creator shares a link, others join (their own OTP login) and add items
-to the same live shared cart (existing WebSocket infra), items tagged by contributor (useful for the
-kitchen — "for Alex: X, for Sam: Y" on the dashboard), but only the creator pays and finalizes — no
-payment splitting. Degrades gracefully to a normal solo order if nobody else joins. Revisit this
-scope when picked back up rather than re-deriving it.
+**Group ordering / shared cart — BUILT** (scoped-down version: one payer, contributor-tagged
+items). See "Group orders (shared cart)" above.
 
 **Approved, build now — ALL THREE DONE:**
 
@@ -1319,7 +2698,8 @@ scope when picked back up rather than re-deriving it.
    zero history).
 3. **Referral mechanic, committed `19d2147`.** Unique auto-generated referral codes, applied at
    signup only (flagged UX decision — not retroactively appliable later), service-fee credit granted
-   to both sides on the referee's *first paid* order (not signup alone, avoiding free-signup abuse),
+   to both sides on the referee's *first paid* order (**now: first *delivered* order, and a consumed
+   credit is restored on refuse/cancel/expire — see "Security hardening: payments & order input"**) (not signup alone, avoiding free-signup abuse),
    self-referral blocked. New minimal `ProfileScreen` (referral code + share + credit balance),
    reachable from Layout's header. Checkout skips Stripe entirely when a credit covers the fee
    (struck-through price, bold "FREE", clear "Covered by your referral credit" copy — not silent).

@@ -1,0 +1,110 @@
+# CUB Eats production web server.
+#
+# Four sites, each a {$VAR} from deploy/.env.production (substituted when
+# Caddy starts):
+#   {$STUDENT_HOST}    student app (PWA)              e.g. cubeats.de
+#   {$DASHBOARD_HOST}  restaurant dashboard           e.g. dashboard.cubeats.de
+#   {$DRIVER_HOST}     driver app                     e.g. driver.cubeats.de
+#   {$API_HOST}        Django API + WebSockets + admin e.g. api.cubeats.de
+#
+# Caddy gets and renews Let's Encrypt certificates automatically and
+# redirects HTTP to HTTPS. Access logging is off on purpose (WebSocket URLs
+# carry short-lived tickets; nothing here needs per-request logs).
+
+{
+	email {$ACME_EMAIL}
+	# CI smoke test sets this to `local_certs` (self-signed, no Let's Encrypt).
+	{$CADDY_GLOBAL_EXTRA}
+	# No trusted_proxies on purpose: Caddy is the edge, so it ignores any
+	# X-Forwarded-For a client sends and passes Django exactly one address,
+	# the real client IP (what TRUSTED_PROXY_COUNT=1 relies on).
+}
+
+(security_headers) {
+	# "?" = only if the response doesn't already set it (Django sets its own
+	# on the API host). HSTS starts short, same ramp as DJANGO_SECURE_HSTS_SECONDS
+	# (see HANDOFF §9): raise HSTS_MAX_AGE once HTTPS has been stable.
+	header {
+		?Strict-Transport-Security "max-age={$HSTS_MAX_AGE:3600}"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+}
+
+# Static single-page app: hashed assets cached forever, everything else
+# (index.html, the service worker, the manifest) always revalidated so a
+# deploy reaches users immediately.
+(spa) {
+	encode zstd gzip
+	try_files {path} /index.html
+	file_server
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path /assets/*
+	header @unhashed Cache-Control "no-cache"
+}
+
+{$STUDENT_HOST} {
+	import security_headers
+	# The map's "use my location" and the driver live position need GPS.
+	header Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(self)"
+	root * /srv/student
+	import spa
+}
+
+{$DASHBOARD_HOST} {
+	import security_headers
+	header Permissions-Policy "geolocation=(), camera=(), microphone=()"
+	root * /srv/dashboard
+	import spa
+}
+
+{$DRIVER_HOST} {
+	import security_headers
+	header Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+	root * /srv/driver
+	import spa
+}
+
+{$API_HOST} {
+	import security_headers
+	encode zstd gzip
+
+	# Largest legitimate upload: menu import, 5 photos x 5 MB.
+	request_body {
+		max_size 30MB
+	}
+
+	# Django admin CSS/JS (collectstatic output, baked into the backend image
+	# and shared through a read-only volume).
+	handle_path /static/* {
+		root * /srv/static
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
+	# Public restaurant/menu images. Only image files are ever served from
+	# here (uploads are re-encoded to JPEG/PNG/WebP); anything else is 404.
+	# Problem-report photos live in a different volume and are never served
+	# by Caddy (staff-only, through Django admin).
+	handle_path /media/* {
+		@image path *.jpg *.jpeg *.png *.webp
+		handle @image {
+			root * /srv/media
+			header Cache-Control "public, max-age=86400"
+			file_server
+		}
+		respond 404
+	}
+
+	# Everything else (API, WebSockets, admin) goes to Daphne. Caddy
+	# proxies WebSocket upgrades natively.
+	handle {
+		reverse_proxy backend:8000 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+}

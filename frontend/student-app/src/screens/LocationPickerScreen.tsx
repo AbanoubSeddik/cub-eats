@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import type { College, DropPoint } from "../lib/types";
 import { useDeliveryLocation } from "../context/LocationContext";
@@ -17,6 +17,10 @@ export function LocationPickerScreen() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const { selected, selectCollege, selectCustom } = useDeliveryLocation();
   const navigate = useNavigate();
+  // Optional `returnTo` (router state) — e.g. the "Order with friends"
+  // sheet sends a student here to pick a drop-off and expects them back on
+  // the menu, not at checkout. Absent = the original always-checkout flow.
+  const returnTo = (useLocation().state as { returnTo?: string } | null)?.returnTo ?? "/checkout";
 
   useEffect(() => {
     api
@@ -70,7 +74,7 @@ export function LocationPickerScreen() {
     setSuggestions([]);
     setSearchQuery("");
     selectCustom(suggestion.lat, suggestion.lng, suggestion.label);
-    navigate("/checkout");
+    navigate(returnTo);
   };
 
   // --- Pin-drop / drag on the map ---
@@ -105,7 +109,7 @@ export function LocationPickerScreen() {
     if (!pendingPin || pendingTooFar || !pendingAddress) return;
     selectCustom(pendingPin[0], pendingPin[1], pendingAddress);
     setPendingPin(null);
-    navigate("/checkout");
+    navigate(returnTo);
   };
 
   // --- Fixed college picker (unchanged) ---
@@ -124,7 +128,7 @@ export function LocationPickerScreen() {
     // "change drop-off" affordance from anywhere in the app. Checkout's own
     // cartEmpty guard bounces back to /restaurants in the latter case, so
     // there's no wrong destination to special-case here.
-    navigate("/checkout");
+    navigate(returnTo);
   };
 
   const selectedCollegeId = selected?.kind === "college" ? selected.college.id : undefined;

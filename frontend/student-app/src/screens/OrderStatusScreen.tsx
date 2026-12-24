@@ -1,21 +1,36 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { api, ApiError, WS_BASE_URL } from "../lib/api";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { api, ApiError } from "../lib/api";
+import { openTicketedSocket } from "../lib/ws";
 import type { Order } from "../lib/types";
 import type { LatLng } from "../lib/mapLayout";
 import { formatEta, haversineDistanceMeters } from "../lib/geo";
+import { ArrivalEstimate } from "../components/ArrivalEstimate";
 import { useAuth } from "../context/AuthContext";
 import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, StatusChip } from "../components/ui";
+import { formatSlot } from "../lib/slotTime";
 import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
 import { DeliveredBanner } from "../components/DeliveredBanner";
 import { DriverMap } from "../components/DriverMap";
+import { OrderFeedbackPanel } from "../components/OrderFeedbackPanel";
 
 // Shared by the cancelled/expired/refused terminal screens — same honest,
-// state-driven refund copy in every case, just the surrounding framing
-// differs (declined vs. backed-out vs. nobody-responded).
+// state-driven money copy in every case, just the surrounding framing
+// differs (declined vs. backed-out vs. nobody-responded). Payments are
+// authorized at checkout and only captured on acceptance, so for a
+// current order the answer is "nothing was taken" (the hold is released);
+// the refund lines only apply to older orders whose fee was charged at once.
 function refundCopy(order: Order): string {
+  const amount = order.online_amount ?? order.service_fee_amount;
+  if (order.payment_status === "cancelled") {
+    return `No money was taken — the €${amount} hold on your card has been released.`;
+  }
+  if (order.payment_status === "cancel_pending") return `No money was taken — we're releasing the €${amount} hold on your card.`;
+  if (order.payment_status === "cancel_failed") {
+    return `No money was taken. The €${amount} hold on your card will disappear on its own within a few days.`;
+  }
   if (order.refund_status === "succeeded") return `Your €${order.service_fee_amount} service fee has been refunded.`;
   if (order.refund_status === "pending") return `Your €${order.service_fee_amount} service fee refund is being processed.`;
   if (order.refund_status === "failed") {
@@ -24,50 +39,80 @@ function refundCopy(order: Order): string {
   return "";
 }
 
+// The "how is this paid" line on an active order.
+function paymentLine(order: Order): string {
+  if (order.payment_method === "online") {
+    const amount = order.online_amount ? `€${order.online_amount}` : "your order";
+    if (order.payment_status === "captured") return `Paid in the app (${amount}) — nothing to pay at the door.`;
+    if (order.payment_status === "capture_review") {
+      return "Your online payment went through late — please still pay at the door; CUB Eats will refund the online charge.";
+    }
+    if (order.payment_status === "capture_failed") {
+      // Honest: the restaurant will ask for the food money at the door.
+      return "Your online payment didn't go through, so nothing was charged — please pay for the food at the door (cash or card).";
+    }
+    return `Paying ${amount} in the app — your card is charged once the restaurant accepts.`;
+  }
+  return `Pay ${order.payment_method} to the driver on arrival.`;
+}
+
 export function OrderStatusScreen() {
   const { id } = useParams<{ id: string }>();
+  // A group member (not the host/payer) arriving from the group screen —
+  // the order is the host's, so only the host may cancel it (the server
+  // would 404 anyone else); don't offer a button that can only fail.
+  const isGroupGuest = !!(useLocation().state as { groupMember?: boolean } | null)?.groupMember;
   const orderId = Number(id);
   const { auth } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "reconnecting">("connecting");
+  const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "reconnecting" | "stopped">("connecting");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [driverPosition, setDriverPosition] = useState<LatLng | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
   const permissionRequestedRef = useRef(false);
 
+  // The order endpoint is student-authenticated now (401 without a valid
+  // session → api.ts logs out; 404 if it isn't this student's order or
+  // group order).
+  const token = auth?.token;
+
   useEffect(() => {
+    if (!token) return;
+    let active = true;
     api
-      .getOrder(orderId)
-      .then(setOrder)
-      .catch(() => setError("Couldn't load this order."));
-  }, [orderId]);
+      .getOrder(token, orderId)
+      .then((o) => {
+        if (active) setOrder(o);
+      })
+      .catch(() => {
+        if (active) setError("Couldn't load this order.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, orderId]);
 
   // No reconnect meant a dropped connection (phone locks, wifi blip) left
   // tracking silently stalled with no way to recover short of a manual
   // reload. Reconnects with capped exponential backoff and re-fetches the
-  // order on each reconnect, since a status change that arrived while
-  // disconnected would otherwise never be reflected.
+  // order on each (re)connect, since a status change that arrived while
+  // disconnected would otherwise never be reflected. Each attempt first
+  // POSTs for a fresh single-use ticket (lib/ws.ts); 4401 / ticket 401 log
+  // out, 404 / 4004 stop retrying.
   useEffect(() => {
-    let active = true;
-    let socket: WebSocket | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-
-    const connect = () => {
-      if (!active) return;
-      socket = new WebSocket(`${WS_BASE_URL}/ws/orders/${orderId}/`);
-      wsRef.current = socket;
-
-      socket.onopen = () => {
-        attempt = 0;
+    if (!token) return;
+    return openTicketedSocket({
+      token,
+      fetchTicket: () => api.getOrderWsTicket(token, orderId),
+      path: `/ws/orders/${orderId}/`,
+      backoffMs: (attempt) => Math.min(1000 * 2 ** (attempt - 1), 15000),
+      onOpen: () => {
         setWsStatus("connected");
-        api.getOrder(orderId).then(setOrder).catch(() => {});
-      };
-
-      socket.onmessage = (event) => {
+        api.getOrder(token, orderId).then(setOrder).catch(() => {});
+      },
+      onMessage: (event) => {
         const msg = JSON.parse(event.data);
         if (msg.event === "order.status_changed") {
           // Also carries refund_status: refusing an order triggers an
@@ -78,7 +123,23 @@ export function OrderStatusScreen() {
           // all along, but never included in this payload (or the initial
           // GET fetch) until now — see Order.decline_message's docstring.
           setOrder((prev) =>
-            prev ? { ...prev, status: msg.status, refund_status: msg.refund_status, decline_message: msg.decline_message } : prev,
+            prev
+              ? {
+                  ...prev,
+                  status: msg.status,
+                  refund_status: msg.refund_status,
+                  // Changes on its own after accept (captured) or refuse
+                  // (hold released), in a second push.
+                  payment_status: msg.payment_status ?? prev.payment_status,
+                  decline_message: msg.decline_message,
+                  ...("ready_at" in msg ? { ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : {}),
+                }
+              : prev,
+          );
+        } else if (msg.event === "order.eta_changed") {
+          // The restaurant tapped "+10 min" / "Ready now".
+          setOrder((prev) =>
+            prev ? { ...prev, ready_at: msg.ready_at, estimated_delivery_at: msg.estimated_delivery_at } : prev,
           );
         } else if (msg.event === "driver.location") {
           // Backend only ever sends this while the order is genuinely
@@ -87,25 +148,11 @@ export function OrderStatusScreen() {
           // gating needed here beyond where the map itself renders, below.
           setDriverPosition([parseFloat(msg.lat), parseFloat(msg.lng)]);
         }
-      };
-
-      socket.onclose = () => {
-        if (!active) return;
-        setWsStatus("reconnecting");
-        const delay = Math.min(1000 * 2 ** attempt, 15000);
-        attempt += 1;
-        reconnectTimer = setTimeout(connect, delay);
-      };
-    };
-
-    connect();
-
-    return () => {
-      active = false;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      socket?.close();
-    };
-  }, [orderId]);
+      },
+      onDisconnect: () => setWsStatus("reconnecting"),
+      onStop: () => setWsStatus("stopped"),
+    });
+  }, [token, orderId]);
 
   // Ask for notification permission at a sensible moment — right when the
   // order gets confirmed, not on page load — so it's already resolved by
@@ -241,8 +288,11 @@ export function OrderStatusScreen() {
         <h1 className="text-display text-navy">#{order.order_number}</h1>
         <StatusChip status={order.status} />
       </div>
+      {order.is_group_order && <p className="text-label text-navy/50 -mt-4 mb-4">Group order</p>}
 
       <RouteProgress status={order.status} />
+
+      <ArrivalEstimate order={order} hasLiveDriverEta={!!etaLabel} />
 
       {wsStatus === "reconnecting" && (
         <p className="text-xs text-navy/40 mb-2">Reconnecting to live updates&hellip;</p>
@@ -292,25 +342,37 @@ export function OrderStatusScreen() {
       <Card className="mb-sm">
         <h2 className="text-label text-navy/50 mb-1">Delivering to</h2>
         <p className="text-sm text-navy/80">{dropOffLabel}</p>
+        {/* Batched delivery slot (frozen at order time). The restaurant
+            still accepts within the normal window; only delivery waits. */}
+        {order.scheduled_for && (
+          <p className="text-sm font-semibold text-navy mt-1">Scheduled for {formatSlot(order.scheduled_for)}</p>
+        )}
       </Card>
 
       <Card className={order.status === "placed" ? "mb-sm" : ""}>
-        <p className="text-sm text-navy/70">
-          Pay <span className="font-medium capitalize">{order.payment_method}</span> to the driver on arrival.
-        </p>
+        <p className="text-sm text-navy/70">{paymentLine(order)}</p>
       </Card>
 
       {/* Only while placed — once the restaurant has responded, backing out
           no longer applies (see CLAUDE.md). */}
-      {order.status === "placed" && (
+      {order.status === "placed" && !isGroupGuest && (
         <button onClick={() => setConfirmingCancel(true)} className="w-full text-center text-sm text-diversity-red font-medium py-2">
           Cancel order
         </button>
       )}
 
+      {/* Rating + "Problem with my order" (apps/feedback) — delivered, or
+          out for delivery long enough to report "never arrived". */}
+      {token && (order.status === "delivered" || order.status === "out_for_delivery") && (
+        <OrderFeedbackPanel token={token} orderId={order.id} orderStatus={order.status} />
+      )}
+
       <Sheet open={confirmingCancel} onClose={() => setConfirmingCancel(false)} title="Cancel this order?">
         <p className="text-body text-navy/70 mb-4">
-          The restaurant hasn't responded yet. Your €{order.service_fee_amount} service fee will be refunded.
+          The restaurant hasn't responded yet.{" "}
+          {order.payment_status === "authorized"
+            ? "Nothing has been charged — the hold on your card will be released."
+            : `Your €${order.service_fee_amount} service fee will be refunded.`}
         </p>
         {cancelError && <p className="text-sm text-diversity-red mb-3">{cancelError}</p>}
         <div className="flex gap-2">

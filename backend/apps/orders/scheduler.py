@@ -37,20 +37,67 @@ from django.db import close_old_connections
 logger = logging.getLogger(__name__)
 
 
-def _sweep_loop():
+def run_sweeps_once():
+    """One pass of every periodic order job, each isolated from the other:
+    missed-order escalation SMS first (see services.escalate_unaccepted_
+    orders — it only acts on still-`placed` orders, so running it before
+    expiry means an order crossing both thresholds in the same tick still
+    gets its SMS before it expires), then expiry. A failure in one is logged
+    and never skips the other — e.g. a Twilio-side exception can never stop
+    stale orders from expiring (and refunding)."""
     from . import services
 
+    try:
+        sms_count = services.escalate_unaccepted_orders()
+        if sms_count:
+            logger.info("Escalation sweep: sent %s SMS alert(s)", sms_count)
+    except Exception:
+        logger.exception("Escalation sweep failed")
+
+    try:
+        expired_count = services.expire_stale_orders()
+        if expired_count:
+            logger.info("Order-expiry sweep: expired %s order(s)", expired_count)
+    except Exception:
+        # A single bad sweep (e.g. a transient DB hiccup) must never
+        # kill the loop — there's no supervisor to restart a dead
+        # thread inside a running process.
+        logger.exception("Order-expiry sweep failed")
+
+    # Idle group orders (apps.groups) ride on the same thread rather than a
+    # second one — same "one idempotent periodic query" workload. Separate
+    # try so a failure in one sweep never skips the others. Local import:
+    # apps.groups depends on this app, not the other way round.
+    try:
+        from apps.groups.services import expire_idle_groups
+
+        expired_groups = expire_idle_groups()
+        if expired_groups:
+            logger.info("Group-order sweep: expired %s idle group(s)", expired_groups)
+    except Exception:
+        logger.exception("Group-order idle sweep failed")
+
+    _run_payment_sweep()
+
+
+def _run_payment_sweep():
+    # Abandoned Stripe authorizations (authorized, never became an order).
+    # Separate try, same isolation rule as the sweeps above.
+    try:
+        from apps.payments.checkout import release_abandoned_authorizations
+
+        released = release_abandoned_authorizations()
+        if released:
+            logger.info("Payment sweep: released %s abandoned authorization(s)", released)
+    except Exception:
+        logger.exception("Abandoned-authorization sweep failed")
+
+
+def _sweep_loop():
     while True:
         time.sleep(settings.ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS)
         try:
-            expired_count = services.expire_stale_orders()
-            if expired_count:
-                logger.info("Order-expiry sweep: expired %s order(s)", expired_count)
-        except Exception:
-            # A single bad sweep (e.g. a transient DB hiccup) must never
-            # kill the loop — there's no supervisor to restart a dead
-            # thread inside a running process.
-            logger.exception("Order-expiry sweep failed")
+            run_sweeps_once()
         finally:
             # This thread holds its DB connection open indefinitely
             # otherwise (Django's per-thread connection model assumes a

@@ -1,6 +1,9 @@
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
+from .eta import eta_fields
+from .totals import amount_to_collect
+
 
 def restaurant_group_name(restaurant_id):
     return f"restaurant_{restaurant_id}"
@@ -15,34 +18,17 @@ def driver_group_name(driver_id):
 
 
 def _serialize_order(order):
-    return {
-        "id": order.id,
-        "order_number": order.order_number,
-        "restaurant_id": order.restaurant_id,
-        "status": order.status,
-        "payment_method": order.payment_method,
-        "student_phone_number": order.student.phone_number,
-        # Null for a student who hasn't set one yet — see Student.name's
-        # docstring. Included here too so a live-pushed new order card
-        # shows the name immediately, same as the REST-fetched queue.
-        "student_name": order.student.name,
-        # None for a custom (geocoded, off the fixed college list) drop-off
-        # — see CLAUDE.md's "Custom student location" section. custom_address
-        # is included alongside either way so the dashboard has *something*
-        # to show without needing a second lookup; college_id-shaped
-        # grouping/coloring for a custom drop-off is Stage 2's job.
-        "drop_point": (
-            {"id": order.drop_point_id, "college_name": order.drop_point.college.name, "block_label": order.drop_point.block_label}
-            if order.drop_point_id
-            else None
-        ),
-        "custom_address": order.custom_address or None,
-        "items": [
-            {"name": item.name, "price": str(item.price), "quantity": item.quantity}
-            for item in order.items.all()
-        ],
-        "placed_at": order.placed_at.isoformat(),
-    }
+    """The live `order.new` card payload — now exactly the dashboard's own
+    REST shape (OrderDashboardSerializer), not a hand-maintained subset.
+    The old hand-rolled dict had silently drifted behind the REST queue
+    (no notes/bundle snapshot on live-pushed cards); delivery slots and
+    group orders (scheduled_for, group, per-item contributor_name) would
+    have widened that gap further, so the two shapes are unified here
+    instead. Local import for the same import-cycle reason as
+    notify_status_changed's DriverOrderSerializer import below."""
+    from .serializers import OrderDashboardSerializer
+
+    return OrderDashboardSerializer(order).data
 
 
 def notify_new_order(order):
@@ -69,10 +55,22 @@ def notify_status_changed(order):
         "order_number": order.order_number,
         "status": order.status,
         "refund_status": order.refund_status,
+        # Online payment lifecycle (see models.PaymentStatus) — changes on
+        # its own after accept/refuse once the post-commit Stripe call
+        # resolves, pushed through this same event so the dashboard can flag
+        # a failed capture and the student screen can say "no money was
+        # taken" when an authorization is released.
+        "payment_status": order.payment_status,
+        "amount_to_collect": str(amount_to_collect(order)),
         # Empty string for every non-refusal transition — harmless to
         # always include (see Order.decline_message's docstring for the
         # bug this closes: this was never reaching the student before).
         "decline_message": order.decline_message,
+        # Prep time & estimated arrival: ready_at is set by the accept
+        # itself, estimated_delivery_at is derived (see eta.py). Only ever
+        # sent to the restaurant's and this order's own (ticket-authorized)
+        # groups.
+        **eta_fields(order),
     }
     async_to_sync(channel_layer.group_send)(
         restaurant_group_name(order.restaurant_id),
@@ -156,4 +154,34 @@ def notify_driver_location(driver, order_ids, drop_points):
     async_to_sync(channel_layer.group_send)(
         restaurant_group_name(driver.restaurant_id),
         {"type": "driver.location", "payload": payload},
+    )
+
+
+def notify_eta_changed(order):
+    """A restaurant moved ready_at ("+10 min" / "Ready now") — push the new
+    ready/arrival times to the dashboard tabs, the student's tracking
+    channel and, if one is assigned, the driver (so they know when to come).
+    Status is unchanged, so this is its own event rather than a fake
+    status_changed."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    payload = {"event": "order.eta_changed", "id": order.id, "order_number": order.order_number, **eta_fields(order)}
+    for group in (restaurant_group_name(order.restaurant_id), order_group_name(order.id)):
+        async_to_sync(channel_layer.group_send)(group, {"type": "order.eta_changed", "payload": payload})
+    if order.driver_id:
+        notify_driver_upcoming_changed(order.driver_id)
+
+
+def notify_driver_upcoming_changed(driver_id):
+    """Tell a driver app its "upcoming pickups" list (confirmed orders
+    assigned to it, with their ready times) changed — the app refetches
+    GET /api/driver/upcoming/. No order data in the payload, so nothing
+    leaks to a driver an order was just taken away from."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    async_to_sync(channel_layer.group_send)(
+        driver_group_name(driver_id),
+        {"type": "order.upcoming_changed", "payload": {"event": "order.upcoming_changed"}},
     )

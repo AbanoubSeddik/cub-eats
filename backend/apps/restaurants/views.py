@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.utils import timezone as django_timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -10,23 +11,40 @@ from rest_framework.views import APIView
 from apps.students.models import Student
 from apps.students.push import send_push_to_students
 
+from .announcements import try_consume_announcement
 from .authentication import DashboardTokenAuthentication
-from .models import Bundle, Deal, DiscountType, Driver, MenuItem, Restaurant
+from .models import Bundle, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
 from .permissions import IsDashboardRestaurant
 from .serializers import (
     ActiveDealSerializer,
     BundleSerializer,
+    DashboardAlertSettingsSerializer,
     DashboardBundleWriteSerializer,
     DashboardDealWriteSerializer,
+    DashboardDeliverySlotWriteSerializer,
+    DeliverySlotSerializer,
+    SlotOccurrenceSerializer,
     DashboardMenuItemWriteSerializer,
     DealSerializer,
     DriverSerializer,
+    DriverWithLinkSerializer,
+    dashboard_login_url,
     DriverWriteSerializer,
     MenuItemSerializer,
+    RestaurantBySlugSerializer,
     RestaurantListSerializer,
     RestaurantMenuSerializer,
     get_active_deal,
 )
+from .slots import upcoming_slot_occurrences
+
+
+def _listed():
+    """Restaurants students may see: hides self-service restaurants that
+    haven't gone live yet (apps/onboarding/visibility.py)."""
+    from apps.onboarding.visibility import listed_restaurants
+
+    return listed_restaurants()
 
 
 def _format_happy_hour_window(starts_at, ends_at):
@@ -56,7 +74,9 @@ class RestaurantListView(ListAPIView):
 
     permission_classes = [AllowAny]
     serializer_class = RestaurantListSerializer
-    queryset = Restaurant.objects.all().order_by("-is_active", "name")
+
+    def get_queryset(self):
+        return _listed().order_by("-is_active", "name")
 
 
 class RestaurantMenuView(RetrieveAPIView):
@@ -67,7 +87,32 @@ class RestaurantMenuView(RetrieveAPIView):
 
     permission_classes = [AllowAny]
     serializer_class = RestaurantMenuSerializer
-    queryset = Restaurant.objects.all().prefetch_related("menu_items")
+
+    def get_queryset(self):
+        return _listed().prefetch_related("menu_items")
+
+
+class RestaurantBySlugView(RetrieveAPIView):
+    """GET /api/restaurants/by-slug/<slug>/ — resolves the public share
+    link (/r/<slug> in the student app, see CLAUDE.md's "Restaurant share
+    link") to a restaurant. Same exposure as RestaurantListView /
+    RestaurantMenuView above (AllowAny, read-only, public fields only) —
+    deliberately not widened: closed restaurants resolve too (is_active is
+    in the payload, the student app shows a friendly "closed right now"
+    state), unknown slugs are a plain 404. Lookup is case-insensitive in
+    effect — slugs are always stored lowercase, and a hand-typed
+    "/r/Wok-This-Way" from a WhatsApp message should still land."""
+
+    permission_classes = [AllowAny]
+    serializer_class = RestaurantBySlugSerializer
+    lookup_field = "slug"
+
+    def get_queryset(self):
+        return _listed()
+
+    def get_object(self):
+        self.kwargs["slug"] = self.kwargs["slug"].lower()
+        return super().get_object()
 
 
 class DashboardMenuItemsView(APIView):
@@ -99,7 +144,11 @@ class DashboardMenuItemsView(APIView):
         # exempts. Defaulting here (before validation) keeps "new item ⇒
         # available" true regardless of content type, while still letting
         # an explicit is_available in the payload override it either way.
-        data = request.data.copy()
+        # plain_request_data, NOT request.data.copy(): QueryDict.copy() is a
+        # deepcopy, and a deepcopy of a TemporaryUploadedFile (any upload
+        # above FILE_UPLOAD_MAX_MEMORY_SIZE, i.e. an ordinary phone photo)
+        # raises "cannot pickle 'BufferedRandom'" -> HTTP 500 (M4).
+        data = plain_request_data(request.data)
         data.setdefault("is_available", True)
         serializer = DashboardMenuItemWriteSerializer(data=data)
         serializer.is_valid(raise_exception=True)
@@ -145,6 +194,21 @@ class DashboardMenuItemDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def plain_request_data(data):
+    """A shallow, plain-dict view of request.data: one value per key (the
+    last one, exactly what QueryDict[key]/.get() return — no field on these
+    serializers is multi-valued), uploaded files passed by reference.
+
+    Two reasons, both real bugs: (1) QueryDict.copy() deep-copies, and
+    deep-copying a TemporaryUploadedFile (uploads > 2.5 MB) crashes with
+    "cannot pickle 'BufferedRandom'"; (2) a plain dict has no getlist(), so
+    DRF stops treating the payload as HTML form input (see
+    _parse_bundle_items' docstring for the ListSerializer quirk)."""
+    if hasattr(data, "getlist"):
+        return {key: data.get(key) for key in data}
+    return dict(data)
+
+
 def _parse_bundle_items(data):
     """Bundle create/update always goes through multipart (an image may be
     attached, same posture as menu items) — a nested list-of-objects field
@@ -173,7 +237,7 @@ def _parse_bundle_items(data):
             return None
     else:
         parsed = items
-    plain = {key: data[key] for key in data}
+    plain = plain_request_data(data)
     plain["items"] = parsed
     return plain
 
@@ -193,7 +257,7 @@ class DashboardBundlesView(APIView):
         return Response(BundleSerializer(bundles, many=True, context={"request": request}).data)
 
     def post(self, request):
-        data = _parse_bundle_items(request.data.copy())
+        data = _parse_bundle_items(request.data)  # builds a plain dict itself — no .copy() (see plain_request_data)
         if data is None:
             return Response({"items": "Invalid items payload."}, status=status.HTTP_400_BAD_REQUEST)
         # Same DRF multipart-checkbox quirk as DashboardMenuItemsView.post —
@@ -222,7 +286,7 @@ class DashboardBundleDetailView(APIView):
         bundle = self.get_scoped_bundle(request, pk)
         if bundle is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        data = _parse_bundle_items(request.data.copy())
+        data = _parse_bundle_items(request.data)  # builds a plain dict itself — no .copy() (see plain_request_data)
         if data is None:
             return Response({"items": "Invalid items payload."}, status=status.HTTP_400_BAD_REQUEST)
         serializer = DashboardBundleWriteSerializer(bundle, data=data, partial=True, context={"restaurant": request.user})
@@ -248,7 +312,7 @@ class RestaurantActiveDealView(APIView):
 
     def get(self, request, pk):
         try:
-            restaurant = Restaurant.objects.get(pk=pk)
+            restaurant = _listed().get(pk=pk)
         except Restaurant.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
         deal = get_active_deal(restaurant)
@@ -274,12 +338,13 @@ class DashboardDealsView(APIView):
 
     Optional: pass `announce: true` to also broadcast a push about the new
     Happy Hour, gated on promotional_notifications same as every other
-    promotional push in this app. Deliberately NOT throttled — flagged
-    choice, unchanged from before: a deal is naturally rate-limited already
-    by the one-active-deal-at-a-time rule (see Deal's docstring), so
-    spamming announcements would require actually creating and deleting
-    real deals over and over, a much higher-friction abuse path than the
-    old rush-hour single-tap nudge ever was.
+    promotional push in this app. Limited to DEAL_ANNOUNCEMENTS_PER_DAY
+    announcement pushes per restaurant per rolling 24h (security audit M7
+    — the earlier "the one-active-deal rule already rate-limits it" theory
+    didn't hold: non-overlapping deals can be created back to back). Over
+    the limit the deal still saves; the push is skipped and the response
+    carries `announcement_skipped: true` + `announcement_skipped_reason`.
+    See apps/restaurants/announcements.py.
     """
 
     authentication_classes = [DashboardTokenAuthentication]
@@ -301,7 +366,16 @@ class DashboardDealsView(APIView):
             # this specific wording is the point of the feature.
             window = _format_happy_hour_window(deal.starts_at, deal.ends_at)
             body = f"Between {window}: {_discount_label(deal)}!"
-            response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: Happy Hour!", body)
+            if try_consume_announcement(request.user.pk):
+                response_data["announced_to"] = send_push_to_students(students, f"{request.user.name}: Happy Hour!", body)
+            else:
+                response_data["announced_to"] = 0
+                response_data["announcement_skipped"] = True
+                response_data["announcement_limit_per_day"] = settings.DEAL_ANNOUNCEMENTS_PER_DAY
+                response_data["announcement_skipped_reason"] = (
+                    f"Deal saved, but not announced: at most {settings.DEAL_ANNOUNCEMENTS_PER_DAY} "
+                    "Happy Hour announcements per 24 hours."
+                )
 
         return Response(response_data, status=status.HTTP_201_CREATED)
 
@@ -356,7 +430,8 @@ class DashboardDriversView(APIView):
         serializer = DriverWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         driver = serializer.save(restaurant=request.user)
-        return Response(DriverSerializer(driver).data, status=status.HTTP_201_CREATED)
+        # The new driver's raw token/link is returned this once only.
+        return Response(DriverWithLinkSerializer(driver).data, status=status.HTTP_201_CREATED)
 
 
 class DashboardDriverDetailView(APIView):
@@ -385,4 +460,138 @@ class DashboardDriverDetailView(APIView):
         if driver is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         driver.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DashboardDriverRegenerateLinkView(APIView):
+    """POST /api/dashboard/drivers/<id>/regenerate-link/ — issue a new magic
+    link for one of the restaurant's own drivers (lost phone, link shared
+    too widely, or simply "share again" — the old link can't be shown any
+    more since only its hash is stored). The old link stops working at once
+    and the driver's open app is disconnected (WS close 4401). Same
+    404-not-403 scoping as the other driver endpoints."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request, pk):
+        driver = Driver.objects.filter(pk=pk, restaurant=request.user).first()
+        if driver is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        driver.regenerate_token()
+        return Response(DriverWithLinkSerializer(driver).data)
+
+
+class DashboardRegenerateLinkView(APIView):
+    """POST /api/dashboard/regenerate-link/ — the restaurant replaces its own
+    dashboard link (previously only possible via Django admin). The token
+    used for this very request stops working immediately; every other
+    device/tab is disconnected (WS close 4401) and must use the new link.
+    Returns the new token (so the calling tab can keep working) and its
+    login link — shown once, never retrievable again."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def post(self, request):
+        raw = request.user.regenerate_dashboard_token()
+        return Response({"token": raw, "login_url": dashboard_login_url(raw)})
+
+
+class DashboardAlertSettingsView(APIView):
+    """GET/PATCH /api/dashboard/alert-settings/ — missed-order escalation
+    settings for the authenticated restaurant (see CLAUDE.md's
+    "Missed-order escalation" section).
+
+    Scoping is structural, not a lookup: there is no id in the URL, the
+    view only ever reads/writes request.user (the Restaurant resolved from
+    the dashboard token), so one restaurant cannot address another's
+    alert phone at all.
+
+    GET also returns the two (read-only, server-configured) thresholds and
+    the server's current time, which the dashboard's alarm needs: it
+    decides "overdue" client-side from each order's placed_at, and
+    server_time lets it correct for a skewed tablet clock rather than
+    alarming early/late."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def _payload(self, restaurant):
+        return {
+            "alert_phone": restaurant.alert_phone,
+            "escalation_alarm_seconds": settings.ESCALATION_ALARM_SECONDS,
+            "escalation_sms_seconds": settings.ESCALATION_SMS_SECONDS,
+            "server_time": django_timezone.now().isoformat(),
+        }
+
+    def get(self, request):
+        return Response(self._payload(request.user))
+
+    def patch(self, request):
+        serializer = DashboardAlertSettingsSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(self._payload(request.user))
+
+
+class RestaurantSlotsView(APIView):
+    """GET /api/restaurants/<id>/slots/ — public: the restaurant's currently
+    orderable delivery-slot occurrences (today/tomorrow, cutoff not yet
+    passed), soonest first. Empty list when the restaurant has no active
+    slots — the student app then just doesn't show a time picker (ASAP
+    only, exactly the pre-slots behaviour)."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        if not _listed().filter(pk=pk).exists():
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(SlotOccurrenceSerializer(upcoming_slot_occurrences(pk), many=True).data)
+
+
+class DashboardDeliverySlotsView(APIView):
+    """GET/POST /api/dashboard/slots/ — the authenticated restaurant's own
+    recurring slots (active and inactive alike — staff need to re-enable
+    one). Same shape/scoping as DashboardDriversView."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get(self, request):
+        return Response(DeliverySlotSerializer(request.user.delivery_slots.all(), many=True).data)
+
+    def post(self, request):
+        serializer = DashboardDeliverySlotWriteSerializer(data=request.data, context={"restaurant": request.user})
+        serializer.is_valid(raise_exception=True)
+        slot = serializer.save(restaurant=request.user)
+        return Response(DeliverySlotSerializer(slot).data, status=status.HTTP_201_CREATED)
+
+
+class DashboardDeliverySlotDetailView(APIView):
+    """PATCH/DELETE /api/dashboard/slots/<id>/ — 404-not-403 cross-restaurant
+    scoping, same as every other Manage-tab resource. Editing or deleting a
+    slot never moves an already-placed order: Order.scheduled_for is a
+    snapshot and Order.delivery_slot is SET_NULL."""
+
+    authentication_classes = [DashboardTokenAuthentication]
+    permission_classes = [IsDashboardRestaurant]
+
+    def get_scoped_slot(self, request, pk):
+        return DeliverySlot.objects.filter(pk=pk, restaurant=request.user).first()
+
+    def patch(self, request, pk):
+        slot = self.get_scoped_slot(request, pk)
+        if slot is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        serializer = DashboardDeliverySlotWriteSerializer(slot, data=request.data, partial=True, context={"restaurant": request.user})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(DeliverySlotSerializer(slot).data)
+
+    def delete(self, request, pk):
+        slot = self.get_scoped_slot(request, pk)
+        if slot is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        slot.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
