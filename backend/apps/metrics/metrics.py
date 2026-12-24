@@ -325,6 +325,14 @@ RESTAURANT_COLUMNS = [
 ]
 
 
+def restaurants_by_name(qs=None):
+    """Restaurants in a machine-independent name order. Postgres ORDER BY
+    uses the OS collation (glibc's en_US ignores punctuation, macOS's
+    doesn't), so the same data would sort differently in CI and locally."""
+    qs = Restaurant.objects.all() if qs is None else qs
+    return sorted(qs, key=lambda x: (x.name.casefold(), x.id))
+
+
 def restaurant_table(period: Period) -> list[dict]:
     qs = period_orders(period)
     wa = Q(source=OrderSource.WHATSAPP)
@@ -353,7 +361,7 @@ def restaurant_table(period: Period) -> list[dict]:
     }
 
     table = []
-    for restaurant in Restaurant.objects.order_by("name").only("id", "name"):
+    for restaurant in restaurants_by_name(Restaurant.objects.only("id", "name")):
         r = rows.get(restaurant.id) or {}
         orders = r.get("orders", 0)
         row = {
@@ -583,7 +591,7 @@ def health(now: datetime | None = None) -> dict:
     release_failed = PaymentAttempt.objects.filter(outcome=PaymentAttemptOutcome.RELEASE_FAILED)
 
     onboarding = []
-    for r in Restaurant.objects.order_by("name"):
+    for r in restaurants_by_name():
         complete = bool(r.stripe_account_id) and r.stripe_charges_enabled and r.stripe_payouts_enabled and r.stripe_details_submitted
         if complete:
             continue
@@ -624,7 +632,7 @@ def satisfaction_metrics(period: Period) -> dict:
     empty = {"delivered": 0, "rated": 0, "up": 0, "reports": 0, "thumbs_up_rate": None, "coverage": None,
              "report_rate": None, "top_categories": []}
     rows = []
-    for restaurant in Restaurant.objects.order_by("name").only("id", "name"):
+    for restaurant in restaurants_by_name(Restaurant.objects.only("id", "name")):
         data = {**empty, **per.get(restaurant.id, {})}
         data["top_categories"] = [(labels.get(c, c), n) for c, n in data["top_categories"]]
         rows.append({"name": restaurant.name, **data})
