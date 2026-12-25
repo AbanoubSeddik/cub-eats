@@ -215,3 +215,79 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["saved": saved])
     }
 }
+
+#if DEBUG && canImport(ActivityKit)
+/// DEBUG builds only: lets the Live Activity / widget UI be exercised in the
+/// simulator without a backend or login. Launch with
+///   xcrun simctl launch booted com.cubeats.student -CUBDemoLiveActivity
+/// (starts a demo activity, writes a demo widget snapshot, then walks the
+/// steps placed → confirmed → out for delivery every 8 s) or
+/// -CUBDemoEnd (ends it as delivered; the widget switches to "Order again").
+enum LiveActivityDemo {
+    static func runIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard #available(iOS 16.2, *) else { return }
+        if args.contains("-CUBDemoLiveActivity") { start() }
+        if args.contains("-CUBDemoEnd") { end() }
+    }
+
+    @available(iOS 16.2, *)
+    private static func state(_ status: String, _ step: Int) -> OrderActivityContentState {
+        let now = Int(Date().timeIntervalSince1970)
+        return OrderActivityContentState(
+            status: status, step: step,
+            readyAt: step >= 1 ? now + 6 * 60 : nil,
+            etaAt: step >= 1 ? now + 14 * 60 : nil,
+            updatedAt: now
+        )
+    }
+
+    private static func writeWidget(status: String, step: Int, active: Bool) {
+        let now = Int(Date().timeIntervalSince1970)
+        let order = WidgetSnapshot.ActiveOrder(
+            orderId: 9001, orderNumber: "DEMO42", restaurantName: "Wok This Way", dropOff: "Krupp — Block A",
+            status: status, step: step, readyAt: nil, etaAt: step >= 1 ? now + 14 * 60 : nil
+        )
+        _ = WidgetStore.save(WidgetSnapshot(
+            activeOrder: active ? order : nil,
+            lastRestaurant: .init(restaurantId: 1, name: "Wok This Way"),
+            updatedAt: now
+        ))
+        WidgetCenter.shared.reloadTimelines(ofKind: SharedConfig.widgetKind)
+    }
+
+    @available(iOS 16.2, *)
+    private static func start() {
+        let attributes = OrderActivityAttributes(orderId: 9001, orderNumber: "DEMO42", restaurantName: "Wok This Way", dropOff: "Krupp — Block A")
+        let steps: [(String, Int)] = [("placed", 0), ("confirmed", 1), ("out_for_delivery", 2)]
+        Task {
+            for activity in Activity<OrderActivityAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+            guard let activity = try? Activity.request(
+                attributes: attributes, content: ActivityContent(state: state("placed", 0), staleDate: nil), pushType: nil
+            ) else {
+                NSLog("CUBDemo: Activity.request failed (Live Activities disabled?)")
+                return
+            }
+            NSLog("CUBDemo: started activity %@", activity.id)
+            writeWidget(status: "placed", step: 0, active: true)
+            for (status, step) in steps.dropFirst() {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                await activity.update(ActivityContent(state: state(status, step), staleDate: nil))
+                writeWidget(status: status, step: step, active: true)
+                NSLog("CUBDemo: updated to %@", status)
+            }
+        }
+    }
+
+    @available(iOS 16.2, *)
+    private static func end() {
+        Task {
+            for activity in Activity<OrderActivityAttributes>.activities {
+                await activity.end(ActivityContent(state: state("delivered", 3), staleDate: nil), dismissalPolicy: .default)
+            }
+            writeWidget(status: "delivered", step: 3, active: false)
+            NSLog("CUBDemo: ended")
+        }
+    }
+}
+#endif

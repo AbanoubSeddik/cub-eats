@@ -11,6 +11,9 @@ class CUBBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LiveActivityPlugin())
         DeepLinkRouter.shared.attach(self)
+        #if DEBUG && canImport(ActivityKit)
+        LiveActivityDemo.runIfRequested()
+        #endif
     }
 }
 
