@@ -8,6 +8,7 @@ import { formatEta, haversineDistanceMeters } from "../lib/geo";
 import { ArrivalEstimate } from "../components/ArrivalEstimate";
 import { useAuth } from "../context/AuthContext";
 import { ensurePushSubscription } from "../lib/push";
+import { useLiveActivity } from "../lib/liveActivity";
 import { Button, Card, Sheet, Skeleton } from "../components/ui";
 import { EmptyState } from "../components/EmptyState";
 import { IconPin } from "../components/icons";
@@ -74,6 +75,7 @@ export function OrderStatusScreen() {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [driverPosition, setDriverPosition] = useState<LatLng | null>(null);
   const permissionRequestedRef = useRef(false);
+  useLiveActivity(order); // iOS Live Activity + widget (no-op on web/Android)
 
   // The order endpoint is student-authenticated now (401 without a valid
   // session → api.ts logs out; 404 if it isn't this student's order or

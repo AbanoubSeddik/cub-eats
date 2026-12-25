@@ -19,7 +19,43 @@
 		A1C0FFEE0000000000000002 /* LiveUpdateCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000001 /* LiveUpdateCore.swift */; };
 		A1C0FFEE0000000000000004 /* LiveUpdatePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000003 /* LiveUpdatePlugin.swift */; };
 		A1C0FFEE0000000000000006 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000005 /* MainViewController.swift */; };
+		CBAA040E2ED856C210D7F4FE /* OrderActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0217235C5E176ADCF31D5D /* OrderActivityAttributes.swift */; };
+		CBE1049C0921EAFE57A41370 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8A4ABA079850838CF89A8F /* WidgetShared.swift */; };
+		CB5152F976BCC8C2E1F78141 /* LiveActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBBBB26CE9019C9AEFD11479 /* LiveActivityPlugin.swift */; };
+		CBB1D14AF56519E7941F3A6C /* CUBBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0C8EEDF619F828B7BAD4C7 /* CUBBridgeViewController.swift */; };
+		CB20F08F847BCDBE7622993B /* CUBEatsWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB078CA24571D6E360FFBB16 /* CUBEatsWidgetBundle.swift */; };
+		CBCF9054331F8A2990DC9C92 /* OrderLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC6F9BF6339494C7C4544EF /* OrderLiveActivity.swift */; };
+		CBE92CFEAF9AABA58879D1FE /* OrderWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD65CC0C6E33D60FC3C699C /* OrderWidget.swift */; };
+		CB5E49D9286F893E5438DE27 /* OrderActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0217235C5E176ADCF31D5D /* OrderActivityAttributes.swift */; };
+		CB90C5DA699C397F72A0BA55 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8A4ABA079850838CF89A8F /* WidgetShared.swift */; };
+		CB90BF9AFEC4E177527559B7 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CB166BAE5D59CC515A44A41C /* WidgetKit.framework */; };
+		CB300E39ABEA1E9082EE597F /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CB074F1F59EF8D7CA6BA5CD8 /* SwiftUI.framework */; };
+		CBAA131695590593BE7CDEA1 /* CUBEatsWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CB37B267BC466E10243889AF /* CUBEatsWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CBD799BAE6088A90139B415F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CBAC8BAA12C330271C02BB2E;
+			remoteInfo = CUBEatsWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CBE3237390AF50A2A67BE43F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				CBAA131695590593BE7CDEA1 /* CUBEatsWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -36,6 +72,19 @@
 		A1C0FFEE0000000000000003 /* LiveUpdatePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveUpdatePlugin.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000005 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		CB0217235C5E176ADCF31D5D /* OrderActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderActivityAttributes.swift; sourceTree = "<group>"; };
+		CB8A4ABA079850838CF89A8F /* WidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
+		CBBBB26CE9019C9AEFD11479 /* LiveActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityPlugin.swift; sourceTree = "<group>"; };
+		CB0C8EEDF619F828B7BAD4C7 /* CUBBridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CUBBridgeViewController.swift; sourceTree = "<group>"; };
+		CB970DF5DBD2EFE5AB621D0D /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		CB078CA24571D6E360FFBB16 /* CUBEatsWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CUBEatsWidgetBundle.swift; sourceTree = "<group>"; };
+		CBC6F9BF6339494C7C4544EF /* OrderLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderLiveActivity.swift; sourceTree = "<group>"; };
+		CBD65CC0C6E33D60FC3C699C /* OrderWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderWidget.swift; sourceTree = "<group>"; };
+		CB09313D3F2171C37508EFEC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CB775E881BFE3D08DA0C998A /* CUBEatsWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CUBEatsWidget.entitlements; sourceTree = "<group>"; };
+		CB37B267BC466E10243889AF /* CUBEatsWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CUBEatsWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CB166BAE5D59CC515A44A41C /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		CB074F1F59EF8D7CA6BA5CD8 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -47,6 +96,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CB563552C688FE6FC33373EA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB300E39ABEA1E9082EE597F /* SwiftUI.framework in Frameworks */,
+				CB90BF9AFEC4E177527559B7 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -55,6 +113,9 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				CB99740F2F6B292D4302AA3B /* Shared */,
+				CB5A8D554B4CAE7FB3D78250 /* CUBEatsWidget */,
+				CB400A26A73EF8D701FF7434 /* Frameworks */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -63,6 +124,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				CB37B267BC466E10243889AF /* CUBEatsWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,6 +138,9 @@
 				A1C0FFEE0000000000000005 /* MainViewController.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				CB0C8EEDF619F828B7BAD4C7 /* CUBBridgeViewController.swift */,
+				CBBBB26CE9019C9AEFD11479 /* LiveActivityPlugin.swift */,
+				CB970DF5DBD2EFE5AB621D0D /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -84,6 +149,36 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		CB99740F2F6B292D4302AA3B /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				CB0217235C5E176ADCF31D5D /* OrderActivityAttributes.swift */,
+				CB8A4ABA079850838CF89A8F /* WidgetShared.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		CB5A8D554B4CAE7FB3D78250 /* CUBEatsWidget */ = {
+			isa = PBXGroup;
+			children = (
+				CB078CA24571D6E360FFBB16 /* CUBEatsWidgetBundle.swift */,
+				CBC6F9BF6339494C7C4544EF /* OrderLiveActivity.swift */,
+				CBD65CC0C6E33D60FC3C699C /* OrderWidget.swift */,
+				CB09313D3F2171C37508EFEC /* Info.plist */,
+				CB775E881BFE3D08DA0C998A /* CUBEatsWidget.entitlements */,
+			);
+			path = CUBEatsWidget;
+			sourceTree = "<group>";
+		};
+		CB400A26A73EF8D701FF7434 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				CB166BAE5D59CC515A44A41C /* WidgetKit.framework */,
+				CB074F1F59EF8D7CA6BA5CD8 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -96,10 +191,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				CBE3237390AF50A2A67BE43F /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CBE9FAD0C6CD43534327C0AF /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -108,6 +205,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		CBAC8BAA12C330271C02BB2E /* CUBEatsWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CBB0CC5A19BC2A2B30719E66 /* Build configuration list for PBXNativeTarget "CUBEatsWidgetExtension" */;
+			buildPhases = (
+				CB43047C03A05123C157D0F2 /* Sources */,
+				CB563552C688FE6FC33373EA /* Frameworks */,
+				CBE58F1D2CA4F145AF006F2D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CUBEatsWidgetExtension;
+			productName = CUBEatsWidgetExtension;
+			productReference = CB37B267BC466E10243889AF /* CUBEatsWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -122,6 +236,9 @@
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
 						ProvisioningStyle = Automatic;
+					};
+					CBAC8BAA12C330271C02BB2E = {
+						CreatedOnToolsVersion = 15.0;
 					};
 				};
 			};
@@ -142,6 +259,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				CBAC8BAA12C330271C02BB2E /* CUBEatsWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -160,6 +278,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CBE58F1D2CA4F145AF006F2D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -172,10 +297,34 @@
 				A1C0FFEE0000000000000002 /* LiveUpdateCore.swift in Sources */,
 				A1C0FFEE0000000000000004 /* LiveUpdatePlugin.swift in Sources */,
 				A1C0FFEE0000000000000006 /* MainViewController.swift in Sources */,
+				CB5152F976BCC8C2E1F78141 /* LiveActivityPlugin.swift in Sources */,
+				CBB1D14AF56519E7941F3A6C /* CUBBridgeViewController.swift in Sources */,
+				CBAA040E2ED856C210D7F4FE /* OrderActivityAttributes.swift in Sources */,
+				CBE1049C0921EAFE57A41370 /* WidgetShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB43047C03A05123C157D0F2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB20F08F847BCDBE7622993B /* CUBEatsWidgetBundle.swift in Sources */,
+				CBCF9054331F8A2990DC9C92 /* OrderLiveActivity.swift in Sources */,
+				CBE92CFEAF9AABA58879D1FE /* OrderWidget.swift in Sources */,
+				CB5E49D9286F893E5438DE27 /* OrderActivityAttributes.swift in Sources */,
+				CB90C5DA699C397F72A0BA55 /* WidgetShared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		CBE9FAD0C6CD43534327C0AF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CBAC8BAA12C330271C02BB2E /* CUBEatsWidgetExtension */;
+			targetProxy = CBD799BAE6088A90139B415F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -311,6 +460,7 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -333,6 +483,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -345,6 +496,56 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.cubeats.student;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		CB2539B21F1450F066B08C4D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CUBEatsWidget/CUBEatsWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CUBEatsWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cubeats.student.CUBEatsWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CBA54D1F0EAA9C0DA30C89BD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CUBEatsWidget/CUBEatsWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CUBEatsWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cubeats.student.CUBEatsWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -367,6 +568,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CBB0CC5A19BC2A2B30719E66 /* Build configuration list for PBXNativeTarget "CUBEatsWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CB2539B21F1450F066B08C4D /* Debug */,
+				CBA54D1F0EAA9C0DA30C89BD /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
