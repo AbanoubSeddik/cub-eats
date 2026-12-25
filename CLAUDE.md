@@ -500,79 +500,131 @@ redesign is split into bounded slices rather than one uncontrolled task:
   - Committed `fe2572d`, isolated cleanly from the still-uncommitted bug-fixing-pass changes despite
     both touching `orders/views.py`/`orders/urls.py`.
 
+- **Slice G (done): "Kitchen Ticket" redesign of the student app** — replaces the Short Walk
+  visual language (new palette/type/shape/motion, legacy token aliases kept), adds a bottom tab
+  dock and the Home/menu/cart/tracking/orders/login features listed in "Design system — Kitchen
+  Ticket" below. Frontend only.
+
 **Bug-fixing pass — committed as `b01a874`** (CartContext fix, WebSocket reconnect, CampusMap NaN
 fix, TS strict mode, 3 backend error-handling fixes incl. the security-relevant malformed-token
 crash). Working tree is now fully clean — every prior slice (A through F) and this pass are all
 committed.
 
-## Design system — "The Short Walk"
+## Design system — "Kitchen Ticket" (student app; supersedes "The Short Walk")
 
-**Concept.** Everything in this product is structurally about short, known distances between fixed
-points — four colleges, a dozen-odd drop points, a handful of restaurants, all within a few hundred
-meters (this is *why* the product exists — Wolt/Uber Eats need citywide density, this campus is
-small enough that a person can just walk it). So the UI reads as a system of fixed points and short,
-legible routes between them, mirroring the real Leaflet map already at the core of the app. An order
-isn't an abstract state machine; it's a short walk from a kitchen to a named spot a student stands
-near every day. Status progression is a route filling in, not steps ticking off. Mobility Blue is
-reserved specifically for motion/routes (live tracking, the map, "in transit") — never static chrome
-— so when it appears, it means something is actually moving. This supersedes any earlier generic
-"Apple x Awwwards" reference brief; it's grounded in this product specifically, not adapted from
-unrelated references.
+**"The Short Walk" (Navy/Mobility Blue, route-on-a-map concept) was superseded** at the founder's
+request ("simple, minimalistic but cool and attractive — not the boring minimal"). Older entries in
+this file that mention Navy, Mobility Blue, Healthy Green etc. describe that system; those names
+still exist as **legacy aliases** (below), so old code and the restaurant dashboard/driver app are
+unaffected. The restaurant dashboard and driver app were **not** restyled — they still use the
+Short Walk tokens.
 
-**Typography (decided and built, see Visual redesign Slice A below).** Single variable grotesk:
-Inter, self-hosted. Defined scale: Display (order number, confirmation), Title (screen headers),
-Body, Label (small, uppercase, tracked), Price (tabular-nums, distinct weight), Status (small, bold,
-semantic-colored). Order numbers and prices carry `font-variant-numeric: tabular-nums`.
+**Concept.** The UI borrows from the physical things a takeaway order already is: the numbered
+**kitchen ticket** (dark, perforated, stamped — the tracking screen, order cards, confirmation), the
+**menu board** (big, tight Inter headlines), and the **sticker on the bag** (butter-yellow deal
+stickers, cart counts, the "Sent!" stamp). Paper and ink, one electric signal colour, and one
+sticker colour. Everything is CSS (gradients, masks, transforms) — no blur, no images, no extra
+fonts — so it stays fast on a mid-range Android on dorm Wi-Fi.
 
-**Color usage rules** (tokens per the section below):
+**Tokens** (`frontend/student-app/src/index.css`, `@theme static`; `.dark` overrides):
 
-- Navy `#00204D` — dominant base: primary text, headers
-- Mobility Blue `#00B2FF` — reserved for the primary CTA per screen and anything genuinely "in
-  motion" (map elements, live-tracking accents, WS-connection indicator). Must NOT appear on
-  generic links, static badges, or hover states.
-- Healthy Green `#00D19E` — `confirmed`/`out_for_delivery` only
-- Diversity Red `#EB1700` — `refused` + destructive actions only
-- Shiny Yellow `#FFC700` — `placed`/pending only
-- Graphene `#141414` / Light Grey `#F9F9F9` / White — text-on-light, app background, card surfaces
-- College colors stay quarantined to the location-picker/map/drop-off-badge context only — never
-  app-wide. Known collision risk: Mercator's blue (`#1E63C4`) is close to Mobility Blue; a Mercator
-  marker and a "your order is moving" accent must stay visually distinguishable.
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `paper` | `#F4F1EA` | `#0E0D13` | app background |
+| `surface` / `sunken` | `#FFF` / `#EBE7DD` | `#1A1922` / `#24222D` | cards, sheets / inputs, chips, skeletons |
+| `ink` | `#17151E` | `#F3F1EA` | text |
+| `ticket` / `on-ticket` | `#17151E` / `#F7F5EF` | `#2A2738` / same | the dark ticket surfaces |
+| `ink-solid` | `#17151E` | `#433C63` | dark fill under white text (selected chips) |
+| `signal` / `signal-ink` / `signal-soft` | `#5B3DF5` / `#4A2EE0` / `#EBE6FF` | `#6C55FF` / `#A99CFF` / `#2A2450` | fill / as text / tinted well |
+| `sticker` | `#FFD23F` (always ink text) | same | deals, counts, stamps, route fill |
+| `ok`, `wait` (+`wait-fill`), `bad` (+`-soft`) | `#0F8A47`, `#9A5B00`, `#C4321F` | `#4FD18B`, `#FFC15A`, `#FF8A7A` | order state only |
 
-**Layout.** Single-column mobile grid, 8px base spacing unit, 16-20px content margin, consistent
-section rhythm between stacked cards.
+- **Colour rules.** `signal` = the one thing to tap next on a screen (primary button, cart bar,
+  Track) and anything live/moving (driver marker, out-for-delivery panel, add-to-cart token). Per-row
+  add buttons use the quiet `signal-soft` tint so a long menu isn't a column of loud buttons; the
+  active tab is a light tint on the dark dock, not signal. `sticker` is for deals/counts/stamps and
+  the tracking route fill. `ok`/`wait`/`bad` are for order state (and destructive actions for `bad`)
+  only. College colours stay quarantined to drop-off/map contexts. All text tokens are AA on paper
+  and surface in both themes.
+- **Legacy aliases:** `navy`→`ink`, `navy-solid`→`ink-solid`, `light-grey`→`paper`,
+  `mobility-blue`→`signal`, `healthy-green`→`ok`, `diversity-red`→`bad`, `shiny-yellow`→`wait-fill`.
+  New code should use the new names.
+- **Type.** Inter only, self-hosted with its **optical-size axis**
+  (`@fontsource-variable/inter/opsz.css`, same package, +24 KB). Fixed a long-standing bug: the CSS
+  asked for `"InterVariable"`, which never matched the package's `'Inter Variable'` @font-face, so the
+  self-hosted font had never actually been used. Scale (`@utility`): `text-hero` 34/800/−0.04em
+  (home greeting, login), `text-display` 36/800 tabular (order numbers), `text-title` 24/750,
+  `text-headline` 18/650, `text-body`, `text-label` 13/600 **sentence case** (the old uppercase
+  tracked eyebrow is gone), `text-price` tabular, `text-status`. Inter `cv11`/`ss01` features on.
+- **Shape.** Varied by role: 22px cards (`rounded-card`), 16px tiles/thumbnails, 14px inputs, full
+  pills for buttons/chips, 28px sheets. Lists are one card with hairline dividers (menu, cart,
+  search results), not a stack of cards. Shadows: `shadow-card`, `shadow-lift` (dock, tickets),
+  `shadow-signal` (signal buttons).
+- **Motion** (tokens `--ease-out`, `--ease-spring`; `animate-pop|rise|tick|stamp|live|shimmer`):
+  120ms press scale (`pressable` utility), 200ms state, 320ms entrances. Spring overshoot only on
+  things the user just caused (add → stepper, quantity tick, cart-count pop, ticket stamp). The add
+  token arcs into the Cart tab (`lib/flyToCart.ts`). `prefers-reduced-motion: reduce` collapses all
+  animations/transitions to 1ms and stops loops (verified: live dot `animation-duration: 0.001s`,
+  one iteration); flyToCart and smooth scrolling are skipped in JS too.
+- **Accessibility.** One `:focus-visible` ring (box-shadow, follows radius). Every control ≥ 44px
+  (audited with a DOM script on home, menu, cart, tracking, history, checkout, profile). Logical
+  properties (`ms/me/ps/pe/start/end`, `rtl:` variants on chevrons and the route fill); checked with
+  `dir="rtl"` forced (the student app has no RTL language yet). No nested link/button in new code.
+- **Haptics.** `lib/haptics.ts` — `navigator.vibrate` with four short patterns (tap, select,
+  success, warning); no-op on iOS/desktop and under reduced motion. Used on add-to-cart, chips/tabs,
+  stepper, swipe-remove, pull-to-refresh, order confirmation and live status changes.
 
-**Shape language** (varied by role, not "everything is a rounded card"; decided and built, see
-Visual redesign Slices A/B below — currently live on 8 of the app's screens, not yet the location
-picker): full-pill buttons; restaurant/menu cards get real elevation (shadow), not border-only;
-inputs get a smaller radius than buttons; modals become real bottom sheets with a drag handle and
-slide-up transition; status chips (pill, small, semantic-colored) built as `StatusChip`; menu rows
-flatten to hairline dividers once a list is long, to avoid card fatigue (not yet done — still
-individual cards everywhere a list appears).
+**Components** (`src/components/`): `ui/` Button (`primary|secondary|ink|ghost|danger`,
+`lg|md|sm`, `className`), Card (`tone: raised|flat|ink`), Input (sunken well), Badge/StatusChip
+(dot + translucent tint; labels Waiting/Cooking/On the way/Delivered/Declined/Cancelled/Timed out),
+Sheet (Escape closes, focus moves in), Switch (signal when on), **Chip**, **Skeleton**. Plus
+`icons.tsx` (inline line icons), `QuantityStepper` (add "+" that morphs into an ink stepper),
+`EmptyState` (line drawing + sticker dot + action), `PullIndicator`, `RestaurantCover`.
 
-**Motion.** Quick and low-ceremony (150-220ms, ease-out) — deliberately not cinematic, since long
-transitions fight the "faster than WhatsApp" mandate. Status changes animate as a route/line filling
-in, not a circle popping. Add-to-cart gives a brief (300-400ms) "item moves toward the cart icon"
-micro-interaction instead of a static toast. `out_for_delivery` gets real visual weight (larger,
-full-width banner) since it's the one moment a student needs to physically act — plus a system
-notification via the existing service worker if the tab isn't focused.
+**Imagery.** Real photos win (`image_url`). The fallback (`lib/identity.ts` `restaurantArt()`) is a
+generated "label": name-hashed hue (kept clear of the signal violet), a plate circle, a diagonal
+stripe band and a huge cropped two-letter monogram — all CSS gradients.
 
-**Three signature interactions:**
+**Layout / navigation.** Header: lowercase "cub•eats" wordmark (forced LTR), drop-off chip, theme
+toggle. A floating **bottom tab dock** (Eat / Orders / Cart / You; `#cart-icon` lives on the Cart
+tab) shows on `/restaurants`, `/restaurants/:id`, `/history`, `/cart`, `/profile`, `/stats`,
+`/settings` and is hidden in focused flows (checkout, drop-off, tracking, group, share links).
+`Layout` sets `--dock-space`; fixed bottom bars sit at `calc(var(--dock-space) + …)`.
 
-1. Route-fill status progression on the tracking screen (low cost — CSS/SVG stroke-dashoffset)
-2. Add-to-cart "short hop" — item visually moves toward the cart icon (low-moderate cost)
-3. `out_for_delivery` high-attention takeover — full-width banner + system notification (moderate
-   cost — needs a sensibly-timed notification-permission prompt, not requested on first load)
+**Screen features added with the redesign** (frontend only, no new endpoints):
+- **Home** (`RestaurantsScreen`): time-of-day greeting with the student's name
+  (`GET /api/students/me/`), a **live-order pill** (newest placed/confirmed/out-for-delivery order
+  from the history endpoint → Track), **your usual** as a ticket card, **instant search** across all
+  restaurants, dishes and combos (accent-insensitive, client-side over menus fetched in parallel by
+  `hooks/useAllMenus.ts` and cached for 5 min per session), **filter chips** (All, Open now, Deals,
+  plus the top dish categories once menus carry `category`), skeletons, empty states,
+  **pull-to-refresh** (`hooks/usePullToRefresh.ts`; the browser's own is disabled by
+  `overscroll-behavior-y: none`). A dish result links to `/restaurants/:id?dish=<id>`, which scrolls
+  to and flashes that dish.
+- **Menu**: title panel overlapping the hero, deal sticker banner, category sections with
+  descriptions (optional `category`/`description`/`sort_order` on `MenuItem`; one untitled section
+  when absent), sticky section-jump chips, combos as ticket rows, floating cart bar with total.
+- **Cart**: one divided list with quiet steppers and note chips, a receipt card (food, deal, fee,
+  total).
+- **Tracking**: the ticket — order number, a headline per state ("Sent to the kitchen", "Cooking
+  now", "On its way to you", "Delivered. Enjoy!") with a stamp that lands on each change, a
+  Live/Connecting indicator, and the yellow route fill; signal out-for-delivery panel above the
+  map; refused/cancelled/expired render as a **voided ticket** (struck-through number + stamp).
+  `DeliveredBanner.tsx` was removed (the ticket says it).
+- **Orders**: "In progress" (dark tickets with Track) vs "Past orders" (Reorder).
+- **Login**: a "front door" hero (stacked ticket/sticker shapes, "Food from town, to your block.").
+- **Confirmation**: the ticket gets a "Sent!" stamp (the one earned celebration).
 
-**Deliberately NOT borrowed from Apple/Awwwards-style references:** no cinematic splash/hero
-moments or long staggered entrances; no scroll-jacking/parallax/scroll-triggered reveals; no
-onboarding carousel (zero-onboarding is the whole pitch); no artificially-paced loading choreography
-(today's plain "Loading…" is honest and fast — must not regress); no hidden-affordance
-gestures (this audience is mixed-literacy, occasional users — every primary action stays
-tap-visible); no glassmorphism/heavy blur (must run smoothly on a mid-range Android on dorm wifi);
-no hover-driven patterns (100% mobile flow); no celebratory animation on every micro-success (one
-earned confirmation beat after payment, not confetti on every add-to-cart). Governing constraint:
-**must stay faster and clearer than posting in a WhatsApp group** — craft level is borrowed from the
-references, pacing and behavior are not.
+**Still true from the old brief:** no splash/onboarding carousel, no scroll-jacking/parallax, no
+glassmorphism/heavy blur, no hover-only affordances (hover styles are `@media (hover: hover)` only),
+every primary action is a visible tap target (swipe gestures are shortcuts with a hint line), and it
+must stay faster and clearer than posting in a WhatsApp group. Easter eggs are explicitly not built
+yet (founder: later).
+
+**Not restyled beyond the tokens:** checkout's internals (`CheckoutScreen`, `PaymentStep`,
+`StepProgress`, `DeliveryTimePicker`), `GroupScreen`, `LocationPickerScreen`/`CampusMap`, `Stats`,
+`Profile`, `Settings`, `OrderFeedbackPanel` — they pick up the new palette, type and shapes through
+the aliases and shared primitives; a dedicated pass on each is a follow-up.
 
 ## Known frontend gaps (from the repository audit — address alongside or before visual redesign)
 
@@ -733,9 +785,8 @@ gradient identity system when no image is set (some restaurants/items may still 
   delivery-ETA (nothing in the data model grounds a real one, and a fake number would contradict the
   project's own anti-artificial-signal stance) and deliberately did NOT touch the Navy/Mobility Blue
   color system, judging that real photography delivers "brighter" on its own.
-- Minor housekeeping left for later: `RestaurantAvatar.tsx` and `lib/identity.ts` still carry stale
-  docstring references to the old "no AI/stock photos" policy — harmless, worth a cleanup pass next
-  time either file is touched for something else.
+- ~~Stale "no AI/stock photos" docstrings in `RestaurantAvatar.tsx` / `lib/identity.ts`~~ — cleaned
+  up in the Kitchen Ticket redesign (both files rewritten).
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 
