@@ -7,6 +7,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.core.privacy import clear_driver_position_if_idle
+from apps.liveactivities import services as live_activities
 from apps.payments import stripe_client
 from apps.payments.models import PaymentAttempt, PaymentAttemptOutcome
 from apps.restaurants.models import Bundle, Driver
@@ -397,6 +398,7 @@ def _apply_transition(*, order_id, to_status, actor, reason, prep_minutes=None):
     # Deferred to on_commit so a later rollback in this transaction can never
     # cause a client to be notified of a status change that didn't happen.
     transaction.on_commit(lambda order=order: realtime.notify_status_changed(order))
+    live_activities.schedule_order_update(order)  # iOS Live Activity push (after commit, best-effort)
 
     if to_status == OrderStatus.OUT_FOR_DELIVERY:
         # Real server-sent push, not the WS-driven local showNotification()
@@ -883,6 +885,7 @@ def adjust_ready_time(*, order_id, restaurant, action, delay_minutes=10, actor=O
         )
 
         transaction.on_commit(lambda order=order: realtime.notify_eta_changed(order))
+        live_activities.schedule_order_update(order, reason="eta")  # iOS Live Activity push
         if notify_student:
             transaction.on_commit(lambda order=order: _push_ready_time(order))
     return order

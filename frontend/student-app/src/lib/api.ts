@@ -21,6 +21,7 @@ import type {
   StudentStats,
 } from "./types";
 import type { MyFeedbackIndex, MyRating, OrderFeedback, ProblemReportView, RatingValue } from "./feedback";
+import type { LiveActivitySnapshot } from "./liveActivityCore";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
@@ -274,6 +275,16 @@ export const api = {
   // attempt — never reused across reconnects.
   getOrderWsTicket: (token: string, orderId: number) =>
     request<WsTicket>(`/api/ws-tickets/orders/${orderId}/`, { method: "POST", headers: authHeader(token) }),
+  // iOS Live Activity (apps/liveactivities; lib/liveActivity.ts) — same
+  // visibility rule as getOrder.
+  getLiveActivity: (token: string, orderId: number) =>
+    request<LiveActivitySnapshot>(`/api/live-activities/orders/${orderId}/`, { headers: authHeader(token) }),
+  registerLiveActivityToken: (token: string, orderId: number, pushToken: string) =>
+    request<void>(`/api/live-activities/orders/${orderId}/token/`, {
+      method: "POST",
+      body: JSON.stringify({ token: pushToken }),
+      headers: authHeader(token),
+    }),
   getGroupWsTicket: (token: string, code: string) =>
     request<WsTicket>(`/api/ws-tickets/groups/${encodeURIComponent(code)}/`, { method: "POST", headers: authHeader(token) }),
 
