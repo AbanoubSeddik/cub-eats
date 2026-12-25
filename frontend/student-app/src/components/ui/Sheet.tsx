@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 interface SheetProps {
   open: boolean;
@@ -7,16 +7,14 @@ interface SheetProps {
   children: ReactNode;
 }
 
-const TRANSITION_MS = 220;
+const TRANSITION_MS = 260;
 
-// Real bottom sheet: backdrop fade + slide-up, with a visual drag-handle
-// affordance (not a functional swipe-to-dismiss gesture — that's a
-// reasonable future addition, not required here). Meant to eventually
-// replace the fixed-inset-0, non-animated modal in RestaurantMenuScreen —
-// not wired in yet, this slice only builds it.
+// Bottom sheet: backdrop fade + slide-up on the shared ease-out curve,
+// drag-handle affordance, Escape closes, focus moves into the sheet.
 export function Sheet({ open, onClose, title, children }: SheetProps) {
   const [mounted, setMounted] = useState(open);
   const [entered, setEntered] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -29,28 +27,43 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
     return () => clearTimeout(timeout);
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (entered) panelRef.current?.focus({ preventScroll: true });
+  }, [entered]);
+
   if (!mounted) return null;
 
   return (
-    <div className="fixed inset-0 z-40">
+    <div className="fixed inset-0 z-50">
       <div
         onClick={onClose}
-        className={`absolute inset-0 bg-graphene/40 transition-opacity ease-out ${entered ? "opacity-100" : "opacity-0"}`}
+        className={`absolute inset-0 bg-graphene/55 transition-opacity ${entered ? "opacity-100" : "opacity-0"}`}
         style={{ transitionDuration: `${TRANSITION_MS}ms` }}
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        className={`absolute inset-x-0 bottom-0 rounded-t-sheet bg-surface shadow-sheet transition-transform ease-out ${entered ? "translate-y-0" : "translate-y-full"}`}
-        style={{ transitionDuration: `${TRANSITION_MS}ms` }}
+        aria-label={title}
+        className={`absolute inset-x-0 bottom-0 mx-auto max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-sheet bg-surface shadow-sheet transition-transform focus:outline-none ${
+          entered ? "translate-y-0" : "translate-y-full"
+        }`}
+        style={{ transitionDuration: `${TRANSITION_MS}ms`, transitionTimingFunction: "var(--ease-out)" }}
       >
-        <div className="flex justify-center pt-2.5 pb-1">
-          <div className="h-1.5 w-10 rounded-full bg-navy/15" />
+        <div className="flex justify-center pt-3 pb-1">
+          <div className="h-1.5 w-11 rounded-full bg-ink/15" />
         </div>
-        {title && <h2 className="text-title text-navy px-page pt-2">{title}</h2>}
-        {/* Sheet content sits flush with the bottom of the viewport (no
-            further chrome below it), so it needs the same home-indicator
-            clearance as the fixed bars above. */}
+        {title && <h2 className="text-title text-ink px-page pt-2">{title}</h2>}
         <div className="px-page pt-3" style={{ paddingBottom: "max(var(--spacing-page), env(safe-area-inset-bottom))" }}>
           {children}
         </div>

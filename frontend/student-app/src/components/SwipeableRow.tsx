@@ -7,6 +7,8 @@ interface SwipeableRowProps {
   actionLabel: ReactNode;
   onTrigger: (rowElement: HTMLElement) => void;
   disabled?: boolean;
+  /** Row lives inside a divided list (no own rounded corners). */
+  flat?: boolean;
   children: ReactNode;
 }
 
@@ -27,7 +29,7 @@ const AXIS_LOCK_THRESHOLD = 8; // px of movement before committing to an axis
  * bails out on any early vertical intent, as a second line of defense
  * before the JS drag has visibly started.
  */
-export function SwipeableRow({ direction, actionColor, actionLabel, onTrigger, disabled, children }: SwipeableRowProps) {
+export function SwipeableRow({ direction, actionColor, actionLabel, onTrigger, disabled, flat, children }: SwipeableRowProps) {
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -77,8 +79,8 @@ export function SwipeableRow({ direction, actionColor, actionLabel, onTrigger, d
       {/* Reveal layer — only actually visible once dragX moves the row off
           it, so it never shows through on a plain tap. */}
       <div
-        className="absolute inset-0 rounded-card flex items-center px-5 text-white font-semibold text-sm"
-        style={{ backgroundColor: actionColor, justifyContent: direction === "right" ? "flex-start" : "flex-end" }}
+        className={`absolute inset-0 ${flat ? "" : "rounded-card"} flex items-center px-5 text-white font-semibold text-sm`}
+        style={{ opacity: dragX !== 0 ? 1 : 0, backgroundColor: actionColor, justifyContent: direction === "right" ? "flex-start" : "flex-end" }}
         aria-hidden="true"
       >
         {actionLabel}
@@ -91,7 +93,7 @@ export function SwipeableRow({ direction, actionColor, actionLabel, onTrigger, d
         onPointerCancel={endDrag}
         style={{
           transform: `translateX(${dragX}px)`,
-          transition: dragging ? "none" : "transform 200ms ease-out",
+          transition: dragging ? "none" : "transform 280ms var(--ease-spring)",
           touchAction: "pan-y",
         }}
       >

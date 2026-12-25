@@ -111,7 +111,7 @@ export function ProfileScreen() {
             ) : (
               <div className="flex items-center justify-between">
                 <p className="text-base text-navy">{profile.name ?? "Not set"}</p>
-                <button onClick={startEditingName} className="text-sm text-mobility-blue font-medium">
+                <button onClick={startEditingName} className="min-h-11 min-w-11 px-2 -me-2 text-sm text-signal-ink font-semibold">
                   {profile.name ? "Edit" : "Add"}
                 </button>
               </div>

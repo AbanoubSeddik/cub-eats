@@ -5,3 +5,5 @@ export { Badge } from "./Badge";
 export { StatusChip, type OrderStatusValue } from "./StatusChip";
 export { Sheet } from "./Sheet";
 export { Switch } from "./Switch";
+export { Skeleton } from "./Skeleton";
+export { Chip } from "./Chip";

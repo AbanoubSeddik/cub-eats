@@ -1,47 +1,61 @@
-/** Signature interaction #2 (CLAUDE.md): add-to-cart "short hop" — a small
- * dot flies from the tapped button toward the cart icon in the header,
- * replacing the previous instant/silent state change. Imperative DOM (not
- * React state) on purpose: this is a transient, fire-and-forget visual
- * effect with no bearing on render output, so it doesn't belong in
- * component state. Mobility Blue is the correct color here — this is
- * genuinely "in motion", the one case the color rules call out by name.
+import { haptic } from "./haptics";
+
+/** Add-to-cart micro-interaction: a small signal-coloured "+1" token arcs
+ * from the tapped control into the Cart tab (#cart-icon in Layout's dock),
+ * where the count sticker then pops. Imperative DOM on purpose — a
+ * fire-and-forget visual with no bearing on render output.
  *
- * Targets the cart icon via a fixed DOM id (Layout.tsx) rather than prop/
- * context plumbing across component trees — the simplest thing that works
- * for a single well-known target.
- */
+ * The arc comes from animating X and Y on two nested elements with
+ * different easings (X linear-ish, Y ease-in), which reads as a throw
+ * rather than a straight slide. Skipped entirely under reduced motion
+ * (the count sticker still updates). */
 export function flyToCart(fromEl: HTMLElement) {
+  haptic("tap");
   const cartEl = document.getElementById("cart-icon");
   if (!cartEl) return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
   const fromRect = fromEl.getBoundingClientRect();
   const toRect = cartEl.getBoundingClientRect();
+  const size = 26;
+  const startX = fromRect.left + fromRect.width / 2 - size / 2;
+  const startY = fromRect.top + fromRect.height / 2 - size / 2;
+  const dx = toRect.left + toRect.width / 2 - size / 2 - startX;
+  const dy = toRect.top + toRect.height / 2 - size / 2 - startY;
+  const duration = 520;
 
-  const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
-  const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2);
-
-  const dot = document.createElement("div");
-  const size = 14;
-  Object.assign(dot.style, {
+  const outer = document.createElement("div");
+  Object.assign(outer.style, {
     position: "fixed",
-    left: `${fromRect.left + fromRect.width / 2 - size / 2}px`,
-    top: `${fromRect.top + fromRect.height / 2 - size / 2}px`,
+    left: `${startX}px`,
+    top: `${startY}px`,
+    zIndex: "100",
+    pointerEvents: "none",
+    transition: `transform ${duration}ms cubic-bezier(0.3, 0, 0.7, 1)`,
+  });
+  const token = document.createElement("div");
+  token.textContent = "+1";
+  Object.assign(token.style, {
     width: `${size}px`,
     height: `${size}px`,
     borderRadius: "9999px",
-    backgroundColor: "var(--color-mobility-blue)",
-    zIndex: "100",
-    pointerEvents: "none",
-    transition: "transform 360ms cubic-bezier(0.3, 0, 0.6, 1), opacity 360ms ease-in",
-    transform: "translate(0, 0) scale(1)",
-    opacity: "1",
+    backgroundColor: "var(--color-signal)",
+    color: "#fff",
+    font: "700 11px/26px var(--font-sans)",
+    textAlign: "center",
+    boxShadow: "var(--shadow-signal)",
+    transition: `transform ${duration}ms cubic-bezier(0.55, -0.35, 0.8, 0.6), opacity 160ms ease-in ${duration - 160}ms`,
   });
-  document.body.appendChild(dot);
+  outer.appendChild(token);
+  document.body.appendChild(outer);
 
   requestAnimationFrame(() => {
-    dot.style.transform = `translate(${dx}px, ${dy}px) scale(0.25)`;
-    dot.style.opacity = "0";
+    requestAnimationFrame(() => {
+      outer.style.transform = `translateX(${dx}px)`;
+      token.style.transform = `translateY(${dy}px) scale(0.55)`;
+      token.style.opacity = "0";
+    });
   });
 
-  setTimeout(() => dot.remove(), 400);
+  setTimeout(() => outer.remove(), duration + 60);
 }
