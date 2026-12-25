@@ -161,13 +161,13 @@ export function CartScreen() {
                   ) : line.notes ? (
                     <button
                       onClick={() => startEditingNote(lineId, line.notes)}
-                      className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-sticker/45 px-3 text-sm text-ink text-start"
+                      className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-sticker/45 px-3 text-sm text-ink text-start"
                     >
                       <span className="italic">&ldquo;{line.notes}&rdquo;</span>
                       <span className="font-semibold underline underline-offset-2">Edit</span>
                     </button>
                   ) : (
-                    <button onClick={() => startEditingNote(lineId, "")} className="mt-1 min-h-9 text-sm font-semibold text-ink/60">
+                    <button onClick={() => startEditingNote(lineId, "")} className="mt-1 min-h-11 text-sm font-semibold text-ink/60">
                       + Add a note
                     </button>
                   ))}
@@ -227,7 +227,7 @@ export function CartScreen() {
       {auth && (
         <div className="mt-4 flex items-center justify-between text-xs text-ink/50">
           <span>Logged in as {auth.phoneNumber}</span>
-          <button onClick={logout} className="min-h-9 px-2 font-semibold text-ink/70">
+          <button onClick={logout} className="min-h-11 px-2 font-semibold text-ink/70">
             Log out
           </button>
         </div>

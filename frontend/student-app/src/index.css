@@ -56,7 +56,7 @@
   --color-surface: #ffffff;
   --color-sunken: #ebe7dd; /* inset wells: search field, chips, skeletons */
   --color-ink: #17151e;
-  --color-ink-solid: #17151e; /* never flips — for fills under light text */
+  --color-ink-solid: #17151e; /* dark fill under light text (selected chips) */
   --color-on-ink: #f7f5ef;
   --color-ticket: #17151e; /* the dark "kitchen ticket" surface */
   --color-on-ticket: #f7f5ef;
@@ -128,6 +128,10 @@
   --color-ink: #f3f1ea;
   --color-on-ink: #17151e;
   --color-ticket: #2a2738;
+  /* Still a dark fill under white text, but lifted off the dark surface so
+   * a "selected" chip stays visible (white on it is 11:1). */
+  --color-ink-solid: #433c63;
+  --color-navy-solid: var(--color-ink-solid);
   --color-signal: #6c55ff; /* white text 4.8:1 */
   --color-signal-ink: #a99cff;
   --color-signal-soft: #2a2450;

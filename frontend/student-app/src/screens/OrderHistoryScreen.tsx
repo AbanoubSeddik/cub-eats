@@ -134,10 +134,11 @@ export function OrderHistoryScreen() {
       </ul>
 
       {live ? (
-        <Link to={`/orders/${order.id}`}>
-          <Button variant="primary" fullWidth>
-            Track order
-          </Button>
+        <Link
+          to={`/orders/${order.id}`}
+          className="pressable flex min-h-12 w-full items-center justify-center rounded-full bg-signal text-on-signal font-semibold shadow-signal"
+        >
+          Track order
         </Link>
       ) : (
         <>

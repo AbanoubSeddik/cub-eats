@@ -207,8 +207,11 @@ export function OrderStatusScreen() {
           title="Couldn't load this order"
           body={error}
           action={
-            <Link to="/history">
-              <Button variant="secondary">See your orders</Button>
+            <Link
+              to="/history"
+              className="pressable inline-flex min-h-12 items-center rounded-full bg-surface px-6 font-semibold text-ink shadow-card"
+            >
+              See your orders
             </Link>
           }
         />
@@ -466,10 +469,11 @@ function VoidTicket({ order, stamp, title, children }: { order: Order; stamp: st
         </div>
       </section>
       <div className="mt-5">
-        <Link to="/restaurants">
-          <Button variant="primary" size="lg" fullWidth>
-            Place a new order
-          </Button>
+        <Link
+          to="/restaurants"
+          className="pressable flex min-h-14 w-full items-center justify-center rounded-full bg-signal text-on-signal text-[1.0625rem] font-semibold shadow-signal"
+        >
+          Place a new order
         </Link>
       </div>
     </div>

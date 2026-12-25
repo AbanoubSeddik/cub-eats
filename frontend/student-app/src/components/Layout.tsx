@@ -40,7 +40,7 @@ export function Layout() {
         }`}
       >
         <div className="mx-auto max-w-2xl flex items-center gap-2 px-page h-16">
-          <Link to="/restaurants" className="pressable flex items-baseline gap-0.5 text-ink shrink-0" aria-label="CUB Eats home">
+          <Link to="/restaurants" dir="ltr" className="pressable flex items-baseline gap-0.5 min-h-11 py-3 text-ink shrink-0" aria-label="CUB Eats home">
             <span className="text-[1.375rem] font-black tracking-[-0.06em] leading-none">cub</span>
             <span className="h-2 w-2 rounded-full bg-signal translate-y-[-1px]" />
             <span className="text-[1.375rem] font-black tracking-[-0.06em] leading-none">eats</span>
