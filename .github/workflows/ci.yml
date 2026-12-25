@@ -74,7 +74,7 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
       - name: Tests
         run: python manage.py test
-      - name: Live-update tooling + native core cross-check (Java; Swift is skipped on Linux)
+      - name: Live-update tooling + native core cross-check (Java; Swift runs on macOS only)
         run: python -m unittest discover -s ../scripts/tests -v
       - name: pip-audit (gating)
         # Keep the ignore list in sync with scripts/security-audit.sh.

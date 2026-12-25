@@ -421,6 +421,10 @@ class NativeCrossCheck(unittest.TestCase):
         return result.stdout
 
     def test_swift_core(self):
+        # LiveUpdateCore.swift uses CryptoKit, which exists only on Apple
+        # platforms; Linux CI runners have swiftc but no CryptoKit.
+        if sys.platform != "darwin":
+            self.skipTest("Swift core needs CryptoKit (macOS only)")
         self.need("swiftc")
         binary = self.tmp / "swift-harness"
         self.run_checked(["swiftc", "-swift-version", "5", "-O", str(SWIFT_CORE), str(SWIFT_HARNESS), "-o", str(binary)])
