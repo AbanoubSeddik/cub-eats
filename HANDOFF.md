@@ -694,4 +694,20 @@ python scripts/live_update.py verify --bundles deploy/bundles/student --public-k
   compiles only against signature stubs. The pure-Java core is tested with `javac`. To-do with
   Android Studio: build, publish to an emulator over https (or allow cleartext for 127.0.0.1 in
   a debug network-security config), check download → relaunch → confirm → timeout rollback.
-- **iOS:** see the end of this section for what ran in the simulator.
+- **iOS: verified in the simulator only.** This used the iPhone 17 Pro simulator (iOS 27.3,
+  Xcode 27.3) with a Debug build and bundles served over http from 127.0.0.1 using a throwaway
+  test key. Each step behaved as designed:
+  1. The built-in bundle starts and calls notifyAppReady.
+  2. A newly published v1 downloads, is verified, and is staged.
+  3. On the next launch v1 runs as a trial and is confirmed.
+  4. A deliberately broken v2 is downloaded, then rolled back to v1 automatically about 10 s into
+     its trial. v2 is marked bad, deleted, and never downloaded again.
+  5. A later good v3 replaces v1, and v1 is cleaned up.
+  6. A bundle with one tampered file is rejected (hash mismatch) and nothing is installed.
+  7. A latest.json signed with another key is rejected before any file is fetched.
+  8. A new native build (build number bump) resets to the built-in bundle.
+
+  **Still to do on a real iPhone:**
+  - A Release build fetching from `https://api.cubeats.de/bundles/student` through Caddy.
+  - Killing the app before it confirms a bundle. The app confirms in under 0.3 s, so this was
+    only covered by unit-level state tests.

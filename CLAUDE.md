@@ -2855,5 +2855,8 @@ that a compromised bundle server can't run code in the app.
   - `npm test` in student-app runs `tests/liveUpdate.test.ts` (mocked plugin).
   - CI runs the Python tests with Java on Linux; Swift is skipped there. The prod smoke test
     checks `/bundles/` serving: 200, no-cache vs immutable, no listing, dot-dirs 404.
-- **Not verified on a device:** see HANDOFF. As of this entry, iOS was built for the simulator
-  with Xcode 27.3, and the Android glue only compiles against signature stubs (no Android SDK).
+- **Verification status:** see HANDOFF. iOS: a full OTA cycle ran in the iOS 27.3 simulator
+  (Debug build, loopback http). It covered download, verify, switch on relaunch, confirm,
+  automatic rollback of a broken bundle, rejecting a tampered or wrongly signed bundle, and the
+  reset on a new native build. It has NOT run on a physical iPhone, in a Release build, or over
+  real https/Caddy. Android has not run anywhere; the glue only compiles against signature stubs.
