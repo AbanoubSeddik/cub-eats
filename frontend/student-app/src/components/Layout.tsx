@@ -102,7 +102,7 @@ function Tab({ to, label, icon, id, matchAlso = [] }: { to: string; label: strin
       className={({ isActive }) => {
         const active = isActive || extra;
         return `pressable relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-14 rounded-full text-[0.6875rem] font-semibold transition-colors duration-200 ${
-          active ? "bg-signal text-white" : "text-on-ticket/60 [@media(hover:hover)]:hover:text-on-ticket"
+          active ? "bg-white/14 text-on-ticket" : "text-on-ticket/60 [@media(hover:hover)]:hover:text-on-ticket"
         }`;
       }}
     >

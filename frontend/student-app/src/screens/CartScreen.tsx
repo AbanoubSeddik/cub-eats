@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useCart, cartLineId } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { useDeliveryLocation } from "../context/LocationContext";
 import { api } from "../lib/api";
 import { computeDiscountCents, formatCents } from "../lib/money";
-import { Button, Card } from "../components/ui";
+import { Button } from "../components/ui";
+import { QuantityStepper } from "../components/QuantityStepper";
+import { EmptyState } from "../components/EmptyState";
+import { RestaurantAvatar } from "../components/RestaurantAvatar";
+import { haptic } from "../lib/haptics";
 import { SwipeableRow } from "../components/SwipeableRow";
 import type { ActiveDeal, PaymentConfigResponse } from "../lib/types";
 
@@ -63,21 +67,36 @@ export function CartScreen() {
 
   if (cart.lines.length === 0) {
     return (
-      <div className="px-page py-16 text-center">
-        <p className="text-navy/60 mb-4">Your cart is empty.</p>
-        <Button variant="primary" onClick={() => navigate("/restaurants")}>
-          Browse restaurants
-        </Button>
+      <div className="px-page pt-6">
+        <EmptyState
+          title="Your cart is empty"
+          body="Add something tasty and it'll show up here."
+          action={
+            <Button variant="primary" onClick={() => navigate("/restaurants")}>
+              Find something to eat
+            </Button>
+          }
+        />
       </div>
     );
   }
 
-  return (
-    <div className="px-page py-page pb-32">
-      <h1 className="text-title text-navy mb-1">Your cart</h1>
-      <p className="text-sm text-navy/60 mb-4">{cart.restaurant?.name}</p>
+  const feeDueCents = feeConfig && !feeConfig.credit_available ? feeConfig.amount : 0;
 
-      <div className="space-y-sm">
+  return (
+    <div className="px-page pt-2 pb-28">
+      <h1 className="text-title text-ink">Your cart</h1>
+      {cart.restaurant && (
+        <Link to={`/restaurants/${cart.restaurant.id}`} className="pressable mt-3 mb-4 flex items-center gap-3">
+          <RestaurantAvatar name={cart.restaurant.name} imageUrl={cart.restaurant.image_url} size={40} />
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold text-ink truncate">{cart.restaurant.name}</span>
+            <span className="block text-xs text-ink/55">Add more from the menu</span>
+          </span>
+        </Link>
+      )}
+
+      <div className="rounded-card bg-surface shadow-card overflow-hidden divide-y divide-ink/8">
         {cart.lines.map((line) => {
           const lineId = cartLineId(line);
           const name = line.kind === "bundle" ? line.bundle.name : line.menuItem.name;
@@ -86,135 +105,141 @@ export function CartScreen() {
             <SwipeableRow
               key={lineId}
               direction="left"
-              actionColor="var(--color-diversity-red)"
+              actionColor="var(--color-bad)"
               actionLabel="Remove"
-              onTrigger={() => cart.updateQuantity(lineId, 0)}
+              flat
+              onTrigger={() => {
+                haptic("warning");
+                cart.updateQuantity(lineId, 0);
+              }}
             >
-              <Card>
-                <div className="flex items-center justify-between">
-                  <div>
-                    {/* Bundle lines get the same Label-scale "Bundle" tag as
-                        RestaurantMenuScreen's bundle rows, plus a listing of
-                        what's included — it stays itself, never flattened
-                        into its constituents as separate lines. */}
-                    {line.kind === "bundle" && <p className="text-label text-navy/40">Bundle</p>}
-                    <p className="text-base font-medium text-navy">{name}</p>
+              <div className="bg-surface px-4 py-3.5">
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    {/* A bundle stays itself (never flattened into its
+                        constituents as separate lines). */}
+                    {line.kind === "bundle" && <p className="text-xs font-semibold text-signal-ink">Combo</p>}
+                    <p className="font-semibold text-ink">{name}</p>
                     {line.kind === "bundle" && (
-                      <p className="text-xs text-navy/50">{line.bundle.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
+                      <p className="text-xs text-ink/55">{line.bundle.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
                     )}
-                    <p className="text-price text-navy/70">&euro;{price}</p>
+                    <p className="text-price text-ink/75 mt-0.5">&euro;{price}</p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => cart.updateQuantity(lineId, line.quantity - 1)}
-                      className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                      aria-label="Decrease quantity"
-                    >
-                      −
-                    </button>
-                    <span className="w-4 text-center font-medium text-navy">{line.quantity}</span>
-                    <button
-                      onClick={() => cart.updateQuantity(lineId, line.quantity + 1)}
-                      className="h-8 w-8 rounded-full border border-navy/20 text-navy flex items-center justify-center hover:bg-navy/5"
-                      aria-label="Increase quantity"
-                    >
-                      +
-                    </button>
-                  </div>
+                  <QuantityStepper
+                    tone="quiet"
+                    label={name}
+                    quantity={line.quantity}
+                    onIncrement={() => {
+                      haptic("tap");
+                      cart.updateQuantity(lineId, line.quantity + 1);
+                    }}
+                    onDecrement={() => cart.updateQuantity(lineId, line.quantity - 1)}
+                  />
                 </div>
 
                 {line.kind === "menu_item" &&
                   (editingNoteFor === lineId ? (
-                    <div className="mt-2">
+                    <div className="mt-2.5">
                       <textarea
                         value={draftNote}
                         onChange={(e) => setDraftNote(e.target.value)}
                         placeholder="e.g. no onions"
+                        aria-label={`Note for ${name}`}
                         rows={2}
                         autoFocus
-                        className="w-full rounded-input border border-navy/15 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-mobility-blue/40 focus:border-mobility-blue/40"
+                        className="w-full rounded-input bg-sunken px-3.5 py-2.5 text-base text-ink placeholder:text-ink/45 border border-transparent focus:outline-none focus:bg-surface focus:border-signal"
                       />
-                      <div className="flex gap-2 mt-1.5">
-                        <button onClick={() => setEditingNoteFor(null)} className="text-xs text-navy/50 font-medium px-2 py-1">
+                      <div className="flex gap-2 mt-2">
+                        <Button variant="ghost" size="sm" onClick={() => setEditingNoteFor(null)}>
                           Cancel
-                        </button>
-                        <button onClick={() => saveNote(lineId)} className="text-xs text-white font-medium bg-navy-solid rounded-full px-3 py-1">
+                        </Button>
+                        <Button variant="ink" size="sm" onClick={() => saveNote(lineId)}>
                           Save note
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : line.notes ? (
-                    <button onClick={() => startEditingNote(lineId, line.notes)} className="mt-1.5 text-xs text-navy/60 text-left italic">
-                      "{line.notes}" &middot; <span className="not-italic font-medium">Edit</span>
+                    <button
+                      onClick={() => startEditingNote(lineId, line.notes)}
+                      className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-sticker/45 px-3 text-sm text-ink text-start"
+                    >
+                      <span className="italic">&ldquo;{line.notes}&rdquo;</span>
+                      <span className="font-semibold underline underline-offset-2">Edit</span>
                     </button>
                   ) : (
-                    <button onClick={() => startEditingNote(lineId, "")} className="mt-1.5 text-xs text-navy/50 font-medium">
+                    <button onClick={() => startEditingNote(lineId, "")} className="mt-1 min-h-9 text-sm font-semibold text-ink/60">
                       + Add a note
                     </button>
                   ))}
-              </Card>
+              </div>
             </SwipeableRow>
           );
         })}
       </div>
+      <p className="mt-2 text-center text-xs text-ink/45">Swipe a line left to remove it.</p>
 
-      {/* Anchored full-width bar, not a floating Card — shadow points up
-          instead of using Card's all-around elevation, since it's attached
-          to the viewport edge, not sitting in open space. Bottom padding
-          uses max() so it keeps its normal 1rem in a browser tab but grows
-          to clear the home indicator inset in the native shell. */}
-      <div className="fixed bottom-0 left-0 right-0 bg-surface px-page pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,32,77,0.08)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.5)]">
-        <div className="mx-auto max-w-2xl">
-          <div className="flex justify-between text-sm text-navy/60 mb-1">
-            <span>Subtotal (food, paid on delivery)</span>
+      {/* Receipt: food (paid to the restaurant), deal, service fee. */}
+      <div className="mt-5 rounded-card bg-surface shadow-card">
+        <div className="px-4 pt-4 pb-3 space-y-2 text-sm">
+          <div className="flex justify-between gap-3 text-ink/70">
+            <span>Food</span>
             {activeDeal ? (
               <span className="flex items-center gap-1.5">
-                <span className="text-price text-navy/40 line-through">&euro;{formatCents(cart.totalCents)}</span>
-                <span className="text-price text-navy font-semibold">&euro;{formatCents(foodTotalCents)}</span>
+                <span className="text-price text-ink/40 line-through">&euro;{formatCents(cart.totalCents)}</span>
+                <span className="text-price text-ink">&euro;{formatCents(foodTotalCents)}</span>
               </span>
             ) : (
-              <span className="text-price text-navy">&euro;{formatCents(cart.totalCents)}</span>
+              <span className="text-price text-ink">&euro;{formatCents(cart.totalCents)}</span>
             )}
           </div>
-          {/* Deal discount is food price only — a separate line, kept
-              visually apart from the service fee below it, so the two
-              discounts (this one and the referral credit) are never
-              conflated. */}
+          {/* Deal discount is food price only — its own line, kept apart
+              from the service fee so the two are never conflated. */}
           {activeDeal && (
-            <p className="text-xs text-navy/50 mb-2">
-              {activeDeal.title} &mdash; &euro;{formatCents(discountCents)} off applied
-            </p>
-          )}
-          <div className="flex justify-between text-sm text-navy/60 mb-3">
-            <span>Service fee {feeConfig?.credit_available ? "(credit applied)" : "(paid now)"}</span>
-            {feeConfig === null ? (
-              <span className="text-price text-navy">…</span>
-            ) : feeConfig.credit_available ? (
-              <span className="flex items-center gap-1.5">
-                <span className="text-price text-navy/40 line-through">&euro;{formatCents(feeConfig.amount)}</span>
-                <span className="text-price text-navy font-semibold">FREE</span>
+            <div className="flex justify-between items-center gap-3">
+              <span className="inline-flex items-center rounded-full bg-sticker text-on-sticker px-2.5 py-0.5 text-xs font-bold">
+                {activeDeal.title}
               </span>
-            ) : (
-              <span className="text-price text-navy">&euro;{formatCents(feeConfig.amount)}</span>
-            )}
-          </div>
-
-          {auth && (
-            <div className="flex items-center justify-between text-xs text-navy/40 mb-2">
-              <span>Logged in as {auth.phoneNumber}</span>
-              <button onClick={logout} className="text-navy/60 font-medium">
-                Log out
-              </button>
+              <span className="text-price text-ok">&minus;&euro;{formatCents(discountCents)} off applied</span>
             </div>
           )}
-          {/* Drop-off is a dedicated step now, reached from here when
-              nothing's chosen yet — a returning student with a
-              already-remembered drop-off (LocationContext persists it)
-              skips straight to checkout instead of being asked again. */}
-          <Button variant="primary" fullWidth onClick={() => navigate(selected ? "/checkout" : "/drop-off")}>
-            {selected ? "Checkout" : "Choose drop-off"}
-          </Button>
+          <div className="flex justify-between gap-3 text-ink/70">
+            <span>Service fee{feeConfig?.credit_available ? " (credit applied)" : ""}</span>
+            {feeConfig === null ? (
+              <span className="text-price text-ink">…</span>
+            ) : feeConfig.credit_available ? (
+              <span className="flex items-center gap-1.5">
+                <span className="text-price text-ink/40 line-through">&euro;{formatCents(feeConfig.amount)}</span>
+                <span className="text-price text-ok">FREE</span>
+              </span>
+            ) : (
+              <span className="text-price text-ink">&euro;{formatCents(feeConfig.amount)}</span>
+            )}
+          </div>
         </div>
+        <div className="mx-4 border-t-2 border-dashed border-ink/12" />
+        <div className="flex justify-between items-baseline px-4 pt-3.5 pb-1">
+          <span className="font-semibold text-ink">Total</span>
+          <span className="text-[1.375rem] font-extrabold tracking-[-0.03em] tabular-nums text-ink">&euro;{formatCents(foodTotalCents + feeDueCents)}</span>
+        </div>
+        <p className="px-4 pb-4 text-xs text-ink/55">Pay in the app, or food in cash/card at the door — you choose at checkout.</p>
+      </div>
+
+      {auth && (
+        <div className="mt-4 flex items-center justify-between text-xs text-ink/50">
+          <span>Logged in as {auth.phoneNumber}</span>
+          <button onClick={logout} className="min-h-9 px-2 font-semibold text-ink/70">
+            Log out
+          </button>
+        </div>
+      )}
+
+      {/* Drop-off is a dedicated step, reached from here when nothing's
+          chosen yet — a returning student with a remembered drop-off skips
+          straight to checkout. Floats just above the tab dock. */}
+      <div className="fixed inset-x-0 z-30 mx-auto max-w-2xl px-page" style={{ bottom: "calc(var(--dock-space) + 0.25rem)" }}>
+        <Button variant="primary" size="lg" fullWidth onClick={() => navigate(selected ? "/checkout" : "/drop-off")}>
+          {selected ? "Checkout" : "Choose drop-off"}
+        </Button>
       </div>
     </div>
   );

@@ -12,20 +12,20 @@ const clock = (iso: string) => clockFmt.format(new Date(iso));
  *  travel — see apps/orders/eta.py) and update live over the order socket.
  *  Out for delivery, the live driver ETA in the banner takes over; this
  *  only fills in "arriving ~…" until the driver's first position arrives.
- *  Navy, not a status colour — it's information, not state. */
+ *  Rendered inside the tracking ticket (on-ticket colours). */
 export function ArrivalEstimate({ order, hasLiveDriverEta }: { order: Order; hasLiveDriverEta: boolean }) {
   if (order.status === "confirmed") {
     if (order.scheduled_for) {
       return (
-        <p className="mb-sm text-body font-semibold text-navy" data-testid="arrival-estimate">
+        <p className="text-body font-semibold text-on-ticket" data-testid="arrival-estimate">
           Scheduled for {formatSlot(order.scheduled_for)}
-          {order.ready_at && <span className="block text-sm font-normal text-navy/60">Kitchen ready around {clock(order.ready_at)}</span>}
+          {order.ready_at && <span className="block text-sm font-normal text-on-ticket/65">Kitchen ready around {clock(order.ready_at)}</span>}
         </p>
       );
     }
     if (!order.ready_at) return null;
     return (
-      <p className="mb-sm text-body font-semibold text-navy" data-testid="arrival-estimate">
+      <p className="text-body font-semibold text-on-ticket" data-testid="arrival-estimate">
         Ready around {clock(order.ready_at)}
         {order.estimated_delivery_at && <> · arriving ~{clock(order.estimated_delivery_at)}</>}
       </p>
@@ -33,7 +33,7 @@ export function ArrivalEstimate({ order, hasLiveDriverEta }: { order: Order; has
   }
   if (order.status === "out_for_delivery" && !hasLiveDriverEta && order.estimated_delivery_at) {
     return (
-      <p className="mb-sm text-body font-semibold text-navy" data-testid="arrival-estimate">
+      <p className="text-body font-semibold text-on-ticket" data-testid="arrival-estimate">
         Arriving ~{clock(order.estimated_delivery_at)}
       </p>
     );
