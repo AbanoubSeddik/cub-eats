@@ -2830,6 +2830,19 @@ need APNs.
 - **Simulator demo (DEBUG builds only):** `xcrun simctl launch booted com.cubeats.student
   -CUBDemoLiveActivity` starts a demo activity + widget snapshot and walks placed → confirmed →
   on the way (8 s apart); `-CUBDemoEnd` ends it as delivered (widget → "Order again").
+  `-CUBOpenPath /orders/<id>` opens a route through the same allowlisted deep-link router (the
+  simulator's `simctl openurl` shows an "Open in CUB Eats?" prompt that can't be tapped headless).
+  Use the device UDID, not `booted`, if several simulators run.
+- **Verified live (Xcode, iOS 27.3 simulator, iPhone 17 Pro):** `xcodebuild -scheme App -sdk
+  iphonesimulator` Debug + Release build with zero warnings (appex embedded, MinimumOS 16.2, App
+  Group in both targets' entitlements). Against a real local backend (own DB): the tracking
+  screen started the activity from the app (snapshot endpoint 200); the Dynamic Island showed
+  placed (yellow clock) → accepted with 20 min (frying pan + countdown matching the ETA) → dispatch
+  while the screen was open (WS event → re-sync → walking figure + countdown) → delivered
+  (activity ended, island empty); the App Group snapshot went from the active order to
+  `{"lastRestaurant":{"name":"Wok This Way",...}}`. **Not verified:** Lock Screen and expanded
+  island (need a lock / long-press), adding the widget to the Home Screen (needs taps — widget data
+  checked only via the App Group plist), remote APNs push, a real device.
 - **Tests.**
   - Backend `apps/liveactivities/tests/test_live_activities.py` (48): registration (encrypted
     at rest, digest, normalisation, idempotent, rotation, 401 anonymous/garbage/restaurant

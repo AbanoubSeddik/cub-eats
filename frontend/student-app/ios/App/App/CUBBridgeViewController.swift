@@ -11,8 +11,16 @@ class CUBBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LiveActivityPlugin())
         DeepLinkRouter.shared.attach(self)
-        #if DEBUG && canImport(ActivityKit)
+        #if DEBUG
+        // Simulator testing without the "Open in CUB Eats?" prompt that
+        // `simctl openurl` shows: `-CUBOpenPath /orders/12` goes through the
+        // same allowlisted router as a real deep link.
+        if let path = UserDefaults.standard.string(forKey: "CUBOpenPath"), let url = DeepLink.url(path: path) {
+            DeepLinkRouter.shared.handle(url)
+        }
+        #if canImport(ActivityKit)
         LiveActivityDemo.runIfRequested()
+        #endif
         #endif
     }
 }

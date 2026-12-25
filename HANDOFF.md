@@ -655,7 +655,11 @@ Details: `CLAUDE.md` → "iOS Live Activity & widget".
   running; after delivery "Order again from <restaurant>" → tap opens that menu. Tap the Live
   Activity → opens the order.
 - No backend: `xcrun simctl launch booted com.cubeats.student -CUBDemoLiveActivity` (DEBUG
-  builds), later `-CUBDemoEnd`.
+  builds), later `-CUBDemoEnd`. `-CUBOpenPath /orders/<id>` (DEBUG) opens a screen directly;
+  add `--terminate-running-process` if the app is already running, or the args are ignored.
+- Already done once (iOS 27.3 simulator, local backend): placed → confirmed → out for delivery →
+  delivered in the Dynamic Island, and the widget data switching to "Order again". Still to do by
+  hand: Lock Screen, expanded island, adding the widget to the Home Screen.
 - Settings → CUB Eats → Live Activities off → the app keeps working, nothing starts.
 - Expected limitation: with the app fully closed, the activity/widget freeze at the last state
   until push-to-update is live (step 3).
