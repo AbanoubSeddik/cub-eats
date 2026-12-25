@@ -1,154 +1,187 @@
 @import "tailwindcss";
 
-/* Class-based dark mode (not just @media prefers-color-scheme): lets a
- * manual toggle override system preference. The .dark class itself is
- * applied by context/ThemeContext.tsx (and, on first paint, by the inline
- * script in index.html so there's no flash of the wrong theme before React
- * mounts) — system preference is only the *default* when no explicit
- * choice has been stored. */
+/* ====================================================================
+ * CUB Eats student app — design system "Kitchen Ticket"
+ * (supersedes "The Short Walk"; see CLAUDE.md → "Design system").
+ *
+ * Paper + ink + one electric signal colour. The UI borrows from the
+ * physical things a takeaway order already is: the numbered kitchen
+ * ticket (perforated, stamped), the menu board (big tight type), and the
+ * sticker on the bag (deals, counts). Everything is CSS — no blur, no
+ * images, no extra fonts — so it stays fast on a mid-range Android.
+ * ==================================================================== */
+
+/* Class-based dark mode (not just @media prefers-color-scheme): lets the
+ * manual toggle override system preference. The .dark class is applied by
+ * context/ThemeContext.tsx and, before first paint, by the inline script in
+ * index.html (anti-FOUC). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  /* --------------------------------------------------------------------
-   * Typography — "The Short Walk" design system
-   * Single variable grotesk (Inter, self-hosted via @fontsource-variable,
-   * imported in main.tsx). See @utility blocks below for the actual
-   * Display/Title/Body/Label/Price/Status classes built on these tokens.
-   * ------------------------------------------------------------------ */
-  --font-sans: "InterVariable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+@theme static {
+  /* ---- Type ---------------------------------------------------------
+   * One family: Inter, self-hosted with its optical-size axis
+   * (@fontsource-variable/inter/opsz.css, imported in main.tsx) so big
+   * headlines get Inter's tighter display cut automatically. The family
+   * name must be exactly 'Inter Variable' — the previous "InterVariable"
+   * never matched the @font-face, so the app had silently been rendering
+   * in the system font. */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  --text-display: 2rem; /* 32px — order number, confirmation headline */
-  --text-display--line-height: 2.25rem;
-  --text-title: 1.375rem; /* 22px — screen headers */
-  --text-title--line-height: 1.75rem;
-  --text-body: 1rem; /* 16px — default */
+  --text-hero: 2.125rem; /* 34px — home greeting */
+  --text-hero--line-height: 2.375rem;
+  --text-display: 2.25rem; /* 36px — order number, restaurant name */
+  --text-display--line-height: 2.5rem;
+  --text-title: 1.5rem; /* 24px — screen headers */
+  --text-title--line-height: 1.875rem;
+  --text-headline: 1.125rem; /* 18px — card headings */
+  --text-headline--line-height: 1.5rem;
+  --text-body: 1rem;
   --text-body--line-height: 1.5rem;
-  --text-label: 0.75rem; /* 12px — uppercase section labels, e.g. "DELIVER TO" */
-  --text-label--line-height: 1rem;
-  --text-price: 1rem; /* 16px — tabular-nums, see @utility */
+  --text-label: 0.8125rem; /* 13px — section labels (sentence case) */
+  --text-label--line-height: 1.125rem;
+  --text-price: 1rem;
   --text-price--line-height: 1.25rem;
-  --text-status: 0.75rem; /* 12px — status chip text */
+  --text-status: 0.75rem;
   --text-status--line-height: 1rem;
 
-  --tracking-label: 0.08em;
-  --tracking-status: 0.04em;
-
-  /* --------------------------------------------------------------------
-   * Color — official Constructor University tokens (CLAUDE.md "Design
-   * system — The Short Walk").
-   * ------------------------------------------------------------------ */
-  --color-navy: #00204d;
-  --color-mobility-blue: #00b2ff;
-  --color-healthy-green: #00d19e;
-  --color-diversity-red: #eb1700;
-  --color-shiny-yellow: #ffc700;
-  --color-graphene: #141414;
-  --color-light-grey: #f9f9f9;
-
-  /* Elevated-surface color (cards, sheets, the header bar) — was just
-   * literal `bg-white` everywhere until dark mode needed a second value.
-   * Light default here; overridden under .dark below. */
+  /* ---- Colour (light values; .dark overrides below) -----------------
+   * paper   app background — warm, like thermal-printer paper
+   * surface raised things (cards, sheets, bars)
+   * ink     text + the dark "ticket" surfaces
+   * signal  the one thing to tap next, and anything live/in motion
+   * sticker deals, counts, small celebratory marks (always ink text)
+   * ok/wait/bad  order state only (delivered/confirmed, placed, failed)
+   * All text tokens meet WCAG AA on both paper and surface. */
+  --color-paper: #f4f1ea;
   --color-surface: #ffffff;
+  --color-sunken: #ebe7dd; /* inset wells: search field, chips, skeletons */
+  --color-ink: #17151e;
+  --color-ink-solid: #17151e; /* never flips — for fills under light text */
+  --color-on-ink: #f7f5ef;
+  --color-ticket: #17151e; /* the dark "kitchen ticket" surface */
+  --color-on-ticket: #f7f5ef;
+  --color-signal: #5b3df5; /* fill, white text 6.1:1 */
+  --color-signal-ink: #4a2ee0; /* signal as text on paper/surface */
+  --color-signal-soft: #ebe6ff; /* tinted wells, selected chip bg */
+  --color-on-signal: #ffffff;
+  --color-sticker: #ffd23f;
+  --color-on-sticker: #17151e;
+  --color-ok: #0f8a47;
+  --color-ok-soft: #dcf3e5;
+  --color-wait: #9a5b00;
+  --color-wait-fill: #ffb020;
+  --color-wait-soft: #fff0d1;
+  --color-bad: #c4321f;
+  --color-bad-soft: #fde4df;
 
-  /* Fixed navy, deliberately never overridden under .dark — for the
-   * handful of spots where Navy is a *solid fill* (a chip/badge), not
-   * text-on-a-surface. --color-navy itself flips to a light tint in dark
-   * mode (see below), which is correct for text/borders but would make a
-   * navy-filled badge unreadable, so those specific spots use this
-   * instead. See Layout's cart item-count badge / CheckoutScreen's
-   * selected payment-method chip. */
-  --color-navy-solid: #00204d;
+  /* Legacy aliases — every screen written against "The Short Walk" still
+   * renders correctly (and so does code other branches add against the old
+   * names). New code should use the names above. */
+  --color-navy: var(--color-ink);
+  --color-navy-solid: var(--color-ink-solid);
+  --color-light-grey: var(--color-paper);
+  --color-graphene: #0d0c12;
+  --color-mobility-blue: var(--color-signal);
+  --color-healthy-green: var(--color-ok);
+  --color-diversity-red: var(--color-bad);
+  --color-shiny-yellow: var(--color-wait-fill);
 
-  /* --------------------------------------------------------------------
-   * Spacing — 8px base unit for section rhythm, plus a page-margin token.
-   * Additive: does NOT touch Tailwind's default numeric spacing scale
-   * (p-1, p-2, gap-4, ...), so every existing screen's current spacing
-   * renders identically. These are new, separately-named utilities:
-   * p-xs / gap-md / mx-page / etc.
-   * ------------------------------------------------------------------ */
-  --spacing-xs: 0.5rem; /* 8px  — base unit */
-  --spacing-sm: 1rem; /* 16px */
-  --spacing-md: 1.5rem; /* 24px */
-  --spacing-lg: 2rem; /* 32px */
-  --spacing-xl: 3rem; /* 48px */
-  --spacing-page: 1.25rem; /* 20px — content margin */
+  /* ---- Spacing (8px rhythm; additive to Tailwind's numeric scale) --- */
+  --spacing-xs: 0.5rem;
+  --spacing-sm: 1rem;
+  --spacing-md: 1.5rem;
+  --spacing-lg: 2rem;
+  --spacing-xl: 3rem;
+  --spacing-page: 1.25rem;
 
-  /* --------------------------------------------------------------------
-   * Shape — radius + elevation tokens for the shared UI primitives.
-   * ------------------------------------------------------------------ */
-  --radius-input: 0.625rem; /* 10px — smaller than the pill buttons */
-  --radius-card: 1rem; /* 16px */
-  --radius-sheet: 1.25rem; /* 20px — top corners of the bottom sheet */
+  /* ---- Shape --------------------------------------------------------
+   * Deliberately varied by role: chunky 22px cards, 14px inputs/rows,
+   * full pills for actions and chips, 28px sheets. */
+  --radius-input: 0.875rem;
+  --radius-tile: 1rem;
+  --radius-card: 1.375rem;
+  --radius-sheet: 1.75rem;
 
-  --shadow-card: 0 1px 2px rgba(0, 32, 77, 0.06), 0 4px 16px rgba(0, 32, 77, 0.08);
-  --shadow-sheet: 0 -4px 24px rgba(0, 32, 77, 0.12);
+  --shadow-card: 0 1px 0 rgba(23, 21, 30, 0.04), 0 1px 2px rgba(23, 21, 30, 0.06), 0 8px 24px -12px rgba(23, 21, 30, 0.18);
+  --shadow-lift: 0 2px 4px rgba(23, 21, 30, 0.08), 0 18px 40px -16px rgba(23, 21, 30, 0.35);
+  --shadow-sheet: 0 -8px 40px rgba(23, 21, 30, 0.18);
+  --shadow-signal: 0 10px 28px -10px rgba(91, 61, 245, 0.65);
+
+  /* ---- Motion -------------------------------------------------------
+   * Quick, physical, never cinematic: 120ms presses, 200ms state, 320ms
+   * entrances. "spring" overshoots a hair — used only on things the user
+   * just caused (add-to-cart, quantity ticks, the cart badge). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-pop: pop 260ms var(--ease-spring);
+  --animate-rise: rise 320ms var(--ease-out) both;
+  --animate-tick: tick 220ms var(--ease-spring);
+  --animate-stamp: stamp 420ms var(--ease-spring) both;
+  --animate-live: live 1.6s ease-out infinite;
+  --animate-shimmer: shimmer 1.4s linear infinite;
 }
 
-/* --------------------------------------------------------------------
- * Dark mode — neutral token overrides only. Semantic status colors
- * (Mobility Blue, Healthy Green, Diversity Red, Shiny Yellow) and
- * college colors are deliberately absent here and stay identical in both
- * modes (CLAUDE.md). Graphene and --color-navy-solid are also absent on
- * purpose — see their definitions above for why they must not flip.
- *
- * Because every existing screen already consumes these as CSS variables
- * (text-navy, bg-light-grey, bg-surface, shadow-card, ...) rather than
- * literal colors, overriding the variables here is enough to re-theme the
- * whole app — no per-component `dark:` classes needed except at the small
- * number of spots noted inline elsewhere that use a literal color instead
- * of a token (bg-white, hover:bg-light-grey as a hover-surface, a couple
- * of arbitrary-value shadows).
- * ------------------------------------------------------------------ */
 .dark {
-  /* Primary text: Navy's own lighter tint, not plain white — keeps a
-   * whisper of the brand hue instead of going sterile, while still
-   * landing at ~14:1+ contrast against both the page background and card
-   * surfaces below. */
-  --color-navy: #e7ecf5;
+  --color-paper: #0e0d13;
+  --color-surface: #1a1922;
+  --color-sunken: #24222d;
+  --color-ink: #f3f1ea;
+  --color-on-ink: #17151e;
+  --color-ticket: #2a2738;
+  --color-signal: #6c55ff; /* white text 4.8:1 */
+  --color-signal-ink: #a99cff;
+  --color-signal-soft: #2a2450;
+  --color-sticker: #ffd23f;
+  --color-ok: #4fd18b;
+  --color-ok-soft: #14301f;
+  --color-wait: #ffc15a;
+  --color-wait-fill: #ffb020;
+  --color-wait-soft: #332508;
+  --color-bad: #ff8a7a;
+  --color-bad-soft: #3a1612;
+  /* Re-declared so the aliases resolve against the dark values on every
+   * engine (not just ones that re-resolve var() chains per element). */
+  --color-navy: var(--color-ink);
+  --color-light-grey: var(--color-paper);
+  --color-mobility-blue: var(--color-signal);
+  --color-healthy-green: var(--color-ok);
+  --color-diversity-red: var(--color-bad);
 
-  /* App background: Graphene itself, per the brief. */
-  --color-light-grey: #141414;
-
-  /* Card/elevated surface: one visible step lighter than the page
-   * background — not pure black, needs real elevation. */
-  --color-surface: #1e1e1e;
-
-  /* Navy-tinted shadows read as nearly invisible against a dark
-   * background (their whole visible weight comes from being darker than
-   * a *light* surface) — black-based shadows at higher opacity instead,
-   * since elevation here is carried mostly by the surface/background
-   * color step and the shadow is just adding depth on top of that. */
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.5);
-  --shadow-sheet: 0 -4px 24px rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.7);
+  --shadow-lift: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 40px -16px rgba(0, 0, 0, 0.9);
+  --shadow-sheet: 0 -8px 40px rgba(0, 0, 0, 0.7);
+  --shadow-signal: 0 10px 28px -10px rgba(108, 85, 255, 0.7);
+  color-scheme: dark;
 }
 
-body {
-  /* Set directly (not just inherited from Layout's root div) so the
-   * correct theme's background paints the instant CSS loads, before
-   * React has mounted anything — avoids a flash of the wrong background
-   * behind/around the app shell. */
-  background-color: var(--color-light-grey);
+/* ---- Type styles: one class each, size + leading + weight + tracking. */
+@utility text-hero {
+  font-size: var(--text-hero);
+  line-height: var(--text-hero--line-height);
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
 
-/* --------------------------------------------------------------------
- * Named type styles — Display / Title / Body / Label / Price / Status.
- * Each is a single ready-to-use class (size + line-height + weight +
- * tracking/case where relevant), rather than requiring callers to
- * remember to compose 3-4 utilities correctly every time. Display and
- * Price both carry tabular-nums baked in, per CLAUDE.md's typography
- * rule for order numbers and prices.
- * ------------------------------------------------------------------ */
 @utility text-display {
   font-size: var(--text-display);
   line-height: var(--text-display--line-height);
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
 }
 
 @utility text-title {
   font-size: var(--text-title);
   line-height: var(--text-title--line-height);
-  font-weight: 700;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+@utility text-headline {
+  font-size: var(--text-headline);
+  line-height: var(--text-headline--line-height);
+  font-weight: 650;
+  letter-spacing: -0.012em;
 }
 
 @utility text-body {
@@ -157,27 +190,58 @@ body {
   font-weight: 400;
 }
 
+/* Section label — sentence case, not the old uppercase-tracked eyebrow. */
 @utility text-label {
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);
   font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  letter-spacing: -0.003em;
 }
 
 @utility text-price {
   font-size: var(--text-price);
   line-height: var(--text-price--line-height);
-  font-weight: 600;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 @utility text-status {
   font-size: var(--text-status);
   line-height: var(--text-status--line-height);
-  font-weight: 700;
-  letter-spacing: var(--tracking-status);
-  text-transform: uppercase;
+  font-weight: 650;
+}
+
+/* Pressable: the shared "physical" press response. */
+@utility pressable {
+  transition:
+    transform 120ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    opacity 150ms var(--ease-out);
+  -webkit-user-select: none;
+  user-select: none;
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+/* Perforated ticket edge: a row of punched half-circles, drawn with a mask
+ * so it works on any background in either theme. */
+@utility perforated {
+  -webkit-mask:
+    radial-gradient(circle 7px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 7px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle 7px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 7px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 html,
@@ -187,8 +251,94 @@ body,
 }
 
 body {
+  /* Set directly so the right theme's background paints the instant CSS
+   * loads, before React has mounted (no flash behind the app shell). */
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* One visible focus style everywhere (keyboard only), as a box-shadow so it
+ * follows border-radius. */
+:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--color-paper),
+    0 0 0 4px var(--color-signal);
+}
+
+::selection {
+  background: var(--color-sticker);
+  color: var(--color-on-sticker);
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: translateY(-60%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(-14deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
+@keyframes live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 /* out_for_delivery banner entrance — OutForDeliveryBanner.tsx */
@@ -200,5 +350,18 @@ body {
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+}
+
+/* prefers-reduced-motion: keep state changes, drop the movement. Loops
+ * (live dot, shimmer) stop; entrances and pops become instant. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }

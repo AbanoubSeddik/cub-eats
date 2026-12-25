@@ -3,17 +3,21 @@ import type { HTMLAttributes, ReactNode } from "react";
 interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   padded?: boolean;
+  /** "raised" (default) = surface + soft shadow; "flat" = surface, no
+   * shadow (for cards stacked inside a section); "ink" = the dark ticket
+   * surface. */
+  tone?: "raised" | "flat" | "ink";
 }
 
-// Real elevation, not the border-only "rounded-xl border bg-white p-4"
-// pattern copy-pasted across every existing screen. className is additive
-// (appended, not replacing) — needed once real usage showed up: list rows
-// wanting a hover state, stacked cards wanting margin between them.
-// bg-surface (not literal white) is what makes cards flip to a dark
-// elevated surface in dark mode — see index.css.
-export function Card({ children, padded = true, className = "", ...props }: CardProps) {
+const TONES = {
+  raised: "bg-surface shadow-card",
+  flat: "bg-surface",
+  ink: "bg-ticket text-on-ticket",
+};
+
+export function Card({ children, padded = true, tone = "raised", className = "", ...props }: CardProps) {
   return (
-    <div {...props} className={`rounded-card bg-surface shadow-card ${padded ? "p-4" : ""} ${className}`}>
+    <div {...props} className={`rounded-card ${TONES[tone]} ${padded ? "p-4" : ""} ${className}`}>
       {children}
     </div>
   );
