@@ -347,6 +347,13 @@ class PublishTests(unittest.TestCase):
         with self.assertRaises(lu.BundleError):
             self.publish("v2", build_cmd=None)
 
+    def test_refuses_dev_api_build(self):
+        dev_build = FAKE_BUILD.replace("'const v='", "'const api=\\'http://localhost:8000\\';const v='")
+        with self.assertRaises(lu.BundleError):
+            self.publish("v1", build_cmd=dev_build)
+        self.assertFalse((self.out / "v1").exists())
+        self.publish("v2", build_cmd=dev_build, allow_dev_api=True)
+
     def test_tampered_file_fails_verification(self):
         self.publish("v1")
         target = self.out / "v1" / "files" / "assets" / "index-abc.js"

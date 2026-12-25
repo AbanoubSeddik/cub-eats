@@ -2719,3 +2719,141 @@ items). See "Group orders (shared cart)" above.
 Run in parallel with existing WhatsApp groups initially (zero risk to restaurants, strictly
 additive). Recruit through the existing group chats. Onboard the busiest, most WhatsApp-fatigued
 restaurant(s) first to prove volume before expanding.
+## Live updates & feature flags
+
+**DONE.** Two ways to change what users get without an App Store / Play release. Founder steps
+are in HANDOFF "Live updates & feature flags".
+
+### Feature flags (all three apps)
+
+- **Model:** `apps/features/FeatureFlag`: `key` (slug-like, unique), `enabled` (master switch),
+  `rollout_percentage` 0–100, `audience` (`all` / `students` / `restaurants` / `drivers`),
+  `description`, timestamps. It's managed in Django admin, where `enabled` and the percentage
+  are editable from the list. The app is separate so its migrations collide with nothing.
+- **Endpoint:** `GET /api/features/?app=student|dashboard|driver` returns
+  `{audience, flags: {key: bool}, refresh_seconds}`. It's **public on purpose** (in
+  `PUBLIC_ROUTES`): booleans only, no personal data, and **flags never gate security**. Anything
+  that must be enforced is checked server-side. Each app sees the `all` flags plus its own
+  audience's. A bearer token is optional and only makes percentage rollouts stable per user. A
+  bad, expired or wrong-type token is treated as anonymous, never a 401 (otherwise the student
+  app would log out over a cosmetic request). Anonymous callers get only 100%/0% flags.
+  `Cache-Control` is `public` (anonymous) or `private` (personalised), short-lived, with
+  `Vary: Authorization`.
+- **Rollout:** bucket = SHA-256(`key`, `student:<id>` / `restaurant:<id>` / `driver:<id>`) mod 100,
+  on if bucket < percentage. It's stable per user and independent per key. Raising the
+  percentage never takes the feature away from someone who had it (tested).
+- **Server-side:** `apps.features.services.flag_enabled(key, request.user, default=False)` applies
+  the same rule. The flag table is cached `FEATURE_FLAG_CACHE_SECONDS` (30) and dropped on every
+  save/delete. `FEATURE_FLAG_CLIENT_TTL_SECONDS` (300) is how often the clients re-fetch.
+- **Frontends:** each app has `src/lib/features.ts` (`useFeature('key', fallback=false)`, the
+  fetch) and `src/lib/FeaturesProvider.tsx` (mounted in `main.tsx` inside `AuthProvider`). The
+  provider fetches on start, on focus/visible (if the last fetch is > 30 s old), and every
+  `refresh_seconds`. It starts from the last flags seen (localStorage), so offline launches keep
+  them. With nothing cached, `useFeature` returns its fallback. No new dependency.
+- **Tests:** `apps/features/tests/test_feature_flags.py` (17).
+
+### Live updates (native student app, iOS + Android)
+
+A new student-app web build reaches installed native apps on their next cold start, signed so
+that a compromised bundle server can't run code in the app.
+
+- **Pieces:**
+  - `scripts/live_update.py` is the reference implementation: keygen, publish, verify. It needs
+    only Python `cryptography`, already in the backend lock.
+  - `scripts/publish-web-bundle.sh` wraps it with production API URLs and the mise build.
+  - iOS: `ios/App/App/LiveUpdateCore.swift` (Foundation + CryptoKit only),
+    `LiveUpdatePlugin.swift` and `MainViewController.swift`.
+  - Android: `android/.../liveupdate/` holds `LiveUpdateCore.java`, `Ed25519.java` and
+    `MiniJson.java` (pure Java), plus `LiveUpdatePlugin.java` and `LiveUpdateLauncher.java`.
+  - JS: `src/lib/liveUpdateCore.ts` + `liveUpdate.ts`.
+  - App shell: `src/lib/AppUpdatePrompt.tsx`.
+- **Format** (`deploy/bundles/student/`, served at `https://<API_HOST>/bundles/student/`):
+  - `latest.json` and `<version>/manifest.json` are an envelope
+    `{format, key_id, manifest: base64, signature: base64}`.
+  - The signature is Ed25519 over `"cubeats-live-update-v1\n"` + the exact manifest bytes, so no
+    canonical-JSON agreement is needed.
+  - The manifest is `{format, app_id, channel, version, sequence, min_native_version,
+    created_at, files: [{path, sha256, size}]}`.
+  - Files are under `<version>/files/<path>`. `cubeats-bundle.json` (`{version, sequence}`) is
+    stamped into every published dist.
+- **Device side** (identical rules on both platforms):
+  1. Fetch `latest.json` and verify the signature against the public key baked into the signed
+     app (`capacitor.config.ts` → `plugins.LiveUpdate.publicKey`; the update URL is baked there
+     too, so a downloaded bundle can't change either).
+  2. Check app id/channel, `sequence` > everything installed (built-in, current, pending, trial;
+     this blocks downgrade replays), `min_native_version` ≤ this native version, and the manifest
+     rules (paths, sizes, sha256 shape, `index.html` present).
+  3. Download each file over HTTPS (redirects refused, hard size cap), check its exact size and
+     SHA-256, and write it into a staging dir in private storage (iOS: Application Support,
+     excluded from backup; Android: `filesDir`, where `allowBackup` is already false).
+  4. Move the staging dir into place only when every file verified. The bundle becomes
+     `pending`.
+- **Apply + rollback:**
+  - **Next cold start:** `pending` becomes `trial` and is served. iOS overrides
+    `CAPBridgeViewController.instanceDescriptor().appLocation`. Android writes Capacitor's own
+    persisted base path before `super.onCreate` and the Bridge reads it.
+  - **Confirm:** the JS calls `notifyAppReady({version})` after the first render. Only the
+    trial's own version confirms it, so stale cached JS can't.
+  - **Timeout** (`appReadyTimeoutMs`, default 10 s): the trial is marked bad and the WebView
+    switches back to the last good bundle, or the built-in one, immediately.
+  - **Killed or crashed before confirming:** the next launch reverts.
+  - **Never retried:** bad sequences are never re-downloaded (publish a new version instead).
+  - **New native binary:** all downloaded state is wiped, and the new binary's built-in bundle
+    is the baseline. This matches Capgo's `resetWhenUpdate`.
+- **Rules worth knowing:**
+  - Paths are `/`-separated segments of `[A-Za-z0-9_@+~-][A-Za-z0-9._@+~-]*`: no `..`, no
+    leading `.`, no absolute paths, no backslash, no `%`, no non-ASCII, ≤ 16 deep. Duplicate
+    paths are rejected case-insensitively.
+  - Limits: 25 MB/file, 100 MB/bundle, 2000 files, 1 MB envelope.
+  - Release builds accept only `https`. Debug builds also accept `http://127.0.0.1|localhost`
+    (simulator testing).
+- **JS:**
+  - `startLiveUpdates()` (native only, no-op on web) confirms, then checks, then re-checks on
+    `visibilitychange` (at most every 10 min). A download applies on the next cold start, so
+    nothing changes under the user.
+  - `BUNDLE_VERSION` comes from `VITE_LIVE_UPDATE_VERSION`, which the publish script sets; it is
+    `builtin` otherwise.
+  - `AppUpdatePrompt` sits inside the error boundary, so a bundle that crashes on render never
+    confirms.
+  - In the native app it also **unregisters any service worker and clears its caches**: a
+    Workbox precache would keep serving the old files after a live update.
+- **Web/PWA:** `registerType: 'prompt'`, `injectRegister: false`. `AppUpdatePrompt` registers the
+  SW (`virtual:pwa-register`) and shows a "New version available · Refresh" pill. `sw.ts` no
+  longer calls `skipWaiting()` on install; it waits for `SKIP_WAITING` from the Refresh tap, and
+  `clients.claim()` moved into `activate`. The first install still activates at once.
+- **Publish guards:**
+  - Refuses an existing version.
+  - Refuses a `dist/` not built with that version, since every device would then roll back.
+  - Refuses a build that talks to `http://localhost:8000` (override: `--allow-dev-api`).
+  - Refuses symlinks.
+  - Keygen refuses to write inside the repo and never overwrites.
+  - Files are written first and `latest.json` is renamed atomically last.
+  - Only the newest 5 versions are kept.
+- **Apple:** the Developer Program License Agreement §3.3.1(B) allows downloaded *interpreted*
+  code "only so long as such code: (a) does not change the primary purpose of the Application
+  by providing features or functionality that are inconsistent with the intended and advertised
+  purpose of the Application (b) does not bypass signing, sandbox, or other security features of
+  the OS". App Review Guideline 2.5.2 forbids downloaded code that "introduces or changes
+  features or functionality"; JS in a WebView is the interpreted-code case covered above.
+  - **Use live updates for fixes and tweaks to the food-ordering app, not new kinds of
+    features.**
+  - Anything that needs a new native plugin or permission goes through review anyway
+    (`--min-native-version`).
+  - Don't use it to unlock things hidden from App Review.
+  - Sources: developer.apple.com/support/terms/apple-developer-program-license-agreement/
+    and developer.apple.com/app-store/review/guidelines/ (§2.5.2, §4.7).
+  - Capgo and Appflow work the same way: web layer only, apply on next launch, rollback when
+    the app doesn't report ready within 10 s.
+- **Tests:**
+  - `scripts/tests/test_live_update.py` (16) covers publish, keygen and 44 envelope cases. It
+    also compiles and runs the **Swift core** (`swiftc`, macOS) and the **Java core** (`javac`)
+    against one set of Python-generated vectors. The Java side also checks the RFC 8032 Ed25519
+    vectors and JDK-made signatures.
+  - The vectors cover good/malicious envelopes, paths, native versions, URL rules, installing a
+    real published bundle, refusing tampered/oversized/missing files, and 9 state-machine
+    scenarios.
+  - `npm test` in student-app runs `tests/liveUpdate.test.ts` (mocked plugin).
+  - CI runs the Python tests with Java on Linux; Swift is skipped there. The prod smoke test
+    checks `/bundles/` serving: 200, no-cache vs immutable, no listing, dot-dirs 404.
+- **Not verified on a device:** see HANDOFF. As of this entry, iOS was built for the simulator
+  with Xcode 27.3, and the Android glue only compiles against signature stubs (no Android SDK).

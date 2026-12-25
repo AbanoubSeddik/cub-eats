@@ -332,6 +332,7 @@ def publish(
     build_cmd: str | None = "npm run build",
     keep: int = 5,
     now: float | None = None,
+    allow_dev_api: bool = False,
 ) -> dict:
     out_dir = Path(out).expanduser()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -352,6 +353,10 @@ def publish(
         # built with; publishing a dist built for another version would make
         # every install roll back. So --no-build needs a matching build.
         raise BundleError(f"dist/ was not built with VITE_LIVE_UPDATE_VERSION={version}")
+
+    if not allow_dev_api and _dist_mentions(dist, "http://localhost:8000"):
+        raise BundleError("dist/ was built against the dev API (http://localhost:8000); "
+                          "set VITE_API_BASE_URL / VITE_WS_BASE_URL (scripts/publish-web-bundle.sh does)")
 
     stamp = {"version": version, "sequence": sequence}
     (dist / STAMP_FILE).write_text(json.dumps(stamp) + "\n")
@@ -444,6 +449,7 @@ def main(argv=None):
     p.add_argument("--build-cmd", default="npm run build")
     p.add_argument("--no-build", action="store_true", help="use an existing dist/ built with the same --version")
     p.add_argument("--keep", type=int, default=5)
+    p.add_argument("--allow-dev-api", action="store_true", help="allow a build that talks to http://localhost:8000")
 
     p = sub.add_parser("verify", help="check a published directory like a device would")
     p.add_argument("--bundles", required=True)
@@ -468,6 +474,7 @@ def main(argv=None):
                 min_native_version=args.min_native_version,
                 build_cmd=None if args.no_build else args.build_cmd,
                 keep=args.keep,
+                allow_dev_api=args.allow_dev_api,
             )
             size = sum(f["size"] for f in manifest["files"])
             print(f"published {manifest['version']} (sequence {manifest['sequence']}, "

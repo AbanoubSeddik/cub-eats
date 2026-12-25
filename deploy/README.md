@@ -16,7 +16,7 @@ Sites (change in `.env.production` if you want different names):
 - `cubeats.de` → student app (share links become `cubeats.de/r/<slug>`)
 - `dashboard.cubeats.de` → restaurant dashboard
 - `driver.cubeats.de` → driver app
-- `api.cubeats.de` → API, WebSockets, Django admin (at a random path)
+- `api.cubeats.de` → API, WebSockets, Django admin (at a random path), and the signed live-update bundles at `/bundles/`
 
 CI (`Production stack smoke test`) builds and starts this exact stack on every push, so a green run means the images build, the stack boots with production settings and every site answers.
 
@@ -114,3 +114,12 @@ $C up -d
 - **Updates:** the OS patches itself. Images update on each deploy (`build --pull`). Deploy at least monthly even without code changes.
 - **Logs:** run `docker compose --env-file .env.production -f docker-compose.prod.yml logs -f backend`. Logs rotate at 50 MB per container.
 - Remaining items are in the root `HANDOFF.md` §9 (privacy policy, Impressum, native translation review).
+
+## 8. Live updates (native student app)
+
+The native app downloads signed web bundles from `https://api.cubeats.de/bundles/student/`. Caddy serves `deploy/bundles/` read-only (`deploy.sh` creates it; it's gitignored).
+
+- Publish **on your laptop**, which holds the signing key; the server never sees the key. Then rsync the files, and `latest.json` last. The full steps are in the root `HANDOFF.md` "Live updates & feature flags".
+- The files are public on purpose: they're the same JS that ships inside the app. Security comes from the app checking the Ed25519 signature and every file's SHA-256, not from this server.
+- Serving rules: `latest.json` is `no-cache`, versioned files are cached forever, there's no directory listing, and dot-named temp/staging files are never served.
+- Check from your laptop: `curl -sI https://api.cubeats.de/bundles/student/latest.json` should return 200 with `cache-control: no-cache`.

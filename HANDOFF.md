@@ -626,3 +626,72 @@ Everything is in `deploy/`. Follow `deploy/README.md`: buy the server and domain
   - no datastore ports on the host
   - `check --deploy`
   - backup + `pg_restore --list`
+
+## Live updates & feature flags
+
+Details are in CLAUDE.md "Live updates & feature flags". Founder steps:
+
+### Feature flags
+Django admin → **Feature flags** → add `key` (e.g. `group-orders-v2`), audience and percentage,
+then tick **enabled**. In code: `useFeature('group-orders-v2')` in any of the three apps, or
+`flag_enabled('group-orders-v2', request.user)` in the backend. Apps pick changes up within
+~5 minutes, or on the next focus. **Never use a flag to protect anything.** The endpoint is
+public, and server-side checks stay authoritative.
+
+### One-time: the signing key (before the first store build)
+1. `backend/.venv/bin/python scripts/live_update.py keygen --out ~/.cubeats/live-update.key`
+   (refuses paths inside the repo). It prints the **public** key.
+2. Put the private key file in your password manager. Never commit it, and never copy it to
+   the server. Lose it and you can only ship live updates again after a store release with a
+   new public key. Leak it and anyone who can also serve files from `api.cubeats.de/bundles/`
+   can push code to the app: rotate by shipping a store release with a new key.
+3. Paste the public key into `frontend/student-app/capacitor.config.ts`
+   (`LIVE_UPDATE_PUBLIC_KEY`) and commit. Empty = live updates off.
+4. For CI or another machine, `LIVE_UPDATE_SIGNING_KEY` (base64 of the 32-byte seed) works
+   instead of the file.
+
+### Publishing an update
+```bash
+scripts/publish-web-bundle.sh --key-file ~/.cubeats/live-update.key            # builds + signs
+rsync -av --exclude latest.json deploy/bundles/student/ cubeats@<server>:~/cub-eats/deploy/bundles/student/
+rsync -av deploy/bundles/student/latest.json cubeats@<server>:~/cub-eats/deploy/bundles/student/
+python scripts/live_update.py verify --bundles deploy/bundles/student --public-key <public key>
+```
+- Upload `latest.json` **last**, so devices never see a manifest whose files aren't there yet.
+- Version defaults to a UTC timestamp. `--min-native-version X` marks a bundle that needs native
+  app ≥ X (anything using a new plugin/permission). Older apps skip it.
+- Installed apps download it in the background on start or resume, and switch on their **next
+  cold start**.
+
+### Rollback
+- **Automatic:** a bundle that doesn't call `notifyAppReady` within 10 s of start (crash, white
+  screen, error boundary), or whose app is killed before that, is marked bad on that device. The
+  app goes back to the previous good bundle (or the built-in one) and never retries that version.
+- **Manual (bad but not crashing):** publish the previous code again as a **new** version, since
+  sequences only go up. Example: `git checkout <good commit>`, then publish. Re-pointing
+  `latest.json` at an old version does nothing, because devices refuse a lower sequence.
+- **Kill switch:** empty `deploy/bundles/student/` on the server. Devices keep what they have;
+  nothing new is offered.
+
+### Before every App Store / Play submission
+1. Build the store binary from a **published** dist, so the built-in bundle carries its
+   version/sequence (`cubeats-bundle.json`). Otherwise the first live update after install looks
+   like "newer than built-in" even if it's older:
+   `scripts/publish-web-bundle.sh --key-file … --version <x>`, then
+   `cd frontend/student-app && npx cap sync`.
+2. Check `capacitor.config.ts` has the real `publicKey` and the `https://api.cubeats.de/bundles/student`
+   URL, and that `LIVE_UPDATE_URL`/`LIVE_UPDATE_PUBLIC_KEY` are **not** set in your shell when
+   running `cap sync` (they override the file, for simulator tests only).
+3. Make a Release build. It refuses plain-http update URLs; Debug builds allow 127.0.0.1 only.
+4. App Review (Apple DPLA §3.3.1(B), Guideline 2.5.2): live updates are for fixes and changes
+   within the food-ordering app. Never use them to add a different kind of feature, or to
+   switch on something that was hidden from review.
+5. Bump the native version (`MARKETING_VERSION` / `versionName`) when the release adds native
+   code, and publish later bundles that need it with `--min-native-version`.
+
+### Not verified yet (do before relying on it)
+- **Android:** nothing ran on a device or emulator. There's no Android SDK here; the plugin
+  compiles only against signature stubs. The pure-Java core is tested with `javac`. To-do with
+  Android Studio: build, publish to an emulator over https (or allow cleartext for 127.0.0.1 in
+  a debug network-security config), check download → relaunch → confirm → timeout rollback.
+- **iOS:** see the end of this section for what ran in the simulator.

@@ -9,7 +9,10 @@ import UIKit
 class MainViewController: CAPBridgeViewController {
     override open func instanceDescriptor() -> InstanceDescriptor {
         let descriptor = super.instanceDescriptor()
-        if let dir = LiveUpdateLauncher.prepareLaunch() {
+        // The launcher is authoritative: also for the built-in bundle, so a
+        // base path persisted through Capacitor's own WebView plugin can't
+        // override the live-update decision.
+        if let dir = LiveUpdateLauncher.prepareLaunch() ?? LiveUpdateEnvironment.builtinWebDir {
             descriptor.appLocation = dir
         }
         return descriptor

@@ -26,6 +26,7 @@ let started = false;
 export function startLiveUpdates() {
   if (started || !Capacitor.isNativePlatform()) return;
   started = true;
+  console.info(`[live-update] running bundle ${BUNDLE_VERSION}`);
   void updater.markReady().then(() => updater.check(true));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void updater.check();
