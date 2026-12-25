@@ -19,6 +19,10 @@ if "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx postgre
   ./backup.sh
 fi
 
+# Live-update bundle directory (bind-mounted read-only into Caddy). Created
+# here so Docker doesn't create it as root.
+mkdir -p bundles/student
+
 "${COMPOSE[@]}" build --pull
 # Containers are recreated in place: expect ~10-30 s of downtime per deploy
 # (fine for a pilot; deploy outside meal times). If migrations fail, the

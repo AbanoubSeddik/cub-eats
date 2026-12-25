@@ -55,3 +55,8 @@ frontend/student-app/android/*.iml
 
 # Production secrets (deploy/)
 deploy/.env.production
+
+# Live updates: published bundles live on the server, signing keys never in git
+deploy/bundles/
+*.live-update.key
+live-update.key

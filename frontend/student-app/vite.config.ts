@@ -17,7 +17,11 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      registerType: 'autoUpdate',
+      // 'prompt' + registration in src/lib/AppUpdatePrompt.tsx: web users
+      // get a "New version available" pill; the native app registers no
+      // service worker at all (live updates replace the files under it).
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'CUB Eats',

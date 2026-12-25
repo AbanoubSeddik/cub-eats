@@ -11,6 +11,8 @@ import { ThemeProvider } from "./context/ThemeContext.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { AppCrashFallback } from "./components/AppCrashFallback.tsx";
 import { installGlobalErrorHandlers } from "./lib/clientErrors.ts";
+import { AppUpdatePrompt } from "./lib/AppUpdatePrompt.tsx";
+import { FeaturesProvider } from "./lib/FeaturesProvider.tsx";
 
 installGlobalErrorHandlers();
 
@@ -25,11 +27,16 @@ createRoot(document.getElementById("root")!).render(
         <AuthProvider>
           <LocationProvider>
             <CartProvider>
-              <App />
+              <FeaturesProvider>
+                <App />
+              </FeaturesProvider>
             </CartProvider>
           </LocationProvider>
         </AuthProvider>
       </BrowserRouter>
+      {/* Inside the boundary on purpose: a live-update bundle that crashes
+          on render never confirms itself, so native rolls it back. */}
+      <AppUpdatePrompt />
     </ThemeProvider>
     </ErrorBoundary>
   </StrictMode>,

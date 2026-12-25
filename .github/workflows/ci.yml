@@ -74,6 +74,8 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
       - name: Tests
         run: python manage.py test
+      - name: Live-update tooling + native core cross-check (Java; Swift is skipped on Linux)
+        run: python -m unittest discover -s ../scripts/tests -v
       - name: pip-audit (gating)
         # Keep the ignore list in sync with scripts/security-audit.sh.
         run: pip-audit -r requirements.lock --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
@@ -104,6 +106,9 @@ jobs:
         run: npm run lint
       - name: Type-check and build
         run: npm run build
+      - name: Unit tests (live-update client)
+        if: matrix.app == 'student-app'
+        run: npm test
       - name: npm audit (gating on high/critical)
         run: npm audit --omit=dev --audit-level=high
 
@@ -135,6 +140,15 @@ jobs:
             .env.production
           echo 'CADDY_GLOBAL_EXTRA=local_certs' >> .env.production
           ./init-secrets.sh
+      - name: Fake live-update bundle directory
+        # Layout as scripts/live_update.py publish writes it, plus a
+        # dot-named staging dir that must never be served.
+        working-directory: deploy
+        run: |
+          mkdir -p bundles/student/v1/files bundles/student/.staging-v2/files
+          echo '{"format":1}' > bundles/student/latest.json
+          echo '<!doctype html>' > bundles/student/v1/files/index.html
+          echo 'not yet' > bundles/student/.staging-v2/files/index.html
       - name: Build and start (deploy.sh)
         working-directory: deploy
         run: ./deploy.sh --no-pull
@@ -156,6 +170,16 @@ jobs:
           expect 302 api.cubeats.example "/$admin"
           expect 200 api.cubeats.example /static/admin/css/base.css
           expect 404 api.cubeats.example /media/anything.txt
+          # Live-update bundles: static, latest.json never cached, versioned
+          # files immutable, no listing, staging dirs hidden.
+          expect 200 api.cubeats.example /bundles/student/latest.json
+          expect 200 api.cubeats.example /bundles/student/v1/files/index.html
+          expect 404 api.cubeats.example /bundles/student/.staging-v2/files/index.html
+          expect 404 api.cubeats.example /bundles/student/nope.json
+          code=$(get api.cubeats.example /bundles/student/); echo "bundles listing -> $code"; [ "$code" != 200 ]
+          hdr() { curl -sk -D - -o /dev/null --resolve "$1:443:127.0.0.1" "https://$1$2" | tr -d '\r' | grep -i '^cache-control:'; }
+          hdr api.cubeats.example /bundles/student/latest.json | grep -qi 'no-cache'
+          hdr api.cubeats.example /bundles/student/v1/files/index.html | grep -qi 'immutable'
           # HTTP redirects to HTTPS.
           code=$(curl -s -o /dev/null -w '%{http_code}' --resolve cubeats.example:80:127.0.0.1 http://cubeats.example/)
           echo "http -> $code"; [ "$code" = 308 ]
