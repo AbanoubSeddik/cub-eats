@@ -2831,7 +2831,7 @@ need APNs.
   -CUBDemoLiveActivity` starts a demo activity + widget snapshot and walks placed → confirmed →
   on the way (8 s apart); `-CUBDemoEnd` ends it as delivered (widget → "Order again").
 - **Tests.**
-  - Backend `apps/liveactivities/tests/test_live_activities.py` (47): registration (encrypted
+  - Backend `apps/liveactivities/tests/test_live_activities.py` (48): registration (encrypted
     at rest, digest, normalisation, idempotent, rotation, 401 anonymous/garbage/restaurant
     token, 404 other student/unknown order, group member allowed, invalid tokens, ended order
     400, delete, per-order cap, purge, throttle 429); snapshot (fields, ETA in Unix seconds from
