@@ -11,6 +11,7 @@ import { ensurePushSubscription } from "../lib/push";
 import { Button, Card, Sheet, Skeleton } from "../components/ui";
 import { EmptyState } from "../components/EmptyState";
 import { IconPin } from "../components/icons";
+import { haptic } from "../lib/haptics";
 import { formatSlot } from "../lib/slotTime";
 import { RouteProgress } from "../components/RouteProgress";
 import { OutForDeliveryBanner } from "../components/OutForDeliveryBanner";
@@ -176,6 +177,17 @@ export function OrderStatusScreen() {
       });
     }
   }, [order, auth]);
+
+  // A short haptic tick whenever a live update moves the order along
+  // (not on the first load).
+  const lastStatusRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!order) return;
+    if (lastStatusRef.current && lastStatusRef.current !== order.status) {
+      haptic(["refused", "cancelled", "expired"].includes(order.status) ? "warning" : "success");
+    }
+    lastStatusRef.current = order.status;
+  }, [order]);
 
   // The on-screen banner below (rendered further down, gated on
   // order.status === "out_for_delivery") is this screen's own high-

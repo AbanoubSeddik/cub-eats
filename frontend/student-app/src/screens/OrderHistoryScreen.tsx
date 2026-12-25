@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api, ApiError } from "../lib/api";
-import type { OrderHistoryEntry } from "../lib/types";
-import { Button, Card, StatusChip } from "../components/ui";
+import type { OrderHistoryEntry, OrderStatus } from "../lib/types";
+import { Button, Skeleton, StatusChip } from "../components/ui";
+import { EmptyState } from "../components/EmptyState";
+import { IconRepeat } from "../components/icons";
 import { RestaurantAvatar } from "../components/RestaurantAvatar";
 import { ReorderPreviewSheet } from "../components/ReorderPreviewSheet";
 import { useReorder, type ReorderTarget } from "../hooks/useReorder";
 import { HistoryFeedbackLine } from "../components/HistoryFeedbackLine";
 import type { MyFeedbackIndex } from "../lib/feedback";
+
+const ACTIVE: OrderStatus[] = ["placed", "confirmed", "out_for_delivery"];
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -90,85 +94,124 @@ export function OrderHistoryScreen() {
     navigate("/cart");
   };
 
-  return (
-    <div className="px-page py-page pb-8">
-      <h1 className="text-title text-navy mb-4">Your orders</h1>
+  const active = orders?.filter((o) => ACTIVE.includes(o.status)) ?? [];
+  const past = orders?.filter((o) => !ACTIVE.includes(o.status)) ?? [];
 
-      {error && <p className="text-sm text-diversity-red">{error}</p>}
-      {!orders && !error && <p className="text-sm text-navy/40 py-6 text-center">Loading your orders…</p>}
-      {orders?.length === 0 && <p className="text-sm text-navy/50 py-6 text-center">No past orders yet.</p>}
+  const renderOrder = (order: OrderHistoryEntry, live: boolean) => (
+    <article key={order.id} className={`rounded-card p-4 ${live ? "bg-ticket text-on-ticket shadow-lift" : "bg-surface shadow-card"}`}>
+      <Link to={`/orders/${order.id}`} className="flex items-center gap-3 mb-3">
+        <RestaurantAvatar name={order.restaurant_name} imageUrl={order.restaurant_image_url} size={44} />
+        <div className="flex-1 min-w-0">
+          <p className={`font-semibold truncate ${live ? "" : "text-ink"}`}>{order.restaurant_name}</p>
+          <p className={`text-sm tabular-nums ${live ? "text-on-ticket/60" : "text-ink/55"}`}>
+            #{order.order_number}, {dateFormatter.format(new Date(order.placed_at))}
+          </p>
+        </div>
+        {live ? (
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+            <span className="h-2 w-2 rounded-full bg-sticker text-sticker animate-live" aria-hidden="true" />
+            Live
+          </span>
+        ) : (
+          <StatusChip status={order.status} />
+        )}
+      </Link>
 
-      <div className="space-y-sm">
-        {orders?.map((order) => (
-          <Card key={order.id}>
-            <div className="flex items-center gap-3 mb-2">
-              <RestaurantAvatar name={order.restaurant_name} imageUrl={order.restaurant_image_url} size={44} />
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-navy truncate">{order.restaurant_name}</p>
-                <p className="text-sm text-navy/50">
-                  #{order.order_number} &middot; {dateFormatter.format(new Date(order.placed_at))}
-                </p>
-              </div>
-              <StatusChip status={order.status} />
-            </div>
-
-            <ul className="text-sm text-navy/70 space-y-0.5 mb-3">
-              {order.items.map((item, i) => (
-                <li key={i}>
-                  {item.quantity}&times; {item.is_bundle && <span className="text-navy/50">[Bundle] </span>}
-                  {item.name}
-                  {item.notes && <span className="text-navy/50 italic"> &mdash; "{item.notes}"</span>}
-                  {/* Frozen at order time — stays itself, not flattened into
-                      its constituents, even if the bundle was later edited
-                      or deleted (see apps/orders/models.OrderItem's
-                      bundle_items_snapshot). Reorder currently skips bundle
-                      lines (see useReorder.ts) — same "no longer available"
-                      treatment as a since-deleted menu item, flagged as a
-                      deliberate scope cutoff, not an oversight. */}
-                  {item.is_bundle && item.bundle_items_snapshot.length > 0 && (
-                    <span className="block text-xs text-navy/50">
-                      {item.bundle_items_snapshot.map((c) => `${c.quantity}× ${c.name}`).join(", ")}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-
-            <HistoryFeedbackLine
-              token={auth.token}
-              orderId={order.id}
-              status={order.status}
-              placedAt={order.placed_at}
-              entry={feedback[String(order.id)]}
-              onRated={(value) =>
-                setFeedback((prev) => ({
-                  ...prev,
-                  [String(order.id)]: { report: prev[String(order.id)]?.report ?? null, rating: { value, tags: [] } },
-                }))
-              }
-            />
-
-            {rowError?.id === order.id && <p className="text-sm text-diversity-red mb-2">{rowError.message}</p>}
-
-            <Button
-              variant="secondary"
-              fullWidth
-              onClick={() => handleReorder(order)}
-              disabled={preparingId === order.id || !order.restaurant_is_active}
-            >
-              {!order.restaurant_is_active
-                ? "Restaurant unavailable"
-                : preparingId === order.id
-                  ? "Checking menu…"
-                  : "Reorder"}
-            </Button>
-          </Card>
+      <ul className={`text-sm space-y-0.5 mb-3 ${live ? "text-on-ticket/80" : "text-ink/75"}`}>
+        {order.items.map((item, i) => (
+          <li key={i}>
+            <span className="font-semibold tabular-nums">{item.quantity}&times;</span> {item.name}
+            {item.is_bundle && <span className={`ms-1.5 text-xs font-semibold ${live ? "text-sticker" : "text-signal-ink"}`}>Combo</span>}
+            {item.notes && <span className="opacity-70 italic"> &ldquo;{item.notes}&rdquo;</span>}
+            {/* Frozen at order time — stays itself, not flattened into its
+                constituents. Reorder skips bundle lines (see useReorder.ts),
+                a deliberate scope cutoff. */}
+            {item.is_bundle && item.bundle_items_snapshot.length > 0 && (
+              <span className="block text-xs opacity-70">{item.bundle_items_snapshot.map((c) => `${c.quantity}× ${c.name}`).join(", ")}</span>
+            )}
+          </li>
         ))}
-      </div>
+      </ul>
+
+      {live ? (
+        <Link to={`/orders/${order.id}`}>
+          <Button variant="primary" fullWidth>
+            Track order
+          </Button>
+        </Link>
+      ) : (
+        <>
+          <HistoryFeedbackLine
+            token={auth.token}
+            orderId={order.id}
+            status={order.status}
+            placedAt={order.placed_at}
+            entry={feedback[String(order.id)]}
+            onRated={(value) =>
+              setFeedback((prev) => ({
+                ...prev,
+                [String(order.id)]: { report: prev[String(order.id)]?.report ?? null, rating: { value, tags: [] } },
+              }))
+            }
+          />
+
+          {rowError?.id === order.id && <p className="text-sm text-bad mb-2">{rowError.message}</p>}
+
+          <Button
+            variant="secondary"
+            fullWidth
+            onClick={() => handleReorder(order)}
+            disabled={preparingId === order.id || !order.restaurant_is_active}
+          >
+            <IconRepeat size={18} />
+            {!order.restaurant_is_active ? "Restaurant unavailable" : preparingId === order.id ? "Checking menu…" : "Reorder"}
+          </Button>
+        </>
+      )}
+    </article>
+  );
+
+  return (
+    <div className="px-page pt-2 pb-8">
+      <h1 className="text-title text-ink mb-4">Your orders</h1>
+
+      {error && <p className="text-sm text-bad">{error}</p>}
+      {!orders && !error && (
+        <div className="space-y-3" aria-busy="true" aria-label="Loading your orders">
+          <Skeleton className="h-40 rounded-card" />
+          <Skeleton className="h-40 rounded-card" />
+        </div>
+      )}
+      {orders?.length === 0 && (
+        <EmptyState
+          art="ticket"
+          title="No orders yet"
+          body="Your orders and receipts will live here. Reorder your favourites in one tap."
+          action={
+            <Button variant="primary" onClick={() => navigate("/restaurants")}>
+              Find something to eat
+            </Button>
+          }
+        />
+      )}
+
+      {active.length > 0 && (
+        <section className="mb-6">
+          <h2 className="text-label text-ink/55 mb-2">In progress</h2>
+          <div className="space-y-3">{active.map((o) => renderOrder(o, true))}</div>
+        </section>
+      )}
+
+      {past.length > 0 && (
+        <section>
+          {active.length > 0 && <h2 className="text-label text-ink/55 mb-2">Past orders</h2>}
+          <div className="space-y-3">{past.map((o) => renderOrder(o, false))}</div>
+        </section>
+      )}
 
       {nextPage !== null && (
         <div className="mt-4">
-          {loadMoreError && <p className="text-sm text-diversity-red mb-2">{loadMoreError}</p>}
+          {loadMoreError && <p className="text-sm text-bad mb-2">{loadMoreError}</p>}
           <Button variant="secondary" fullWidth onClick={loadMore} disabled={loadingMore}>
             {loadingMore ? "Loading…" : "Show older orders"}
           </Button>
