@@ -550,10 +550,11 @@ reject. Nothing is refunded automatically. Routine:
 
 ## 10. Paused / future roadmap
 
-- **Capacitor native push (Stage 2)** and **iOS Live Activities (Stage 3):** blocked on the paid
-  Apple Developer account (free "personal team" accounts cannot use Push Notifications at all). Live
-  Activities additionally needs a Swift Widget Extension + custom Capacitor plugin + APNs
-  Live-Activity payloads — treat as its own multi-session effort.
+- **Capacitor native push (Stage 2):** blocked on the paid Apple Developer account (free
+  "personal team" accounts cannot use Push Notifications at all).
+- **iOS Live Activities + Home Screen widget (Stage 3): built** — local updates work in the
+  simulator today; remote push-to-update is built but off (needs the paid account + `httpx[http2]`).
+  See "iOS Live Activity & widget — founder checklist" below and `CLAUDE.md`.
 - **Group ordering / shared cart** (scoped design in `CLAUDE.md`).
 - Contact/support channel. (Ratings + "Problem with my order": **built** — see §9 "Support & disputes" and `CLAUDE.md` → "Ratings & problem reports".) (Founder metrics view: **built** — see `CLAUDE.md` → "Founder metrics dashboard".)
 - **Custom location Stage 2:** richer downstream display. Custom pins work end-to-end today, but the
@@ -626,3 +627,144 @@ Everything is in `deploy/`. Follow `deploy/README.md`: buy the server and domain
   - no datastore ports on the host
   - `check --deploy`
   - backup + `pg_restore --list`
+
+## Live updates & feature flags
+
+Details are in CLAUDE.md "Live updates & feature flags". Founder steps:
+
+### Feature flags
+Django admin → **Feature flags** → add `key` (e.g. `group-orders-v2`), audience and percentage,
+then tick **enabled**. In code: `useFeature('group-orders-v2')` in any of the three apps, or
+`flag_enabled('group-orders-v2', request.user)` in the backend. Apps pick changes up within
+~5 minutes, or on the next focus. **Never use a flag to protect anything.** The endpoint is
+public, and server-side checks stay authoritative.
+
+### One-time: the signing key (before the first store build)
+1. `backend/.venv/bin/python scripts/live_update.py keygen --out ~/.cubeats/live-update.key`
+   (refuses paths inside the repo). It prints the **public** key.
+2. Put the private key file in your password manager. Never commit it, and never copy it to
+   the server. Lose it and you can only ship live updates again after a store release with a
+   new public key. Leak it and anyone who can also serve files from `api.cubeats.de/bundles/`
+   can push code to the app: rotate by shipping a store release with a new key.
+3. Paste the public key into `frontend/student-app/capacitor.config.ts`
+   (`LIVE_UPDATE_PUBLIC_KEY`) and commit. Empty = live updates off.
+4. For CI or another machine, `LIVE_UPDATE_SIGNING_KEY` (base64 of the 32-byte seed) works
+   instead of the file.
+
+### Publishing an update
+```bash
+scripts/publish-web-bundle.sh --key-file ~/.cubeats/live-update.key            # builds + signs
+rsync -av --exclude latest.json deploy/bundles/student/ cubeats@<server>:~/cub-eats/deploy/bundles/student/
+rsync -av deploy/bundles/student/latest.json cubeats@<server>:~/cub-eats/deploy/bundles/student/
+python scripts/live_update.py verify --bundles deploy/bundles/student --public-key <public key>
+```
+- Upload `latest.json` **last**, so devices never see a manifest whose files aren't there yet.
+- Version defaults to a UTC timestamp. `--min-native-version X` marks a bundle that needs native
+  app ≥ X (anything using a new plugin/permission). Older apps skip it.
+- Installed apps download it in the background on start or resume, and switch on their **next
+  cold start**.
+
+### Rollback
+- **Automatic:** a bundle that doesn't call `notifyAppReady` within 10 s of start (crash, white
+  screen, error boundary), or whose app is killed before that, is marked bad on that device. The
+  app goes back to the previous good bundle (or the built-in one) and never retries that version.
+- **Manual (bad but not crashing):** publish the previous code again as a **new** version, since
+  sequences only go up. Example: `git checkout <good commit>`, then publish. Re-pointing
+  `latest.json` at an old version does nothing, because devices refuse a lower sequence.
+- **Kill switch:** empty `deploy/bundles/student/` on the server. Devices keep what they have;
+  nothing new is offered.
+
+### Before every App Store / Play submission
+1. Build the store binary from a **published** dist, so the built-in bundle carries its
+   version/sequence (`cubeats-bundle.json`). Otherwise the first live update after install looks
+   like "newer than built-in" even if it's older:
+   `scripts/publish-web-bundle.sh --key-file … --version <x>`, then
+   `cd frontend/student-app && npx cap sync`.
+2. Check `capacitor.config.ts` has the real `publicKey` and the `https://api.cubeats.de/bundles/student`
+   URL, and that `LIVE_UPDATE_URL`/`LIVE_UPDATE_PUBLIC_KEY` are **not** set in your shell when
+   running `cap sync` (they override the file, for simulator tests only).
+3. Make a Release build. It refuses plain-http update URLs; Debug builds allow 127.0.0.1 only.
+4. App Review (Apple DPLA §3.3.1(B), Guideline 2.5.2): live updates are for fixes and changes
+   within the food-ordering app. Never use them to add a different kind of feature, or to
+   switch on something that was hidden from review.
+5. Bump the native version (`MARKETING_VERSION` / `versionName`) when the release adds native
+   code, and publish later bundles that need it with `--min-native-version`.
+
+### Not verified yet (do before relying on it)
+- **Android:** nothing ran on a device or emulator. There's no Android SDK here; the plugin
+  compiles only against signature stubs. The pure-Java core is tested with `javac`. To-do with
+  Android Studio: build, publish to an emulator over https (or allow cleartext for 127.0.0.1 in
+  a debug network-security config), check download → relaunch → confirm → timeout rollback.
+- **iOS: verified in the simulator only.** This used the iPhone 17 Pro simulator (iOS 27.3,
+  Xcode 27.3) with a Debug build and bundles served over http from 127.0.0.1 using a throwaway
+  test key. Each step behaved as designed:
+  1. The built-in bundle starts and calls notifyAppReady.
+  2. A newly published v1 downloads, is verified, and is staged.
+  3. On the next launch v1 runs as a trial and is confirmed.
+  4. A deliberately broken v2 is downloaded, then rolled back to v1 automatically about 10 s into
+     its trial. v2 is marked bad, deleted, and never downloaded again.
+  5. A later good v3 replaces v1, and v1 is cleaned up.
+  6. A bundle with one tampered file is rejected (hash mismatch) and nothing is installed.
+  7. A latest.json signed with another key is rejected before any file is fetched.
+  8. A new native build (build number bump) resets to the built-in bundle.
+
+  **Still to do on a real iPhone:**
+  - A Release build fetching from `https://api.cubeats.de/bundles/student` through Caddy.
+  - Killing the app before it confirms a bundle. The app confirms in under 0.3 s, so this was
+    only covered by unit-level state tests.
+
+## iOS Live Activity & widget — founder checklist
+
+Details: `CLAUDE.md` → "iOS Live Activity & widget".
+
+**1. Xcode (free, simulator only).**
+- `cd frontend/student-app && npm run build && npx cap copy ios`, then open `ios/App/App.xcodeproj`.
+  (`npx cap copy`, not `cap sync`: sync rewrites `CapApp-SPM/Package.swift`, harmless but noisy.)
+- The `CUBEatsWidgetExtension` target is already in the project. Signing & Capabilities: pick your
+  team (or none for the simulator) on **both** targets. Both already carry the App Group
+  `group.com.cubeats.student`; if Xcode shows it red, click "+" next to it so Xcode registers it.
+- Build/run the **App** scheme on an iPhone 15 Pro (or newer) simulator — Dynamic Island.
+- If the target ever fails to load: see the fallback steps in `CLAUDE.md` (recreate with
+  File → New → Target → Widget Extension, drop in `CUBEatsWidget/*.swift` + `Shared/*.swift`).
+- No-Xcode checks: `ios/App/Checks/run_checks.sh`.
+
+**2. Test plan in the simulator (no paid account needed).**
+- Point the app at a local backend: build with `VITE_API_BASE_URL=http://localhost:8000`
+  (`VITE_WS_BASE_URL=ws://localhost:8000`) and run the backend.
+- Place an order, open its tracking screen → a Live Activity appears (swipe down for the Lock
+  Screen / press Home to see the Dynamic Island). Accept it on the dashboard with "20 min" →
+  "Being prepared · Ready around …"; "+10 min" → time moves; dispatch → "Out for delivery" +
+  countdown; mark delivered → "Delivered", gone after 30 min. Refuse / cancel / let one expire →
+  ends with the red state.
+- Long-press the Home Screen → "+" → CUB Eats → add small and medium: active order while one is
+  running; after delivery "Order again from <restaurant>" → tap opens that menu. Tap the Live
+  Activity → opens the order.
+- No backend: `xcrun simctl launch booted com.cubeats.student -CUBDemoLiveActivity` (DEBUG
+  builds), later `-CUBDemoEnd`. `-CUBOpenPath /orders/<id>` (DEBUG) opens a screen directly;
+  add `--terminate-running-process` if the app is already running, or the args are ignored.
+- Already done once (iOS 27.3 simulator, local backend): placed → confirmed → out for delivery →
+  delivered in the Dynamic Island, and the widget data switching to "Order again". Still to do by
+  hand: Lock Screen, expanded island, adding the widget to the Home Screen.
+- Settings → CUB Eats → Live Activities off → the app keeps working, nothing starts.
+- Expected limitation: with the app fully closed, the activity/widget freeze at the last state
+  until push-to-update is live (step 3).
+
+**3. Push-to-update (needs the paid Apple Developer Program, $99/yr — on hold).**
+- App target → Signing & Capabilities → + **Push Notifications** (adds `aps-environment`). Nothing
+  else in the app changes: the plugin already requests `pushType: .token` and falls back today.
+- developer.apple.com → Certificates, IDs & Profiles → **Keys** → + → enable **Apple Push
+  Notifications service (APNs)** → download the `.p8` (once!), note the **Key ID** and your
+  **Team ID**. Store the `.p8` like the other production secrets (never in git).
+- **Add the missing dependency:** `httpx[http2]` (pulls `h2`, `hpack`, `hyperframe`; APNs only
+  speaks HTTP/2) to `backend/requirements.txt`, regenerate `requirements.lock` (HANDOFF §6),
+  rebuild the image. Today `apps/liveactivities/apns.get_transport()` logs "no HTTP/2 client" and
+  skips; the test `test_this_environment_has_no_http2_stack` will start failing once it is
+  installed — then delete that test.
+- Env: `LIVE_ACTIVITY_PUSH_ENABLED=true`, `APNS_KEY_ID`, `APNS_TEAM_ID`,
+  `APNS_AUTH_KEY_PATH` (or `APNS_AUTH_KEY`), `APNS_USE_SANDBOX=true` for Xcode/debug builds,
+  `false` for TestFlight/App Store.
+- Verify: run on a device (or an Apple-silicon simulator), start a tracking screen, check a
+  `LiveActivityToken` row appears in admin, then close the app and accept/dispatch from the
+  dashboard — the Lock Screen must update. Apple's sample `curl --http2` against
+  `api.sandbox.push.apple.com` (in their ActivityKit push article) is a quick manual check;
+  Console.app processes `liveactivitiesd` / `apsd` / `chronod` show device-side errors.

@@ -29,6 +29,9 @@ PREP_MINUTES_MIN = 5
 PREP_MINUTES_MAX = 120
 DEFAULT_PREP_MINUTES = 20
 
+MENU_CATEGORY_MAX_LENGTH = 60
+MENU_DESCRIPTION_MAX_LENGTH = 500
+
 
 class Restaurant(models.Model):
     name = models.CharField(max_length=150, unique=True)
@@ -222,6 +225,18 @@ class MenuItem(models.Model):
     image = models.ImageField(upload_to="menu_items/", null=True, blank=True, validators=[validate_image_upload])
     # Legacy — same reasoning as Restaurant.image_url above.
     image_url = models.URLField(max_length=500, null=True, blank=True, help_text="Legacy — use the Image upload field instead.")
+    # Menu structure as printed on the restaurant's own menu (see CLAUDE.md
+    # "Real menus"): a section heading ("Pizza", "Drinks"), the ingredients/
+    # notes line under the dish name, and the position on the menu. All
+    # optional; items created before these existed keep "", "" and 0.
+    category = models.CharField(max_length=MENU_CATEGORY_MAX_LENGTH, blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    sort_order = models.PositiveIntegerField(default=0, help_text="Position on the menu (lower first).")
+    # Which menu fixture last wrote this item (`import_menus`, e.g.
+    # "hafen-kebab"); blank = created by hand (dashboard, admin, photo
+    # import). The importer only ever marks *its own* items unavailable
+    # when they drop out of the file, never a restaurant's hand-made ones.
+    import_source = models.CharField(max_length=60, blank=True, default="", editable=False)
 
     class Meta:
         constraints = [

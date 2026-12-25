@@ -336,7 +336,7 @@ export function GroupScreen() {
                               aria-label="Decrease quantity"
                               disabled={busy}
                               onClick={() => run(() => api.updateGroupLine(token, code, line.id, { quantity: line.quantity - 1 }))}
-                              className="h-7 w-7 rounded-full border border-navy/20 text-navy"
+                              className="pressable h-11 w-11 rounded-full bg-sunken text-ink"
                             >
                               −
                             </button>
@@ -344,7 +344,7 @@ export function GroupScreen() {
                               aria-label="Increase quantity"
                               disabled={busy}
                               onClick={() => run(() => api.updateGroupLine(token, code, line.id, { quantity: line.quantity + 1 }))}
-                              className="h-7 w-7 rounded-full border border-navy/20 text-navy"
+                              className="pressable h-11 w-11 rounded-full bg-sunken text-ink"
                             >
                               +
                             </button>

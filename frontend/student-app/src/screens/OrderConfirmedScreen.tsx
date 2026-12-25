@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { haptic } from "../lib/haptics";
 
 interface ConfirmedState {
   restaurantName: string;
@@ -26,6 +27,7 @@ export function OrderConfirmedScreen() {
       navigate(`/orders/${id}`, { replace: true });
       return;
     }
+    haptic("success");
     const timer = setTimeout(() => navigate(`/orders/${id}`, { replace: true }), AUTO_ADVANCE_MS);
     return () => clearTimeout(timer);
   }, [state, id, navigate]);
@@ -35,11 +37,18 @@ export function OrderConfirmedScreen() {
   return (
     <button
       onClick={() => navigate(`/orders/${id}`, { replace: true })}
-      className="w-full flex flex-col items-center justify-center text-center px-page py-20 min-h-[60vh] animate-[route-banner-in_320ms_ease-out]"
+      className="w-full flex flex-col items-center justify-center text-center px-page py-16 min-h-[70vh]"
     >
-      <p className="text-label text-navy/40 mb-2">Order placed</p>
-      <p className="text-display text-navy mb-3">#{state.orderNumber}</p>
-      <p className="text-body text-navy/60">Sent to {state.restaurantName}</p>
+      {/* The one earned celebration in the flow: the ticket is stamped. */}
+      <span className="relative mb-6 rounded-card bg-ticket text-on-ticket px-8 pt-6 pb-7 shadow-lift animate-rise">
+        <span className="block text-label text-on-ticket/60">Order placed</span>
+        <span className="block text-display mt-1">#{state.orderNumber}</span>
+        <span className="absolute -bottom-4 -end-4 rounded-tile bg-sticker text-on-sticker px-3 py-1.5 text-sm font-black uppercase tracking-[0.06em] shadow-card animate-stamp [animation-delay:180ms]">
+          Sent!
+        </span>
+      </span>
+      <span className="text-headline text-ink">Sent to {state.restaurantName}</span>
+      <span className="mt-1 text-sm text-ink/55">Opening live tracking…</span>
     </button>
   );
 }

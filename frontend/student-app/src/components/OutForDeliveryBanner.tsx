@@ -1,17 +1,17 @@
-/** The one moment CLAUDE.md calls out for real visual weight — the student
- * needs to physically act (go outside/downstairs), so this is deliberately
- * larger and higher-contrast than the routine RouteProgress update. Entrance
- * animation is defined once in index.css (`route-banner-in` keyframes).
- *
- * `etaLabel` is optional and omitted entirely until the driver's first
- * position update arrives (see OrderStatusScreen) — no fabricated number
- * before there's a real position to compute one from. */
+/** The one moment the student must physically act (go downstairs), so it
+ * gets real weight: a full-width signal panel with the drop-off spelled
+ * out. `etaLabel` stays hidden until the driver's first position arrives —
+ * no fabricated number. */
 export function OutForDeliveryBanner({ dropOffLabel, etaLabel }: { dropOffLabel: string; etaLabel?: string | null }) {
   return (
-    <div className="mb-sm rounded-card bg-healthy-green px-5 py-6 text-center shadow-card animate-[route-banner-in_320ms_ease-out]">
-      <p className="text-title text-white mb-1">Out for delivery</p>
-      <p className="text-sm text-white/90">Head to {dropOffLabel} now — it's on the way.</p>
-      {etaLabel && <p className="text-sm text-white font-semibold mt-1">{etaLabel}</p>}
+    <div className="mb-sm overflow-hidden rounded-card bg-signal text-on-signal px-5 py-5 shadow-signal animate-[route-banner-in_320ms_var(--ease-out)]">
+      <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
+        <span className="h-2.5 w-2.5 rounded-full bg-sticker text-sticker animate-live" aria-hidden="true" />
+        Out for delivery
+      </div>
+      <p className="mt-1 text-title">Head to {dropOffLabel} now</p>
+      <p className="text-sm text-white/85">It's on the way{etaLabel ? "" : " — the driver will call when they're close."}</p>
+      {etaLabel && <p className="mt-2 inline-flex rounded-full bg-white/15 px-3 py-1 text-sm font-bold tabular-nums">{etaLabel}</p>}
     </div>
   );
 }

@@ -1,0 +1,439 @@
+{
+  "slug": "hafen-kebab",
+  "name": "Hafen Kebab",
+  "description": "Döner, shawarma, falafel, grill, broasted chicken, pizza and burgers. 100% halal, fresh daily.",
+  "source": "Hafen_Kebab_Menu-2.pdf",
+  "not_imported": [
+    "Extra pizza toppings: no price printed ('just ask at the counter')",
+    "fritz-kola & fritz-limo 0,33 L: no price printed (—)",
+    "Water still/medium: no price printed (—)"
+  ],
+  "items": [
+    {
+      "category": "Döner & Rollo",
+      "name": "Doner Pita",
+      "price": "7.00",
+      "description": "Doner meat · salad · white cabbage · red cabbage · onions · tomatoes · cucumber · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Doner Box",
+      "price": "7.00",
+      "description": "Doner meat · fries · salad · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Doner Dürüm",
+      "price": "8.00",
+      "description": "Doner meat · salad · white cabbage · red cabbage · onions · tomatoes · cucumber · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Chicken Rollo",
+      "price": "8.00",
+      "description": "Chicken · salad · white cabbage · red cabbage · onions · tomatoes · cucumber · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Veal Rollo",
+      "price": "8.00",
+      "description": "Veal doner meat · salad · white cabbage · red cabbage · onions · tomatoes · cucumber · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Special Rollo",
+      "price": "8.00",
+      "description": "Doner meat · cheese · salad · onions · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Tuna Rollo",
+      "price": "8.00",
+      "description": "Tuna · salad · onions · cheese · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Falafel Rollo",
+      "price": "8.00",
+      "description": "Falafel · salad · white cabbage · red cabbage · onions · tomatoes · cucumber · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Lahmacun",
+      "price": "7.00",
+      "description": "Turkish-style flatbread · salad · white cabbage · red cabbage · onions · tomatoes · cucumber · sauce of your choice"
+    },
+    {
+      "category": "Döner & Rollo",
+      "name": "Doner Plate",
+      "price": "11.00",
+      "description": "Doner meat · rice · fries · salad · sauce of your choice"
+    },
+    {
+      "category": "Shawarma",
+      "name": "Shawarma Sandwich",
+      "price": "6.00",
+      "description": "Chicken shawarma · salad · cucumber · onions · sauce"
+    },
+    {
+      "category": "Shawarma",
+      "name": "Double Shawarma Sandwich",
+      "price": "7.00",
+      "description": "Extra chicken shawarma · salad · cucumber · onions · sauce"
+    },
+    {
+      "category": "Shawarma",
+      "name": "Arabic Shawarma Plate",
+      "price": "8.00",
+      "description": "Chicken shawarma · salad · fries or rice · sauce"
+    },
+    {
+      "category": "Shawarma",
+      "name": "Arabic Super Plate",
+      "price": "12.00",
+      "description": "Extra chicken shawarma · salad · fries or rice · sauce"
+    },
+    {
+      "category": "Falafel",
+      "name": "Falafel Sandwich",
+      "price": "4.00",
+      "description": "Falafel · salad · white cabbage · red cabbage · tahini sauce"
+    },
+    {
+      "category": "Falafel",
+      "name": "Falafel Plate",
+      "price": "8.00",
+      "description": "Falafel · salad · fries or rice · sauce of your choice"
+    },
+    {
+      "category": "Chicken Grill",
+      "name": "Half Chicken",
+      "price": "8.00",
+      "description": "Grilled chicken · rice · fries · salad · sauce of your choice"
+    },
+    {
+      "category": "Chicken Grill",
+      "name": "Whole Chicken",
+      "price": "14.00",
+      "description": "Grilled chicken · rice · fries · salad · sauce of your choice"
+    },
+    {
+      "category": "Broasted",
+      "name": "Half Broasted",
+      "price": "12.00",
+      "description": "Crispy broasted chicken · fries · salad · sauce of your choice"
+    },
+    {
+      "category": "Broasted",
+      "name": "Whole Broasted",
+      "price": "20.00",
+      "description": "Crispy broasted chicken · fries · salad · sauce of your choice"
+    },
+    {
+      "category": "Pizza",
+      "name": "Margherita (27 cm)",
+      "price": "6.00",
+      "description": "Tomato sauce · mozzarella · oregano"
+    },
+    {
+      "category": "Pizza",
+      "name": "Margherita (32 cm)",
+      "price": "8.00",
+      "description": "Tomato sauce · mozzarella · oregano"
+    },
+    {
+      "category": "Pizza",
+      "name": "Margherita (40 cm)",
+      "price": "12.00",
+      "description": "Tomato sauce · mozzarella · oregano"
+    },
+    {
+      "category": "Pizza",
+      "name": "Salami (27 cm)",
+      "price": "8.00",
+      "description": "Tomato sauce · cheese · beef salami · oregano"
+    },
+    {
+      "category": "Pizza",
+      "name": "Salami (32 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce · cheese · beef salami · oregano"
+    },
+    {
+      "category": "Pizza",
+      "name": "Salami (40 cm)",
+      "price": "14.00",
+      "description": "Tomato sauce · cheese · beef salami · oregano"
+    },
+    {
+      "category": "Pizza",
+      "name": "Champignons (27 cm)",
+      "price": "7.00",
+      "description": "Tomato sauce · cheese · fresh mushrooms"
+    },
+    {
+      "category": "Pizza",
+      "name": "Champignons (32 cm)",
+      "price": "9.00",
+      "description": "Tomato sauce · cheese · fresh mushrooms"
+    },
+    {
+      "category": "Pizza",
+      "name": "Champignons (40 cm)",
+      "price": "14.00",
+      "description": "Tomato sauce · cheese · fresh mushrooms"
+    },
+    {
+      "category": "Pizza",
+      "name": "Sucuk (27 cm)",
+      "price": "7.00",
+      "description": "Tomato sauce · cheese · spicy Turkish sausage"
+    },
+    {
+      "category": "Pizza",
+      "name": "Sucuk (32 cm)",
+      "price": "9.00",
+      "description": "Tomato sauce · cheese · spicy Turkish sausage"
+    },
+    {
+      "category": "Pizza",
+      "name": "Sucuk (40 cm)",
+      "price": "15.00",
+      "description": "Tomato sauce · cheese · spicy Turkish sausage"
+    },
+    {
+      "category": "Pizza",
+      "name": "Thunfisch (27 cm)",
+      "price": "9.00",
+      "description": "Tomato sauce · cheese · tuna · onions"
+    },
+    {
+      "category": "Pizza",
+      "name": "Thunfisch (32 cm)",
+      "price": "12.00",
+      "description": "Tomato sauce · cheese · tuna · onions"
+    },
+    {
+      "category": "Pizza",
+      "name": "Thunfisch (40 cm)",
+      "price": "16.00",
+      "description": "Tomato sauce · cheese · tuna · onions"
+    },
+    {
+      "category": "Pizza",
+      "name": "Shish (27 cm)",
+      "price": "8.00",
+      "description": "Tomato sauce · cheese · grilled shish meat · onions · peppers"
+    },
+    {
+      "category": "Pizza",
+      "name": "Shish (32 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce · cheese · grilled shish meat · onions · peppers"
+    },
+    {
+      "category": "Pizza",
+      "name": "Shish (40 cm)",
+      "price": "16.00",
+      "description": "Tomato sauce · cheese · grilled shish meat · onions · peppers"
+    },
+    {
+      "category": "Pizza",
+      "name": "Döner (27 cm)",
+      "price": "8.00",
+      "description": "Tomato sauce · cheese · doner meat · onions"
+    },
+    {
+      "category": "Pizza",
+      "name": "Döner (32 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce · cheese · doner meat · onions"
+    },
+    {
+      "category": "Pizza",
+      "name": "Döner (40 cm)",
+      "price": "14.00",
+      "description": "Tomato sauce · cheese · doner meat · onions"
+    },
+    {
+      "category": "Pizza",
+      "name": "Vegetaria (27 cm)",
+      "price": "8.00",
+      "description": "Tomato sauce · cheese · fresh vegetables"
+    },
+    {
+      "category": "Pizza",
+      "name": "Vegetaria (32 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce · cheese · fresh vegetables"
+    },
+    {
+      "category": "Pizza",
+      "name": "Vegetaria (40 cm)",
+      "price": "15.00",
+      "description": "Tomato sauce · cheese · fresh vegetables"
+    },
+    {
+      "category": "Burger",
+      "name": "Chili Cheeseburger",
+      "price": "8.00",
+      "description": "Beef patty · cheese · lettuce · tomato · onions · chili sauce"
+    },
+    {
+      "category": "Burger",
+      "name": "Crispy Chicken Burger",
+      "price": "7.50",
+      "description": "Crispy chicken · lettuce · tomato · mayonnaise · burger sauce"
+    },
+    {
+      "category": "Burger",
+      "name": "Chili Chicken Burger",
+      "price": "7.50",
+      "description": "Chicken · cheese · lettuce · tomato · onions · chili sauce"
+    },
+    {
+      "category": "Burger",
+      "name": "Cheeseburger",
+      "price": "7.50",
+      "description": "Beef patty · cheese · lettuce · tomato · pickles · onions · burger sauce"
+    },
+    {
+      "category": "Burger",
+      "name": "BBQ Burger",
+      "price": "8.00",
+      "description": "Beef patty · cheese · lettuce · onions · BBQ sauce"
+    },
+    {
+      "category": "Burger",
+      "name": "Egg Burger",
+      "price": "8.00",
+      "description": "Beef patty · egg · cheese · lettuce · tomato · onions"
+    },
+    {
+      "category": "Burger",
+      "name": "Hamburger Classic",
+      "price": "7.50",
+      "description": "Beef patty · lettuce · tomato · pickles · onions · burger sauce"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Fries (klein)",
+      "price": "3.50",
+      "description": "Crispy fries · ketchup or mayonnaise"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Fries (groß)",
+      "price": "5.00",
+      "description": "Crispy fries · ketchup or mayonnaise"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Curly Fries (klein)",
+      "price": "3.50",
+      "description": "Crispy seasoned curly fries"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Curly Fries (groß)",
+      "price": "5.00",
+      "description": "Crispy seasoned curly fries"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Chili Cheese Fries (klein)",
+      "price": "3.50",
+      "description": "Fries · cheese sauce · jalapeños · chili"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Chili Cheese Fries (groß)",
+      "price": "5.00",
+      "description": "Fries · cheese sauce · jalapeños · chili"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Chicken Sticks (5 pcs)",
+      "price": "5.00",
+      "description": "Crispy chicken sticks · dip of your choice"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Mozzarella Sticks (5 pcs)",
+      "price": "4.50",
+      "description": "Crispy coated mozzarella · dip of your choice"
+    },
+    {
+      "category": "Fries & Nuggets",
+      "name": "Chicken Nuggets (5 pcs)",
+      "price": "4.50",
+      "description": "Crispy chicken nuggets · fries · dip of your choice"
+    },
+    {
+      "category": "Drinks",
+      "name": "Soft Drinks 1,0 L",
+      "price": "3.00",
+      "description": "Coca-Cola · Coca-Cola Zero · Fanta · Sprite · Mezzo Mix"
+    },
+    {
+      "category": "Drinks",
+      "name": "Soft Drinks 0,33 L (Dose)",
+      "price": "2.50",
+      "description": "Coca-Cola · Coca-Cola Zero · Fanta · Sprite · Mezzo Mix · Uludağ Gazoz"
+    },
+    {
+      "category": "Drinks",
+      "name": "Ayran",
+      "price": "1.50",
+      "description": "Chilled Turkish yoghurt drink"
+    },
+    {
+      "category": "Drinks",
+      "name": "Capri-Sun 0,2 L",
+      "price": "1.00",
+      "description": "Fruit juice drink for the little ones"
+    },
+    {
+      "category": "Drinks",
+      "name": "Red Bull 0,25 L",
+      "price": "2.50",
+      "description": "Energy drink · several editions in the fridge"
+    },
+    {
+      "category": "Drinks",
+      "name": "Fuze Tea 0,5 L",
+      "price": "2.50",
+      "description": "Iced tea · lemon & lemongrass"
+    },
+    {
+      "category": "Starters",
+      "name": "Salad Classico",
+      "price": "6.00",
+      "description": "Fresh mixed salad · tomatoes · cucumber · onions"
+    },
+    {
+      "category": "Starters",
+      "name": "Coleslaw",
+      "price": "5.00",
+      "description": "Freshly sliced cabbage · seasoned dressing"
+    },
+    {
+      "category": "Starters",
+      "name": "Crispy Chicken Salad",
+      "price": "7.00",
+      "description": "Mixed salad · crispy chicken · dressing"
+    },
+    {
+      "category": "Starters",
+      "name": "Hummus",
+      "price": "3.00",
+      "description": "Creamy chickpea hummus · tahini · spices"
+    },
+    {
+      "category": "Starters",
+      "name": "Garlic Sauce",
+      "price": "2.00",
+      "description": "Creamy garlic sauce"
+    }
+  ]
+}

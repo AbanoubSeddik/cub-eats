@@ -2,24 +2,20 @@ import type { ReactNode } from "react";
 
 interface BadgeProps {
   children: ReactNode;
-  color: string; // any CSS color, e.g. "var(--color-healthy-green)"
+  /** Any CSS colour — the chip's text/dot colour. The background is a
+   * translucent tint of it, so it works on both themes. Pass a text-safe
+   * token (e.g. var(--color-ok), not a light fill). */
+  color: string;
+  dot?: boolean;
 }
 
-// Generic semantic-colored pill. Background is a light tint of `color`;
-// text is `color` darkened toward black rather than the raw token, since
-// some tokens (Shiny Yellow especially) are too light-luminance to read as
-// text at full brightness even on a pale tint. Keeps the hue clearly
-// recognizable while staying legible for every token, without needing a
-// per-color special case.
-export function Badge({ children, color }: BadgeProps) {
+export function Badge({ children, color, dot }: BadgeProps) {
   return (
     <span
-      className="inline-flex items-center rounded-full px-2.5 py-1 text-status"
-      style={{
-        backgroundColor: `color-mix(in srgb, ${color} 16%, white)`,
-        color: `color-mix(in srgb, ${color} 60%, black)`,
-      }}
+      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-status whitespace-nowrap"
+      style={{ backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`, color }}
     >
+      {dot && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />}
       {children}
     </span>
   );

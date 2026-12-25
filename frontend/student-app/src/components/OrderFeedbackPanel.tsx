@@ -58,7 +58,7 @@ export function OrderFeedbackPanel({ token, orderId, orderStatus }: { token: str
       {state.report.can_report && (
         <button
           onClick={() => setReporting(true)}
-          className="w-full text-center text-sm text-navy font-medium py-2 underline underline-offset-2"
+          className="w-full min-h-11 text-center text-sm text-navy font-medium py-2 underline underline-offset-2"
         >
           {orderStatus === "out_for_delivery" ? "Order never arrived?" : "Problem with my order"}
         </button>
@@ -291,9 +291,9 @@ function ReportSheet({
                   <li key={line.id} className="flex items-center justify-between gap-3">
                     <span className="text-sm text-navy/80">{line.quantity}&times; {line.name}</span>
                     <span className="flex items-center gap-2">
-                      <button aria-label={`Fewer ${line.name}`} onClick={() => set(q - 1)} className="h-8 w-8 rounded-full border border-navy/20 text-navy">−</button>
+                      <button aria-label={`Fewer ${line.name}`} onClick={() => set(q - 1)} className="pressable h-11 w-11 rounded-full bg-sunken text-ink">−</button>
                       <span className="w-5 text-center text-sm tabular-nums">{q}</span>
-                      <button aria-label={`More ${line.name}`} onClick={() => set(q + 1)} className="h-8 w-8 rounded-full border border-navy/20 text-navy">+</button>
+                      <button aria-label={`More ${line.name}`} onClick={() => set(q + 1)} className="pressable h-11 w-11 rounded-full bg-sunken text-ink">+</button>
                     </span>
                   </li>
                 );

@@ -35,6 +35,7 @@ PUBLIC_ROUTES = {
     "auth-verify-otp": "login step 2",
     "stripe-webhook": "Stripe -> us; authenticated by the Stripe-Signature HMAC, fails closed",
     "onboarding-invite-check": "restaurant join wizard before it has a token; the invite in the body is the credential (generic error, per-IP throttle)",
+    "feature-flags": "UI on/off switches for every app before login; booleans only, never gates security (server-side checks stay authoritative)",
     "onboarding-invite-redeem": "creates the restaurant from a single-use invite; same reasoning as onboarding-invite-check",
 }
 

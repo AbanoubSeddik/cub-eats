@@ -60,7 +60,7 @@ export function HistoryFeedbackLine({
                 disabled={saving}
                 aria-label={v === "up" ? "Thumbs up" : "Thumbs down"}
                 onClick={() => rate(v)}
-                className="h-9 w-9 rounded-full border border-navy/20 text-lg hover:bg-navy/5 disabled:opacity-40"
+                className="pressable h-11 w-11 rounded-full bg-sunken text-lg disabled:opacity-40"
               >
                 {v === "up" ? "👍" : "👎"}
               </button>
@@ -70,7 +70,7 @@ export function HistoryFeedbackLine({
           <span />
         )}
         {(report || canReport) && (
-          <Link to={`/orders/${orderId}#feedback`} className="text-navy font-medium underline underline-offset-2 shrink-0">
+          <Link to={`/orders/${orderId}#feedback`} className="inline-flex min-h-11 items-center text-navy font-medium underline underline-offset-2 shrink-0">
             {report ? `${CATEGORY_LABELS[report.category]}: ${STATUS_LABELS[report.status]}` : "Problem with my order"}
           </Link>
         )}

@@ -136,7 +136,8 @@ close-out button — undecided which).
 - **Restaurant** — name, active menus, `dashboard_token_hash` (SHA-256 of the dashboard
   magic-link token — the raw token is shown once only; regenerable by the restaurant itself and in
   Django admin. See "Security hardening: tokens & realtime")
-- **MenuItem** — name, price, restaurant FK
+- **MenuItem** — name, price, restaurant FK; optional `category`, `description`, `sort_order`
+  (menu structure, see "Real menus") and the importer-only `import_source`
 - **Order** — student FK, **restaurant FK**, items (snapshotted name/price at order time, not live
   references — protects historical orders from later menu/price changes), drop-off point, payment
   method (cash/card — informational only, doesn't touch Stripe), status, service fee charged,
@@ -215,8 +216,7 @@ entries below).
 
 ## Menu data
 
-4 real restaurant menus are available and should be digitized into the MenuItem model instead of
-using placeholder/lorem-ipsum data. (To be provided/pasted into the working session separately.)
+**Done: see "Real menus" at the end of this file** (5 restaurants, `python manage.py import_menus`).
 
 ## Real-time channel
 
@@ -500,79 +500,131 @@ redesign is split into bounded slices rather than one uncontrolled task:
   - Committed `fe2572d`, isolated cleanly from the still-uncommitted bug-fixing-pass changes despite
     both touching `orders/views.py`/`orders/urls.py`.
 
+- **Slice G (done): "Kitchen Ticket" redesign of the student app** — replaces the Short Walk
+  visual language (new palette/type/shape/motion, legacy token aliases kept), adds a bottom tab
+  dock and the Home/menu/cart/tracking/orders/login features listed in "Design system — Kitchen
+  Ticket" below. Frontend only.
+
 **Bug-fixing pass — committed as `b01a874`** (CartContext fix, WebSocket reconnect, CampusMap NaN
 fix, TS strict mode, 3 backend error-handling fixes incl. the security-relevant malformed-token
 crash). Working tree is now fully clean — every prior slice (A through F) and this pass are all
 committed.
 
-## Design system — "The Short Walk"
+## Design system — "Kitchen Ticket" (student app; supersedes "The Short Walk")
 
-**Concept.** Everything in this product is structurally about short, known distances between fixed
-points — four colleges, a dozen-odd drop points, a handful of restaurants, all within a few hundred
-meters (this is *why* the product exists — Wolt/Uber Eats need citywide density, this campus is
-small enough that a person can just walk it). So the UI reads as a system of fixed points and short,
-legible routes between them, mirroring the real Leaflet map already at the core of the app. An order
-isn't an abstract state machine; it's a short walk from a kitchen to a named spot a student stands
-near every day. Status progression is a route filling in, not steps ticking off. Mobility Blue is
-reserved specifically for motion/routes (live tracking, the map, "in transit") — never static chrome
-— so when it appears, it means something is actually moving. This supersedes any earlier generic
-"Apple x Awwwards" reference brief; it's grounded in this product specifically, not adapted from
-unrelated references.
+**"The Short Walk" (Navy/Mobility Blue, route-on-a-map concept) was superseded** at the founder's
+request ("simple, minimalistic but cool and attractive — not the boring minimal"). Older entries in
+this file that mention Navy, Mobility Blue, Healthy Green etc. describe that system; those names
+still exist as **legacy aliases** (below), so old code and the restaurant dashboard/driver app are
+unaffected. The restaurant dashboard and driver app were **not** restyled — they still use the
+Short Walk tokens.
 
-**Typography (decided and built, see Visual redesign Slice A below).** Single variable grotesk:
-Inter, self-hosted. Defined scale: Display (order number, confirmation), Title (screen headers),
-Body, Label (small, uppercase, tracked), Price (tabular-nums, distinct weight), Status (small, bold,
-semantic-colored). Order numbers and prices carry `font-variant-numeric: tabular-nums`.
+**Concept.** The UI borrows from the physical things a takeaway order already is: the numbered
+**kitchen ticket** (dark, perforated, stamped — the tracking screen, order cards, confirmation), the
+**menu board** (big, tight Inter headlines), and the **sticker on the bag** (butter-yellow deal
+stickers, cart counts, the "Sent!" stamp). Paper and ink, one electric signal colour, and one
+sticker colour. Everything is CSS (gradients, masks, transforms) — no blur, no images, no extra
+fonts — so it stays fast on a mid-range Android on dorm Wi-Fi.
 
-**Color usage rules** (tokens per the section below):
+**Tokens** (`frontend/student-app/src/index.css`, `@theme static`; `.dark` overrides):
 
-- Navy `#00204D` — dominant base: primary text, headers
-- Mobility Blue `#00B2FF` — reserved for the primary CTA per screen and anything genuinely "in
-  motion" (map elements, live-tracking accents, WS-connection indicator). Must NOT appear on
-  generic links, static badges, or hover states.
-- Healthy Green `#00D19E` — `confirmed`/`out_for_delivery` only
-- Diversity Red `#EB1700` — `refused` + destructive actions only
-- Shiny Yellow `#FFC700` — `placed`/pending only
-- Graphene `#141414` / Light Grey `#F9F9F9` / White — text-on-light, app background, card surfaces
-- College colors stay quarantined to the location-picker/map/drop-off-badge context only — never
-  app-wide. Known collision risk: Mercator's blue (`#1E63C4`) is close to Mobility Blue; a Mercator
-  marker and a "your order is moving" accent must stay visually distinguishable.
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `paper` | `#F4F1EA` | `#0E0D13` | app background |
+| `surface` / `sunken` | `#FFF` / `#EBE7DD` | `#1A1922` / `#24222D` | cards, sheets / inputs, chips, skeletons |
+| `ink` | `#17151E` | `#F3F1EA` | text |
+| `ticket` / `on-ticket` | `#17151E` / `#F7F5EF` | `#2A2738` / same | the dark ticket surfaces |
+| `ink-solid` | `#17151E` | `#433C63` | dark fill under white text (selected chips) |
+| `signal` / `signal-ink` / `signal-soft` | `#5B3DF5` / `#4A2EE0` / `#EBE6FF` | `#6C55FF` / `#A99CFF` / `#2A2450` | fill / as text / tinted well |
+| `sticker` | `#FFD23F` (always ink text) | same | deals, counts, stamps, route fill |
+| `ok`, `wait` (+`wait-fill`), `bad` (+`-soft`) | `#0F8A47`, `#9A5B00`, `#C4321F` | `#4FD18B`, `#FFC15A`, `#FF8A7A` | order state only |
 
-**Layout.** Single-column mobile grid, 8px base spacing unit, 16-20px content margin, consistent
-section rhythm between stacked cards.
+- **Colour rules.** `signal` = the one thing to tap next on a screen (primary button, cart bar,
+  Track) and anything live/moving (driver marker, out-for-delivery panel, add-to-cart token). Per-row
+  add buttons use the quiet `signal-soft` tint so a long menu isn't a column of loud buttons; the
+  active tab is a light tint on the dark dock, not signal. `sticker` is for deals/counts/stamps and
+  the tracking route fill. `ok`/`wait`/`bad` are for order state (and destructive actions for `bad`)
+  only. College colours stay quarantined to drop-off/map contexts. All text tokens are AA on paper
+  and surface in both themes.
+- **Legacy aliases:** `navy`→`ink`, `navy-solid`→`ink-solid`, `light-grey`→`paper`,
+  `mobility-blue`→`signal`, `healthy-green`→`ok`, `diversity-red`→`bad`, `shiny-yellow`→`wait-fill`.
+  New code should use the new names.
+- **Type.** Inter only, self-hosted with its **optical-size axis**
+  (`@fontsource-variable/inter/opsz.css`, same package, +24 KB). Fixed a long-standing bug: the CSS
+  asked for `"InterVariable"`, which never matched the package's `'Inter Variable'` @font-face, so the
+  self-hosted font had never actually been used. Scale (`@utility`): `text-hero` 34/800/−0.04em
+  (home greeting, login), `text-display` 36/800 tabular (order numbers), `text-title` 24/750,
+  `text-headline` 18/650, `text-body`, `text-label` 13/600 **sentence case** (the old uppercase
+  tracked eyebrow is gone), `text-price` tabular, `text-status`. Inter `cv11`/`ss01` features on.
+- **Shape.** Varied by role: 22px cards (`rounded-card`), 16px tiles/thumbnails, 14px inputs, full
+  pills for buttons/chips, 28px sheets. Lists are one card with hairline dividers (menu, cart,
+  search results), not a stack of cards. Shadows: `shadow-card`, `shadow-lift` (dock, tickets),
+  `shadow-signal` (signal buttons).
+- **Motion** (tokens `--ease-out`, `--ease-spring`; `animate-pop|rise|tick|stamp|live|shimmer`):
+  120ms press scale (`pressable` utility), 200ms state, 320ms entrances. Spring overshoot only on
+  things the user just caused (add → stepper, quantity tick, cart-count pop, ticket stamp). The add
+  token arcs into the Cart tab (`lib/flyToCart.ts`). `prefers-reduced-motion: reduce` collapses all
+  animations/transitions to 1ms and stops loops (verified: live dot `animation-duration: 0.001s`,
+  one iteration); flyToCart and smooth scrolling are skipped in JS too.
+- **Accessibility.** One `:focus-visible` ring (box-shadow, follows radius). Every control ≥ 44px
+  (audited with a DOM script on home, menu, cart, tracking, history, checkout, profile). Logical
+  properties (`ms/me/ps/pe/start/end`, `rtl:` variants on chevrons and the route fill); checked with
+  `dir="rtl"` forced (the student app has no RTL language yet). No nested link/button in new code.
+- **Haptics.** `lib/haptics.ts` — `navigator.vibrate` with four short patterns (tap, select,
+  success, warning); no-op on iOS/desktop and under reduced motion. Used on add-to-cart, chips/tabs,
+  stepper, swipe-remove, pull-to-refresh, order confirmation and live status changes.
 
-**Shape language** (varied by role, not "everything is a rounded card"; decided and built, see
-Visual redesign Slices A/B below — currently live on 8 of the app's screens, not yet the location
-picker): full-pill buttons; restaurant/menu cards get real elevation (shadow), not border-only;
-inputs get a smaller radius than buttons; modals become real bottom sheets with a drag handle and
-slide-up transition; status chips (pill, small, semantic-colored) built as `StatusChip`; menu rows
-flatten to hairline dividers once a list is long, to avoid card fatigue (not yet done — still
-individual cards everywhere a list appears).
+**Components** (`src/components/`): `ui/` Button (`primary|secondary|ink|ghost|danger`,
+`lg|md|sm`, `className`), Card (`tone: raised|flat|ink`), Input (sunken well), Badge/StatusChip
+(dot + translucent tint; labels Waiting/Cooking/On the way/Delivered/Declined/Cancelled/Timed out),
+Sheet (Escape closes, focus moves in), Switch (signal when on), **Chip**, **Skeleton**. Plus
+`icons.tsx` (inline line icons), `QuantityStepper` (add "+" that morphs into an ink stepper),
+`EmptyState` (line drawing + sticker dot + action), `PullIndicator`, `RestaurantCover`.
 
-**Motion.** Quick and low-ceremony (150-220ms, ease-out) — deliberately not cinematic, since long
-transitions fight the "faster than WhatsApp" mandate. Status changes animate as a route/line filling
-in, not a circle popping. Add-to-cart gives a brief (300-400ms) "item moves toward the cart icon"
-micro-interaction instead of a static toast. `out_for_delivery` gets real visual weight (larger,
-full-width banner) since it's the one moment a student needs to physically act — plus a system
-notification via the existing service worker if the tab isn't focused.
+**Imagery.** Real photos win (`image_url`). The fallback (`lib/identity.ts` `restaurantArt()`) is a
+generated "label": name-hashed hue (kept clear of the signal violet), a plate circle, a diagonal
+stripe band and a huge cropped two-letter monogram — all CSS gradients.
 
-**Three signature interactions:**
+**Layout / navigation.** Header: lowercase "cub•eats" wordmark (forced LTR), drop-off chip, theme
+toggle. A floating **bottom tab dock** (Eat / Orders / Cart / You; `#cart-icon` lives on the Cart
+tab) shows on `/restaurants`, `/restaurants/:id`, `/history`, `/cart`, `/profile`, `/stats`,
+`/settings` and is hidden in focused flows (checkout, drop-off, tracking, group, share links).
+`Layout` sets `--dock-space`; fixed bottom bars sit at `calc(var(--dock-space) + …)`.
 
-1. Route-fill status progression on the tracking screen (low cost — CSS/SVG stroke-dashoffset)
-2. Add-to-cart "short hop" — item visually moves toward the cart icon (low-moderate cost)
-3. `out_for_delivery` high-attention takeover — full-width banner + system notification (moderate
-   cost — needs a sensibly-timed notification-permission prompt, not requested on first load)
+**Screen features added with the redesign** (frontend only, no new endpoints):
+- **Home** (`RestaurantsScreen`): time-of-day greeting with the student's name
+  (`GET /api/students/me/`), a **live-order pill** (newest placed/confirmed/out-for-delivery order
+  from the history endpoint → Track), **your usual** as a ticket card, **instant search** across all
+  restaurants, dishes and combos (accent-insensitive, client-side over menus fetched in parallel by
+  `hooks/useAllMenus.ts` and cached for 5 min per session), **filter chips** (All, Open now, Deals,
+  plus the top dish categories once menus carry `category`), skeletons, empty states,
+  **pull-to-refresh** (`hooks/usePullToRefresh.ts`; the browser's own is disabled by
+  `overscroll-behavior-y: none`). A dish result links to `/restaurants/:id?dish=<id>`, which scrolls
+  to and flashes that dish.
+- **Menu**: title panel overlapping the hero, deal sticker banner, category sections with
+  descriptions (optional `category`/`description`/`sort_order` on `MenuItem`; one untitled section
+  when absent), sticky section-jump chips, combos as ticket rows, floating cart bar with total.
+- **Cart**: one divided list with quiet steppers and note chips, a receipt card (food, deal, fee,
+  total).
+- **Tracking**: the ticket — order number, a headline per state ("Sent to the kitchen", "Cooking
+  now", "On its way to you", "Delivered. Enjoy!") with a stamp that lands on each change, a
+  Live/Connecting indicator, and the yellow route fill; signal out-for-delivery panel above the
+  map; refused/cancelled/expired render as a **voided ticket** (struck-through number + stamp).
+  `DeliveredBanner.tsx` was removed (the ticket says it).
+- **Orders**: "In progress" (dark tickets with Track) vs "Past orders" (Reorder).
+- **Login**: a "front door" hero (stacked ticket/sticker shapes, "Food from town, to your block.").
+- **Confirmation**: the ticket gets a "Sent!" stamp (the one earned celebration).
 
-**Deliberately NOT borrowed from Apple/Awwwards-style references:** no cinematic splash/hero
-moments or long staggered entrances; no scroll-jacking/parallax/scroll-triggered reveals; no
-onboarding carousel (zero-onboarding is the whole pitch); no artificially-paced loading choreography
-(today's plain "Loading…" is honest and fast — must not regress); no hidden-affordance
-gestures (this audience is mixed-literacy, occasional users — every primary action stays
-tap-visible); no glassmorphism/heavy blur (must run smoothly on a mid-range Android on dorm wifi);
-no hover-driven patterns (100% mobile flow); no celebratory animation on every micro-success (one
-earned confirmation beat after payment, not confetti on every add-to-cart). Governing constraint:
-**must stay faster and clearer than posting in a WhatsApp group** — craft level is borrowed from the
-references, pacing and behavior are not.
+**Still true from the old brief:** no splash/onboarding carousel, no scroll-jacking/parallax, no
+glassmorphism/heavy blur, no hover-only affordances (hover styles are `@media (hover: hover)` only),
+every primary action is a visible tap target (swipe gestures are shortcuts with a hint line), and it
+must stay faster and clearer than posting in a WhatsApp group. Easter eggs are explicitly not built
+yet (founder: later).
+
+**Not restyled beyond the tokens:** checkout's internals (`CheckoutScreen`, `PaymentStep`,
+`StepProgress`, `DeliveryTimePicker`), `GroupScreen`, `LocationPickerScreen`/`CampusMap`, `Stats`,
+`Profile`, `Settings`, `OrderFeedbackPanel` — they pick up the new palette, type and shapes through
+the aliases and shared primitives; a dedicated pass on each is a follow-up.
 
 ## Known frontend gaps (from the repository audit — address alongside or before visual redesign)
 
@@ -733,9 +785,8 @@ gradient identity system when no image is set (some restaurants/items may still 
   delivery-ETA (nothing in the data model grounds a real one, and a fake number would contradict the
   project's own anti-artificial-signal stance) and deliberately did NOT touch the Navy/Mobility Blue
   color system, judging that real photography delivers "brighter" on its own.
-- Minor housekeeping left for later: `RestaurantAvatar.tsx` and `lib/identity.ts` still carry stale
-  docstring references to the old "no AI/stock photos" policy — harmless, worth a cleanup pass next
-  time either file is touched for something else.
+- ~~Stale "no AI/stock photos" docstrings in `RestaurantAvatar.tsx` / `lib/identity.ts`~~ — cleaned
+  up in the Kitchen Ticket redesign (both files rewritten).
 
 ## Mobile app packaging — student app goes native, restaurant dashboard stays web
 
@@ -799,7 +850,7 @@ this work.
   today, with the known iOS Safari PWA-install/16.4+ quirk) until this is revisited. The $99/yr is
   not avoidable long-term for real iOS push or Live Activities — this defers *when* it's paid, not
   *whether*.
-- **Stage 3 — blocked on Stage 2, which is on hold.** Live Activities has no free-tier path at all,
+- **Stage 3 — code BUILT, remote push still blocked on Stage 2 (see "iOS Live Activity & widget").** Original note: Live Activities has no free-tier path at all,
   since it needs the Push Notifications entitlement as a prerequisite regardless of implementation
   approach. Scope reminder for whenever this resumes: needs a Widget Extension target added
   directly in Xcode (ActivityKit + WidgetKit, native Swift — not addable through Capacitor config
@@ -2719,3 +2770,377 @@ items). See "Group orders (shared cart)" above.
 Run in parallel with existing WhatsApp groups initially (zero risk to restaurants, strictly
 additive). Recruit through the existing group chats. Onboard the busiest, most WhatsApp-fatigued
 restaurant(s) first to prove volume before expanding.
+
+## Real menus
+
+**DONE.** The 5 real menus (source files in the gitignored `menus/` folder, never committed) are
+transcribed into `backend/apps/restaurants/fixtures/menus/<slug>.json`: one file per restaurant
+with name, a short description, and items in menu order (`category`, `name`, `price` as a
+2-decimal string, `description`). Each file also has `source` and a `not_imported` list (provenance
+only). 810 items in total:
+
+| Restaurant | slug | items |
+| --- | --- | --- |
+| Delano | `delano` | 171 |
+| Mafio's Pizza & Pasta | `mafios-pizza-pasta` | 269 |
+| Hafen Kebab | `hafen-kebab` | 71 |
+| Ogalo (Savran Döner & Ogalo) | `ogalo` | 262 |
+| Mr. Happy Burger | `mr-happy-burger` | 37 |
+
+- **Model:** `MenuItem.category` (≤ 60), `description` (TextField, ≤ 500 via the dashboard
+  serializer), `sort_order` (default 0) — migration `restaurants/0019`. All three are on the public
+  menu serializer and the dashboard menu-item read/write serializers (optional on create/PATCH).
+  The public menu is ordered by `sort_order, id` and the dashboard list by `sort_order, name`, so
+  hand-made items (sort_order 0) come first. `import_source` (not editable, not serialized) records
+  which fixture last wrote an item. The student menu shows a heading at each new category and the
+  description under the item name. The dashboard UI doesn't edit the new fields yet (API only).
+- **Command:** `python manage.py import_menus [--restaurant <slug>] [--dry-run]`. Every file is
+  validated first (`apps/restaurants/menu_fixtures.py`), then everything runs in one transaction.
+  Restaurants are upserted by slug, items by (restaurant, name). A new restaurant goes through the
+  normal `Restaurant.objects.create` save path (slug from the name, which must equal the file's
+  slug, plus token hash). It has no onboarding row, so it is listed, but it is created **closed**
+  (`is_active=False`) so no one orders before the restaurant has its link. Send the link with
+  `issue_login_link --restaurant <slug>`; the importer never prints tokens. On re-runs it updates
+  price/category/description/sort_order and never changes availability, `is_active`, the name, or a
+  non-blank description. An item it imported that has left the file is marked unavailable, never
+  deleted. Hand-made items are only touched when the file has an item with the same name (it then
+  adopts that item). Re-running unchanged files is a no-op.
+- **Transcription rules:** prices were checked against the source; items without a printed price
+  are left out. One item per size/variant ("Margherita (27 cm)", "Smash Cheese (Menü)",
+  "Chicken Wings (6 Stk.)"). Names are kept as printed, including the menus' own typos. Allergen and
+  additive codes are dropped from descriptions because the legends weren't transcribed. Section
+  notes that matter for ordering ("Alle Salate mit Dip", "Spaghetti oder Rigatoni") are appended to
+  each item's description. **Add-ons** (pizza toppings by size, Mafio's "Extras", "+ Käse 2,50 €")
+  are not orderable items: per-size topping lists are skipped (listed in `not_imported`), and
+  single surcharges are written into the descriptions. Dips and sauces sold on their own *are*
+  items. **Alcohol is skipped** (Mafio's and Ogalo): the app has no age verification (JuSchG).
+- **Tests:** `apps/restaurants/tests_real_menus.py` covers every bundled fixture (prices > 0 with
+  2 decimals, non-empty unique names, all 5 present), the validator, the command (create,
+  re-run no-op, price change, removed → unavailable, hand-made untouched, dry run writes nothing,
+  invalid file writes nothing, name clash, bundled import), and the serializer fields.
+- **Open questions (founder / restaurants to confirm):**
+  - ~~Delano pizza sizes~~ — **resolved (founder):** all Delano pizzas are ø 28/32/40 cm; the
+    26/32/36 row on the print was wrong, and the fixture uses 28/32/40 throughout.
+  - ~~Mafio's prices~~ — **resolved (founder):** the listed prices already include the 20% student
+    discount and are what students pay in the app (the discount doesn't apply to drinks, menus or
+    milkshakes). Its English text also mixes in German words (as printed).
+  - Ogalo: "Doppel Teller"/"Mega Döner" prices look swapped between the Kalb (13,50/10,00) and
+    Hähnchen (11,50/13,50) sections. Imported as printed. Its burger descriptions and the Shrimps
+    Salat description are copies of salad descriptions (a burger "mit Thunfisch", a shrimp salad
+    "mit Hähnchen"), so those descriptions were left blank. Duplicate names were made unique:
+    Türkische Pizza 130–132, Konya Mevlana 140/141, Rollo Falafel 54 vs 127, and
+    Doppel Teller/Mega Döner/Dönerpfanne "(Kalb)"/"(Hähnchen)". Schnitzel 145 (one price, five
+    variants) became five items. Printed typos kept: "Koya Doppelt Fleisch", "Union Rings",
+    "Pizza Döner Rindlfeisch", category "Pizza Bötchen".
+  - Hafen Kebab: fritz-kola/fritz-limo and water have no price ("—"), so they are not imported.
+  - Mr. Happy Burger: drinks only appear inside menus/buckets, with no standalone drink prices.
+  - Mafio's Pizza Rolls and three salads were prefixed ("Pizza Roll Cheese", "Athena Salad")
+    because bare names like "Cheese" or "Tuna" are ambiguous on an order ticket.
+  - Each restaurant should review its imported menu in the dashboard before going live.
+
+## Live updates & feature flags
+
+**DONE.** Two ways to change what users get without an App Store / Play release. Founder steps
+are in HANDOFF "Live updates & feature flags".
+
+### Feature flags (all three apps)
+
+- **Model:** `apps/features/FeatureFlag`: `key` (slug-like, unique), `enabled` (master switch),
+  `rollout_percentage` 0–100, `audience` (`all` / `students` / `restaurants` / `drivers`),
+  `description`, timestamps. It's managed in Django admin, where `enabled` and the percentage
+  are editable from the list. The app is separate so its migrations collide with nothing.
+- **Endpoint:** `GET /api/features/?app=student|dashboard|driver` returns
+  `{audience, flags: {key: bool}, refresh_seconds}`. It's **public on purpose** (in
+  `PUBLIC_ROUTES`): booleans only, no personal data, and **flags never gate security**. Anything
+  that must be enforced is checked server-side. Each app sees the `all` flags plus its own
+  audience's. A bearer token is optional and only makes percentage rollouts stable per user. A
+  bad, expired or wrong-type token is treated as anonymous, never a 401 (otherwise the student
+  app would log out over a cosmetic request). Anonymous callers get only 100%/0% flags.
+  `Cache-Control` is `public` (anonymous) or `private` (personalised), short-lived, with
+  `Vary: Authorization`.
+- **Rollout:** bucket = SHA-256(`key`, `student:<id>` / `restaurant:<id>` / `driver:<id>`) mod 100,
+  on if bucket < percentage. It's stable per user and independent per key. Raising the
+  percentage never takes the feature away from someone who had it (tested).
+- **Server-side:** `apps.features.services.flag_enabled(key, request.user, default=False)` applies
+  the same rule. The flag table is cached `FEATURE_FLAG_CACHE_SECONDS` (30) and dropped on every
+  save/delete. `FEATURE_FLAG_CLIENT_TTL_SECONDS` (300) is how often the clients re-fetch.
+- **Frontends:** each app has `src/lib/features.ts` (`useFeature('key', fallback=false)`, the
+  fetch) and `src/lib/FeaturesProvider.tsx` (mounted in `main.tsx` inside `AuthProvider`). The
+  provider fetches on start, on focus/visible (if the last fetch is > 30 s old), and every
+  `refresh_seconds`. It starts from the last flags seen (localStorage), so offline launches keep
+  them. With nothing cached, `useFeature` returns its fallback. No new dependency.
+- **Tests:** `apps/features/tests/test_feature_flags.py` (17).
+
+### Live updates (native student app, iOS + Android)
+
+A new student-app web build reaches installed native apps on their next cold start, signed so
+that a compromised bundle server can't run code in the app.
+
+- **Pieces:**
+  - `scripts/live_update.py` is the reference implementation: keygen, publish, verify. It needs
+    only Python `cryptography`, already in the backend lock.
+  - `scripts/publish-web-bundle.sh` wraps it with production API URLs and the mise build.
+  - iOS: `ios/App/App/LiveUpdateCore.swift` (Foundation + CryptoKit only),
+    `LiveUpdatePlugin.swift` and `MainViewController.swift`.
+  - Android: `android/.../liveupdate/` holds `LiveUpdateCore.java`, `Ed25519.java` and
+    `MiniJson.java` (pure Java), plus `LiveUpdatePlugin.java` and `LiveUpdateLauncher.java`.
+  - JS: `src/lib/liveUpdateCore.ts` + `liveUpdate.ts`.
+  - App shell: `src/lib/AppUpdatePrompt.tsx`.
+- **Format** (`deploy/bundles/student/`, served at `https://<API_HOST>/bundles/student/`):
+  - `latest.json` and `<version>/manifest.json` are an envelope
+    `{format, key_id, manifest: base64, signature: base64}`.
+  - The signature is Ed25519 over `"cubeats-live-update-v1\n"` + the exact manifest bytes, so no
+    canonical-JSON agreement is needed.
+  - The manifest is `{format, app_id, channel, version, sequence, min_native_version,
+    created_at, files: [{path, sha256, size}]}`.
+  - Files are under `<version>/files/<path>`. `cubeats-bundle.json` (`{version, sequence}`) is
+    stamped into every published dist.
+- **Device side** (identical rules on both platforms):
+  1. Fetch `latest.json` and verify the signature against the public key baked into the signed
+     app (`capacitor.config.ts` → `plugins.LiveUpdate.publicKey`; the update URL is baked there
+     too, so a downloaded bundle can't change either).
+  2. Check app id/channel, `sequence` > everything installed (built-in, current, pending, trial;
+     this blocks downgrade replays), `min_native_version` ≤ this native version, and the manifest
+     rules (paths, sizes, sha256 shape, `index.html` present).
+  3. Download each file over HTTPS (redirects refused, hard size cap), check its exact size and
+     SHA-256, and write it into a staging dir in private storage (iOS: Application Support,
+     excluded from backup; Android: `filesDir`, where `allowBackup` is already false).
+  4. Move the staging dir into place only when every file verified. The bundle becomes
+     `pending`.
+- **Apply + rollback:**
+  - **Next cold start:** `pending` becomes `trial` and is served. iOS overrides
+    `CAPBridgeViewController.instanceDescriptor().appLocation`. Android writes Capacitor's own
+    persisted base path before `super.onCreate` and the Bridge reads it.
+  - **Confirm:** the JS calls `notifyAppReady({version})` after the first render. Only the
+    trial's own version confirms it, so stale cached JS can't.
+  - **Timeout** (`appReadyTimeoutMs`, default 10 s): the trial is marked bad and the WebView
+    switches back to the last good bundle, or the built-in one, immediately.
+  - **Killed or crashed before confirming:** the next launch reverts.
+  - **Never retried:** bad sequences are never re-downloaded (publish a new version instead).
+  - **New native binary:** all downloaded state is wiped, and the new binary's built-in bundle
+    is the baseline. This matches Capgo's `resetWhenUpdate`.
+- **Rules worth knowing:**
+  - Paths are `/`-separated segments of `[A-Za-z0-9_@+~-][A-Za-z0-9._@+~-]*`: no `..`, no
+    leading `.`, no absolute paths, no backslash, no `%`, no non-ASCII, ≤ 16 deep. Duplicate
+    paths are rejected case-insensitively.
+  - Limits: 25 MB/file, 100 MB/bundle, 2000 files, 1 MB envelope.
+  - Release builds accept only `https`. Debug builds also accept `http://127.0.0.1|localhost`
+    (simulator testing).
+- **JS:**
+  - `startLiveUpdates()` (native only, no-op on web) confirms, then checks, then re-checks on
+    `visibilitychange` (at most every 10 min). A download applies on the next cold start, so
+    nothing changes under the user.
+  - `BUNDLE_VERSION` comes from `VITE_LIVE_UPDATE_VERSION`, which the publish script sets; it is
+    `builtin` otherwise.
+  - `AppUpdatePrompt` sits inside the error boundary, so a bundle that crashes on render never
+    confirms.
+  - In the native app it also **unregisters any service worker and clears its caches**: a
+    Workbox precache would keep serving the old files after a live update.
+- **Web/PWA:** `registerType: 'prompt'`, `injectRegister: false`. `AppUpdatePrompt` registers the
+  SW (`virtual:pwa-register`) and shows a "New version available · Refresh" pill. `sw.ts` no
+  longer calls `skipWaiting()` on install; it waits for `SKIP_WAITING` from the Refresh tap, and
+  `clients.claim()` moved into `activate`. The first install still activates at once.
+- **Publish guards:**
+  - Refuses an existing version.
+  - Refuses a `dist/` not built with that version, since every device would then roll back.
+  - Refuses a build that talks to `http://localhost:8000` (override: `--allow-dev-api`).
+  - Refuses symlinks.
+  - Keygen refuses to write inside the repo and never overwrites.
+  - Files are written first and `latest.json` is renamed atomically last.
+  - Only the newest 5 versions are kept.
+- **Apple:** the Developer Program License Agreement §3.3.1(B) allows downloaded *interpreted*
+  code "only so long as such code: (a) does not change the primary purpose of the Application
+  by providing features or functionality that are inconsistent with the intended and advertised
+  purpose of the Application (b) does not bypass signing, sandbox, or other security features of
+  the OS". App Review Guideline 2.5.2 forbids downloaded code that "introduces or changes
+  features or functionality"; JS in a WebView is the interpreted-code case covered above.
+  - **Use live updates for fixes and tweaks to the food-ordering app, not new kinds of
+    features.**
+  - Anything that needs a new native plugin or permission goes through review anyway
+    (`--min-native-version`).
+  - Don't use it to unlock things hidden from App Review.
+  - Sources: developer.apple.com/support/terms/apple-developer-program-license-agreement/
+    and developer.apple.com/app-store/review/guidelines/ (§2.5.2, §4.7).
+  - Capgo and Appflow work the same way: web layer only, apply on next launch, rollback when
+    the app doesn't report ready within 10 s.
+- **Tests:**
+  - `scripts/tests/test_live_update.py` (16) covers publish, keygen and 44 envelope cases. It
+    also compiles and runs the **Swift core** (`swiftc`, macOS) and the **Java core** (`javac`)
+    against one set of Python-generated vectors. The Java side also checks the RFC 8032 Ed25519
+    vectors and JDK-made signatures.
+  - The vectors cover good/malicious envelopes, paths, native versions, URL rules, installing a
+    real published bundle, refusing tampered/oversized/missing files, and 9 state-machine
+    scenarios.
+  - `npm test` in student-app runs `tests/liveUpdate.test.ts` (mocked plugin).
+  - CI runs the Python tests with Java on Linux; Swift is skipped there. The prod smoke test
+    checks `/bundles/` serving: 200, no-cache vs immutable, no listing, dot-dirs 404.
+- **Verification status:** see HANDOFF. iOS: a full OTA cycle ran in the iOS 27.3 simulator
+  (Debug build, loopback http). It covered download, verify, switch on relaunch, confirm,
+  automatic rollback of a broken bundle, rejecting a tampered or wrongly signed bundle, and the
+  reset on a new native build. It has NOT run on a physical iPhone, in a Release build, or over
+  real https/Caddy. Android has not run anywhere; the glue only compiles against signature stubs.
+
+## iOS Live Activity & widget
+
+**BUILT (code complete; local Live Activity + widget need only the simulator; remote
+push-to-update is built but OFF and blocked on the paid Apple Developer Program + one missing
+Python dependency).** Un-blocks "Stage 3" of "Mobile app packaging" for everything that doesn't
+need APNs.
+
+- **What the student sees.** While an order is active: a Live Activity on the Lock Screen and in
+  the Dynamic Island — restaurant name, order number, the step (placed → confirmed → on the way →
+  delivered, drawn as the route-fill motif), "Ready around 19:40" / "Arriving ~19:55" (with a
+  system-ticking countdown in the Dynamic Island) and the drop-off ("Krupp — Block A"). It ends on
+  delivered (stays 30 min), refused / cancelled / expired (15 min). Tapping it opens the order.
+  **Home Screen widget** (small + medium): the active order's status + ETA, otherwise
+  "Order again from <last restaurant>" → that menu. Colours follow the design system
+  (Navy surface, yellow pending, green confirmed/moving/delivered, red failed, Mobility Blue only
+  on the "Open menu" CTA).
+- **One definition of the content.** `apps/liveactivities/content.py` builds the attributes
+  (`orderId`, `orderNumber`, `restaurantName`, `dropOff`) and content-state (`status`, `step`
+  0–3 / −1 failed, `readyAt`, `etaAt`, `updatedAt`) from `apps/orders/eta.py`. The app gets them
+  from `GET /api/live-activities/orders/<id>/` and hands them to ActivityKit unchanged; the APNs
+  sender pushes the same JSON. Keys = Swift property names of `OrderActivityAttributes` /
+  `OrderActivityContentState` (`ios/App/Shared/OrderActivityAttributes.swift`). **Times are Int
+  Unix seconds, never `Date`**: Apple decodes `content-state` with a default `JSONDecoder`
+  ("don't use custom encoding strategies"), which reads a `Date` as seconds since **2001** — a
+  silent 31-year error. `ios/App/Checks/main.swift` pins that contract.
+- **Local updates (work today, no paid account).** `useLiveActivity(order)` (one line in
+  `OrderStatusScreen`) → `lib/liveActivity.ts` → `lib/liveActivityCore.ts`: on mount and on every
+  status/ETA change from the existing WebSocket, re-fetch the snapshot and
+  `startOrUpdateActivity` / `endActivity` + `updateWidget`. Calls are serialized; failures are
+  logged, never thrown. No-op on web/Android (`Capacitor.getPlatform() === "ios"` and the plugin
+  present). Activities started while the app is open keep the last state when it is closed —
+  only remote push updates them then.
+- **Native bridge** (`ios/App/App/LiveActivityPlugin.swift`, jsName `CUBLiveActivity`, a local
+  app-target plugin registered in `CUBBridgeViewController.capacitorDidLoad()`; no SPM deps):
+  `startOrUpdateActivity`, `endActivity`, `updateWidget`, `getPushToken`, event `pushToken`.
+  Requests the activity with `pushType: .token` and silently falls back to a local-only activity
+  when that fails (no Push Notifications entitlement). iOS < 16.2 / activities disabled → resolves
+  `{supported|enabled: false}`.
+- **Widget data** goes through the App Group `group.com.cubeats.student` (UserDefaults key
+  `cubeats.widget.snapshot.v1`, `ios/App/Shared/WidgetShared.swift`): only what the widget shows,
+  **never a token**; the widget has no network access to the API. An "active" order the app
+  hasn't refreshed for 3 h is treated as gone (the widget can't refresh itself), and the timeline
+  re-renders at that moment.
+- **Deep links** `cubeats://open?path=/orders/12` (URL scheme in the app `Info.plist`): only
+  `/restaurants`, `/restaurants/<id>`, `/orders/<id>`, `/history` are accepted
+  (`DeepLink.path`); routed in-app by `DeepLinkRouter` (`history.pushState` + `popstate`, so React
+  Router navigates without a reload; on cold start it waits for the web view). Other URLs still
+  go to Capacitor's proxy.
+- **Remote push-to-update (backend `apps/liveactivities/`).**
+  - `POST /api/live-activities/orders/<id>/token/ {"token": "<hex>"}` (204) / `DELETE` — student
+    token; same visibility as order detail (`orders.access`: own order or group member, else 404;
+    401 without a token); 400 for a malformed token or an order that already ended; throttle
+    `live_activity_token` 30/min per student. A new token replaces that student's previous one for
+    the order (ActivityKit rotates them); ≤ `LIVE_ACTIVITY_MAX_TOKENS_PER_ORDER` (5) per order.
+    The app only registers when the snapshot says `push_updates: true`.
+  - **Storage:** `LiveActivityToken` — Fernet-encrypted token (the sender needs it back, so a hash
+    alone can't work) + an HMAC-SHA256 digest for unique lookup. Keys from
+    `LIVE_ACTIVITY_TOKEN_KEY` or HKDF(`SECRET_KEY`). Rows are deleted when the end event is sent
+    (or would have been, even with sending disabled), on APNs 410 / `BadDeviceToken` /
+    `Unregistered` / `DeviceTokenNotForTopic`, and when older than 12 h (purged on registration).
+    Admin view is read-only and never shows the token.
+  - **Sender:** `live_activities.schedule_order_update(order)` — one line next to each WS notify in
+    `apps/orders/services.py` (`_apply_transition`: every status change, incl. dispatch, delivered,
+    refusal, cancellation, sweep expiry; `adjust_ready_time`: "+10 min" / "Ready now"). Runs
+    `on_commit` (a rolled-back transition sends nothing), best-effort (any exception logged, never
+    raised). Payload `{"aps": {timestamp, event: "update"|"end", content-state, stale-date
+    (ETA/now + 30 min) | dismissal-date, alert?}}`; alert only on out_for_delivery ("Out for
+    delivery — head to Krupp — Block A"). Headers `apns-push-type: liveactivity`,
+    `apns-topic: com.cubeats.student.push-type.liveactivity`, `apns-priority` 10 for status
+    changes / end, **5 for ETA-only changes** (doesn't count against Apple's hourly budget),
+    `apns-expiration` +1 h, `authorization: bearer <JWT>`. JWT = ES256 over
+    `{"alg":"ES256","kid"}.{"iss": team, "iat"}` signed with the `.p8` key via `cryptography`
+    (raw r‖s signature), cached 30 min (Apple: refresh between 20 and 60 min); a 403
+    `ExpiredProviderToken`/`InvalidProviderToken` invalidates it and retries once. Payload capped
+    at 4 KB. Driver GPS ticks deliberately don't push (budget); the device-side countdown covers
+    it, and the open app updates from the WebSocket.
+  - **HTTP/2:** APNs requires it. Nothing installed can do it: `httpx2` is in the lock only as a
+    transitive dependency of `anthropic`, and without `h2` it speaks HTTP/1.1 only. So the network
+    part sits behind `apns.ApnsTransport`; `Http2Transport` (httpx `http2=True`) is written but
+    `get_transport()` returns None (WARNING log) until **`httpx[http2]`** (brings `h2`, `hpack`,
+    `hyperframe`) is added to `requirements.txt` and the lock regenerated. A test
+    (`test_this_environment_has_no_http2_stack`) flags when that changes.
+  - **Off by default:** nothing is sent unless `LIVE_ACTIVITY_PUSH_ENABLED=true` and
+    `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_AUTH_KEY` | `APNS_AUTH_KEY_PATH` are set (and the HTTP/2
+    client exists); otherwise one INFO log line per change ("Live Activity push disabled: …"). A
+    bad key logs at ERROR. `APNS_USE_SANDBOX` (default true) picks `api.sandbox.push.apple.com`
+    vs `api.push.apple.com`. Settings block at the end of `config/settings.py`; `.env.example`.
+- **Xcode project.** New target `CUBEatsWidgetExtension` (bundle id
+  `com.cubeats.student.CUBEatsWidget`, iOS 16.2, `CUBEatsWidget/Info.plist` with
+  `com.apple.widgetkit-extension`) embedded in the app ("Embed Foundation Extensions"), App Group
+  entitlement on both targets (`App/App.entitlements`, `CUBEatsWidget/CUBEatsWidget.entitlements`),
+  `NSSupportsLiveActivities = YES` + the `cubeats` URL scheme in the app `Info.plist`. The app's
+  deployment target stays 15.0 (all ActivityKit code is `#available`-guarded). The pbxproj was
+  edited by hand (IDs prefixed `CB…`) and **builds with `xcodebuild`** (Debug + Release,
+  simulator, zero warnings). **Fallback** if Xcode ever refuses the target: delete the
+  `CUBEatsWidgetExtension` target, File → New → Target → Widget Extension (name
+  `CUBEatsWidget`, "Include Live Activity" on, embed in App), delete the generated Swift files,
+  add `CUBEatsWidget/*.swift` + `Shared/*.swift` to it (and `Shared/*.swift` to App), set the
+  deployment target to 16.2, and add the App Groups capability with `group.com.cubeats.student`
+  to both targets. `Package.resolved` now pins capacitor-swift-pm 8.7.2 (it was stale at 8.5.0
+  while `Package.swift` already said exact 8.7.2).
+- **Account limits.** Local Live Activities and the widget work in the **simulator with no paid
+  account** (Xcode signs simulator builds locally; App Groups are honoured there). **Push-to-update
+  (and installing on a real iPhone with push) needs the paid Apple Developer Program** ($99/yr,
+  on hold): the Push Notifications capability, an APNs auth key, and a real device or a
+  simulator on Apple silicon/T2 for push testing. Whether a free personal team may sign the App
+  Group capability for a real device was not verifiable here — if Xcode refuses, the widget then
+  only ever shows its empty state on device (the Live Activity is unaffected).
+- **Simulator demo (DEBUG builds only):** `xcrun simctl launch booted com.cubeats.student
+  -CUBDemoLiveActivity` starts a demo activity + widget snapshot and walks placed → confirmed →
+  on the way (8 s apart); `-CUBDemoEnd` ends it as delivered (widget → "Order again").
+  `-CUBOpenPath /orders/<id>` opens a route through the same allowlisted deep-link router (the
+  simulator's `simctl openurl` shows an "Open in CUB Eats?" prompt that can't be tapped headless).
+  Use the device UDID, not `booted`, if several simulators run.
+- **Verified live (Xcode, iOS 27.3 simulator, iPhone 17 Pro):** `xcodebuild -scheme App -sdk
+  iphonesimulator` Debug + Release build with zero warnings (appex embedded, MinimumOS 16.2, App
+  Group in both targets' entitlements). Against a real local backend (own DB): the tracking
+  screen started the activity from the app (snapshot endpoint 200); the Dynamic Island showed
+  placed (yellow clock) → accepted with 20 min (frying pan + countdown matching the ETA) → dispatch
+  while the screen was open (WS event → re-sync → walking figure + countdown) → delivered
+  (activity ended, island empty); the App Group snapshot went from the active order to
+  `{"lastRestaurant":{"name":"Wok This Way",...}}`. **Not verified:** Lock Screen and expanded
+  island (need a lock / long-press), adding the widget to the Home Screen (needs taps — widget data
+  checked only via the App Group plist), remote APNs push, a real device.
+- **Tests.**
+  - Backend `apps/liveactivities/tests/test_live_activities.py` (48): registration (encrypted
+    at rest, digest, normalisation, idempotent, rotation, 401 anonymous/garbage/restaurant
+    token, 404 other student/unknown order, group member allowed, invalid tokens, ended order
+    400, delete, per-order cap, purge, throttle 429); snapshot (fields, ETA in Unix seconds from
+    `eta.py`, scoping, failed step, long custom address); JWT (header/claims, raw 64-byte
+    signature verified with the public key and with PyJWT independently, 30-min cache + refresh,
+    non-P-256/garbage keys rejected, escaped-newline PEM); headers/hosts; payload vs Apple's
+    fields (update + stale-date, end + dismissal-date for all 4 terminal states, alert, 4 KB
+    cap); sending (after commit only, nothing on rollback, priority 10 vs 5, alert on dispatch,
+    end deletes tokens, 410/BadDeviceToken cleanup, 500 kept + logged, expired provider token
+    retried once, network error / bug never breaks the transition, undecryptable token dropped,
+    production host); disabled by default (log line, no requests, missing/invalid key, cleanup
+    still happens, no HTTP/2 client).
+  - JS `frontend/student-app/tests/liveActivity.test.ts` (14, `npm test` = `node --test`, Node 24
+    strips types — no test dependency): mocked plugin; start/update args + stale date, widget
+    payloads, token registration paths (start result, `getPushToken`, rotation event, not when
+    push is off, not after end), end for each terminal status with the right dismissal,
+    serialization, errors swallowed, listener disposal.
+  - Swift `ios/App/Checks/run_checks.sh`: `swiftc -parse` on every file; type-check of the widget
+    extension against the iOS 16.2 simulator SDK and of the app sources against a Capacitor API
+    stub; a macOS-run harness for the JSON contract (APNs body, JS-bridged doubles → Int, nulls),
+    the App Group store, the 3-hour rule and the deep-link allowlist (incl. traversal /
+    `javascript:` / quote-injection attempts); `plutil -lint` on all plists; a pbxproj
+    consistency script (no dangling or duplicate IDs, every file exists, every Swift file
+    compiled by the right target(s), extension embedded + depended on, deployment target ≥ 16.2).
+- **Sources relied on (read-only):** Apple — "Starting and updating Live Activities with
+  ActivityKit push notifications" (headers, topic suffix, `timestamp`/`event`/`content-state`/
+  `stale-date`/`dismissal-date`/`alert`, default-decoder rule, priority 5 vs 10 budget),
+  "Displaying live data with Live Activities" (8 h limit, 4 KB, `NSSupportsLiveActivities`, UI in
+  the widget extension), "Establishing a token-based connection to APNs" (ES256 JWT, `kid`/`iss`/
+  `iat`, 20–60 min refresh), "Sending notification requests to APNs" (HTTP/2, hosts,
+  `apns-expiration`, `apns-id`), "Handling notification responses from APNs" (410, reasons);
+  Capacitor "Custom Native iOS Code" (`CAPBridgedPlugin`, `registerPluginInstance` in
+  `capacitorDidLoad`, `registerPlugin`).
+- **Open decisions:** alert only on dispatch (not on accept/delivered, to avoid noise next to the
+  existing pushes); dismissal 30/15 min; no push-to-start (iOS 17.2+, would need a push-to-start
+  token per device); the widget can be stale while the app is closed (no token by design);
+  stale-date = ETA + 30 min; APNs calls are synchronous in the request thread like web push
+  (≤ 5 tokens × 10 s timeout) — move to the sweeper/a queue if it ever matters.

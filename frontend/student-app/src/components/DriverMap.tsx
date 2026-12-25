@@ -10,8 +10,8 @@ import type { LatLng } from "../lib/mapLayout";
 // point, not a route/motion element, so it stays on the app's neutral base
 // color rather than borrowing a semantic status color that means something
 // else (order state) or the motion color that means something else again.
-const DRIVER_COLOR = "#00B2FF";
-const DROP_OFF_COLOR = "#00204D";
+const DRIVER_COLOR = "#5B3DF5"; // signal — the one thing on the map that moves
+const DROP_OFF_COLOR = "#17151E"; // ink — a fixed point
 // Same Mobility Blue as the driver marker — this line represents literal
 // motion (a live route), not static chrome. Dashed, not solid: a visual
 // cue on its own that this is a straight-line estimate, not a real
@@ -25,7 +25,7 @@ function driverIcon() {
     html: `<div style="
         width:22px;height:22px;border-radius:50%;
         background:${DRIVER_COLOR};border:3px solid #fff;
-        box-shadow:0 2px 8px rgba(0,32,77,.45);
+        box-shadow:0 0 0 6px rgba(91,61,245,.25),0 2px 8px rgba(23,21,30,.45);
       "></div>`,
     iconSize: [22, 22],
     iconAnchor: [11, 11],
@@ -100,7 +100,7 @@ export function DriverMap({ driverPosition, dropOffPosition }: { driverPosition:
   const points: LatLng[] = driverPosition ? [driverPosition, dropOffPosition] : [dropOffPosition];
 
   return (
-    <div className="rounded-card overflow-hidden shadow-card mb-sm" style={{ height: "220px" }}>
+    <div className="rounded-card overflow-hidden shadow-card mb-sm isolate" style={{ height: "220px" }}>
       <MapContainer center={dropOffPosition} zoom={17} scrollWheelZoom={false} style={{ height: "100%", width: "100%" }}>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

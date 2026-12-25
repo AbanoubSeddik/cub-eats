@@ -3,17 +3,18 @@ import { Button, Card, Input, Badge, StatusChip, Sheet } from "../components/ui"
 import type { OrderStatusValue } from "../components/ui";
 
 const COLOR_SWATCHES: { name: string; token: string; value: string }[] = [
-  { name: "Navy", token: "--color-navy", value: "#00204D" },
-  { name: "Mobility Blue", token: "--color-mobility-blue", value: "#00B2FF" },
-  { name: "Healthy Green", token: "--color-healthy-green", value: "#00D19E" },
-  { name: "Diversity Red", token: "--color-diversity-red", value: "#EB1700" },
-  { name: "Shiny Yellow", token: "--color-shiny-yellow", value: "#FFC700" },
-  { name: "Graphene", token: "--color-graphene", value: "#141414" },
-  { name: "Light Grey", token: "--color-light-grey", value: "#F9F9F9" },
-  { name: "White", token: "n/a", value: "#FFFFFF" },
+  { name: "Paper", token: "--color-paper", value: "var(--color-paper)" },
+  { name: "Surface", token: "--color-surface", value: "var(--color-surface)" },
+  { name: "Ink", token: "--color-ink", value: "var(--color-ink)" },
+  { name: "Ticket", token: "--color-ticket", value: "var(--color-ticket)" },
+  { name: "Signal", token: "--color-signal", value: "var(--color-signal)" },
+  { name: "Sticker", token: "--color-sticker", value: "var(--color-sticker)" },
+  { name: "OK", token: "--color-ok", value: "var(--color-ok)" },
+  { name: "Wait", token: "--color-wait-fill", value: "var(--color-wait-fill)" },
+  { name: "Bad", token: "--color-bad", value: "var(--color-bad)" },
 ];
 
-const ALL_STATUSES: OrderStatusValue[] = ["placed", "confirmed", "out_for_delivery", "refused"];
+const ALL_STATUSES: OrderStatusValue[] = ["placed", "confirmed", "out_for_delivery", "delivered", "refused", "cancelled", "expired"];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -30,11 +31,11 @@ export function DesignSystemDemo() {
   return (
     <div className="min-h-screen bg-light-grey">
       <div className="mx-auto max-w-2xl px-page py-lg">
-        <p className="text-label text-mobility-blue mb-1">Slice A — Foundations</p>
-        <h1 className="text-display text-navy mb-1">The Short Walk</h1>
+        <p className="text-label text-signal-ink mb-1">Design system</p>
+        <h1 className="text-display text-ink mb-1">Kitchen Ticket</h1>
         <p className="text-body text-navy/60 mb-xl">
-          Isolated review of the design tokens and shared UI primitives. Not wired into any real
-          screen yet.
+          The student app's tokens and shared UI primitives, in isolation (see CLAUDE.md →
+          "Design system").
         </p>
 
         <Section title="Typography">
@@ -77,7 +78,7 @@ export function DesignSystemDemo() {
                   style={{ backgroundColor: swatch.value }}
                 />
                 <p className="text-label text-navy leading-tight">{swatch.name}</p>
-                <p className="text-[10px] text-navy/40 leading-tight">{swatch.value}</p>
+                <p className="text-[10px] text-navy/40 leading-tight">{swatch.token}</p>
               </div>
             ))}
           </div>

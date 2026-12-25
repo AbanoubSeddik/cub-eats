@@ -124,6 +124,10 @@ services:
       - caddy_config:/config
       - static:/srv/static:ro
       - media:/srv/media:ro
+      # Live-update web bundles (scripts/live_update.py publish → rsync here;
+      # deploy/README.md "Live updates"). A host directory, not a named
+      # volume, so publishing is a plain rsync; read-only for Caddy.
+      - ./bundles:/srv/bundles:ro
     depends_on:
       backend:
         condition: service_healthy

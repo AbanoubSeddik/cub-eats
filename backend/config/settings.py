@@ -656,3 +656,47 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["onboarding_invite_ip"] = env("ONBOARDI
 # ===========================================================================
 # END restaurant self-service onboarding
 # ===========================================================================
+
+# ===========================================================================
+# BEGIN feature flags (apps/features). See CLAUDE.md "Live updates & feature
+# flags". One appended block so it merges cleanly.
+# ===========================================================================
+INSTALLED_APPS += ["apps.features"]
+# Server-side cache of the flag table (dropped on every admin save/delete).
+FEATURE_FLAG_CACHE_SECONDS = env.int("FEATURE_FLAG_CACHE_SECONDS", default=30)
+# How often the frontends re-fetch GET /api/features/ (sent to them).
+FEATURE_FLAG_CLIENT_TTL_SECONDS = env.int("FEATURE_FLAG_CLIENT_TTL_SECONDS", default=300)
+# ===========================================================================
+# END feature flags
+
+# ===========================================================================
+# BEGIN iOS Live Activity & widget (apps/liveactivities). See CLAUDE.md
+# "iOS Live Activity & widget". One appended block so it merges cleanly.
+# ===========================================================================
+INSTALLED_APPS += ["apps.liveactivities"]
+# Remote push-to-update is OFF unless this is true AND the APNs key is
+# configured AND an HTTP/2 client (httpx[http2]) is installed. Off = token
+# registration still works, nothing is sent, one log line per change.
+LIVE_ACTIVITY_PUSH_ENABLED = env.bool("LIVE_ACTIVITY_PUSH_ENABLED", default=False)
+APNS_KEY_ID = env("APNS_KEY_ID", default="")
+APNS_TEAM_ID = env("APNS_TEAM_ID", default="")
+# The .p8 contents (PEM; literal "\n" allowed) or a path to the file.
+# Never commit either.
+APNS_AUTH_KEY = env("APNS_AUTH_KEY", default="")
+APNS_AUTH_KEY_PATH = env("APNS_AUTH_KEY_PATH", default="")
+APNS_BUNDLE_ID = env("APNS_BUNDLE_ID", default="com.cubeats.student")
+# Debug/dev builds get sandbox tokens; App Store/TestFlight production ones.
+APNS_USE_SANDBOX = env.bool("APNS_USE_SANDBOX", default=True)
+# Optional dedicated Fernet key for tokens at rest; default derives one
+# from SECRET_KEY (HKDF).
+LIVE_ACTIVITY_TOKEN_KEY = env("LIVE_ACTIVITY_TOKEN_KEY", default="")
+LIVE_ACTIVITY_MAX_TOKENS_PER_ORDER = env.int("LIVE_ACTIVITY_MAX_TOKENS_PER_ORDER", default=5)
+LIVE_ACTIVITY_TOKEN_MAX_AGE_HOURS = env.int("LIVE_ACTIVITY_TOKEN_MAX_AGE_HOURS", default=12)
+LIVE_ACTIVITY_STALE_AFTER_MINUTES = env.int("LIVE_ACTIVITY_STALE_AFTER_MINUTES", default=30)
+LIVE_ACTIVITY_DISMISS_DELIVERED_MINUTES = env.int("LIVE_ACTIVITY_DISMISS_DELIVERED_MINUTES", default=30)
+LIVE_ACTIVITY_DISMISS_FAILED_MINUTES = env.int("LIVE_ACTIVITY_DISMISS_FAILED_MINUTES", default=15)
+LIVE_ACTIVITY_PUSH_EXPIRATION_SECONDS = env.int("LIVE_ACTIVITY_PUSH_EXPIRATION_SECONDS", default=3600)
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["live_activity_token"] = env("LIVE_ACTIVITY_TOKEN_RATE", default="30/min")
+# ===========================================================================
+# END iOS Live Activity & widget
+# ===========================================================================

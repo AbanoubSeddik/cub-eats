@@ -1,14 +1,16 @@
-/** Deterministic per-restaurant visual identity, for when there's no real
- * photo (see CLAUDE.md: no AI-generated/stock photography — real photos or
- * a distinctive non-photographic identity, never a fake). Hashes the
- * restaurant's name into a stable hue, then renders a light tint +
- * darkened-same-hue text pair — the same "tint background / darkened text"
- * formula StatusChip already uses, so it reads as part of the same system
- * rather than a one-off.
+/** Deterministic per-restaurant visual identity, used whenever there's no
+ * real photo (`image_url` null). Photos win whenever they exist (CLAUDE.md
+ * Imagery policy); this is the fallback, and it has to look intentional —
+ * like a printed label on a takeaway bag, not a "missing image" box.
  *
- * Deliberately not Navy, Mobility Blue, or any semantic/college color —
- * those are all reserved elsewhere per the color usage rules, so
- * per-restaurant identity gets its own procedurally-generated space.
+ * The restaurant's name hashes to a stable hue. From it we derive:
+ *  - `tint`/`deep`: a soft background + same-hue text pair (kept for the
+ *    small avatar and older callers),
+ *  - `restaurantArt()`: a layered CSS "label" — a saturated base, a big
+ *    plate circle and a diagonal stripe band — all gradients, no images,
+ *    so it costs nothing on a slow connection.
+ * Hues are nudged away from the signal violet band so a restaurant never
+ * reads as a button.
  */
 export interface RestaurantAccent {
   tint: string;
@@ -20,28 +22,52 @@ function hashHue(input: string): number {
   for (let i = 0; i < input.length; i++) {
     hash = (hash * 31 + input.charCodeAt(i)) % 360;
   }
-  return hash < 0 ? hash + 360 : hash;
+  let hue = hash < 0 ? hash + 360 : hash;
+  // Keep clear of the signal colour (≈250°).
+  if (hue > 225 && hue < 275) hue = (hue + 60) % 360;
+  return hue;
 }
 
-/** `dark` picks a distinct tint/deep pair rather than reusing the light
- * one: the light pair is a pale pastel tint with dark text, which is the
- * right shape for a card sitting on a light page — but gradient-faded
- * into a dark surface (see RestaurantAvatar/RestaurantMenuScreen) it would
- * either wash out the dark theme with a bright corner, or (if the text
- * color stayed the same dark `deep`) go illegible wherever it happened to
- * sit over the dark end of the gradient. Dark mode instead gets a muted,
- * saturated *dark* tint with light text — reads as a proper dark-UI
- * accent card, not just an inverted light one. */
 export function restaurantAccent(name: string, dark: boolean): RestaurantAccent {
   const hue = hashHue(name);
   if (dark) {
-    return {
-      tint: `hsl(${hue}, 38%, 20%)`,
-      deep: `hsl(${hue}, 65%, 82%)`,
-    };
+    return { tint: `hsl(${hue}, 34%, 22%)`, deep: `hsl(${hue}, 70%, 82%)` };
   }
+  return { tint: `hsl(${hue}, 70%, 92%)`, deep: `hsl(${hue}, 60%, 26%)` };
+}
+
+export interface RestaurantArt {
+  /** CSS `background` value. */
+  background: string;
+  /** Text colour that is AA on the art's base. */
+  ink: string;
+  /** Two-letter monogram ("Wok This Way" → "WT"). */
+  monogram: string;
+}
+
+export function monogram(name: string): string {
+  const words = name
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+export function restaurantArt(name: string, dark: boolean): RestaurantArt {
+  const hue = hashHue(name);
+  const second = (hue + 38) % 360;
+  const base = dark ? `hsl(${hue}, 38%, 20%)` : `hsl(${hue}, 78%, 86%)`;
+  const plate = dark ? `hsl(${second}, 45%, 28%)` : `hsl(${second}, 85%, 76%)`;
+  const stripe = dark ? `hsla(${hue}, 60%, 70%, 0.10)` : `hsla(${hue}, 70%, 30%, 0.08)`;
   return {
-    tint: `hsl(${hue}, 62%, 94%)`,
-    deep: `hsl(${hue}, 55%, 30%)`,
+    background: [
+      `radial-gradient(circle at 82% 18%, ${plate} 0 26%, transparent 26.5%)`,
+      `repeating-linear-gradient(135deg, ${stripe} 0 10px, transparent 10px 22px)`,
+      base,
+    ].join(", "),
+    ink: dark ? `hsl(${hue}, 75%, 86%)` : `hsl(${hue}, 65%, 20%)`,
+    monogram: monogram(name),
   };
 }

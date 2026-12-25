@@ -373,11 +373,11 @@ export function CheckoutScreen() {
         ) : (
           <button
             onClick={() => navigate("/drop-off")}
-            className="w-full flex items-center gap-2 rounded-full border border-navy/20 pl-1.5 pr-4 py-1.5 hover:bg-navy/5 transition-colors duration-150"
+            className="pressable w-full min-h-12 flex items-center gap-2 rounded-full bg-sunken ps-2 pe-4 py-1.5"
           >
             <span className="h-6 w-6 rounded-full shrink-0" style={{ backgroundColor: locationColor(selected!) }} />
-            <span className="text-sm font-medium text-navy flex-1 text-left">{dropOffLabel}</span>
-            <span className="text-sm text-mobility-blue font-medium">Change</span>
+            <span className="text-sm font-medium text-navy flex-1 text-start">{dropOffLabel}</span>
+            <span className="text-sm text-signal-ink font-semibold">Change</span>
           </button>
         )}
       </Card>

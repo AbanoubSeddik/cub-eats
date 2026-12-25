@@ -27,6 +27,11 @@ export interface MenuItem {
   price: string;
   is_available: boolean;
   image_url: string | null;
+  // Optional menu structure (menu data work — may be absent on older
+  // servers): section heading, one-line description, order within section.
+  category?: string | null;
+  description?: string | null;
+  sort_order?: number | null;
 }
 
 export type DiscountType = "percentage" | "flat";
