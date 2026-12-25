@@ -2768,11 +2768,11 @@ only). 810 items in total:
   re-run no-op, price change, removed → unavailable, hand-made untouched, dry run writes nothing,
   invalid file writes nothing, name clash, bundled import), and the serializer fields.
 - **Open questions (founder / restaurants to confirm):**
-  - Delano prints pizzas 11–18 under ø 28/32/40 cm and 19–40 under ø 26/32/36 cm. Imported as
-    printed; probably one size row is wrong.
-  - Mafio's page says "All prices already with student discount −20%" (the discount doesn't apply
-    to drinks/menus/milkshakes). Imported as listed. Confirm these are the prices students pay
-    through the app. Its English text also mixes in German words (as printed).
+  - ~~Delano pizza sizes~~ — **resolved (founder):** all Delano pizzas are ø 28/32/40 cm; the
+    26/32/36 row on the print was wrong, and the fixture uses 28/32/40 throughout.
+  - ~~Mafio's prices~~ — **resolved (founder):** the listed prices already include the 20% student
+    discount and are what students pay in the app (the discount doesn't apply to drinks, menus or
+    milkshakes). Its English text also mixes in German words (as printed).
   - Ogalo: "Doppel Teller"/"Mega Döner" prices look swapped between the Kalb (13,50/10,00) and
     Hähnchen (11,50/13,50) sections. Imported as printed. Its burger descriptions and the Shrimps
     Salat description are copies of salad descriptions (a burger "mit Thunfisch", a shrimp salad
