@@ -55,3 +55,6 @@ frontend/student-app/android/*.iml
 
 # Production secrets (deploy/)
 deploy/.env.production
+
+# Source menu files from restaurants (third-party documents; the extracted data lives in backend fixtures)
+menus/
