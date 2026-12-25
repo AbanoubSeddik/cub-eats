@@ -145,6 +145,11 @@ export interface MenuItem {
   price: string;
   is_available: boolean;
   image_url: string | null;
+  // Menu structure from the restaurant's printed menu (see CLAUDE.md
+  // "Real menus"); optional so older payloads still type-check.
+  category?: string;
+  description?: string;
+  sort_order?: number;
 }
 
 export type DiscountType = "percentage" | "flat";

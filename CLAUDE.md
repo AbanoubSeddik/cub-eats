@@ -136,7 +136,8 @@ close-out button — undecided which).
 - **Restaurant** — name, active menus, `dashboard_token_hash` (SHA-256 of the dashboard
   magic-link token — the raw token is shown once only; regenerable by the restaurant itself and in
   Django admin. See "Security hardening: tokens & realtime")
-- **MenuItem** — name, price, restaurant FK
+- **MenuItem** — name, price, restaurant FK; optional `category`, `description`, `sort_order`
+  (menu structure, see "Real menus") and the importer-only `import_source`
 - **Order** — student FK, **restaurant FK**, items (snapshotted name/price at order time, not live
   references — protects historical orders from later menu/price changes), drop-off point, payment
   method (cash/card — informational only, doesn't touch Stripe), status, service fee charged,
@@ -215,8 +216,7 @@ entries below).
 
 ## Menu data
 
-4 real restaurant menus are available and should be digitized into the MenuItem model instead of
-using placeholder/lorem-ipsum data. (To be provided/pasted into the working session separately.)
+**Done: see "Real menus" at the end of this file** (5 restaurants, `python manage.py import_menus`).
 
 ## Real-time channel
 
@@ -2719,3 +2719,71 @@ items). See "Group orders (shared cart)" above.
 Run in parallel with existing WhatsApp groups initially (zero risk to restaurants, strictly
 additive). Recruit through the existing group chats. Onboard the busiest, most WhatsApp-fatigued
 restaurant(s) first to prove volume before expanding.
+
+## Real menus
+
+**DONE.** The 5 real menus (source files in the gitignored `menus/` folder, never committed) are
+transcribed into `backend/apps/restaurants/fixtures/menus/<slug>.json`: one file per restaurant
+with name, a short description, and items in menu order (`category`, `name`, `price` as a
+2-decimal string, `description`). Each file also has `source` and a `not_imported` list (provenance
+only). 810 items in total:
+
+| Restaurant | slug | items |
+| --- | --- | --- |
+| Delano | `delano` | 171 |
+| Mafio's Pizza & Pasta | `mafios-pizza-pasta` | 269 |
+| Hafen Kebab | `hafen-kebab` | 71 |
+| Ogalo (Savran Döner & Ogalo) | `ogalo` | 262 |
+| Mr. Happy Burger | `mr-happy-burger` | 37 |
+
+- **Model:** `MenuItem.category` (≤ 60), `description` (TextField, ≤ 500 via the dashboard
+  serializer), `sort_order` (default 0) — migration `restaurants/0019`. All three are on the public
+  menu serializer and the dashboard menu-item read/write serializers (optional on create/PATCH).
+  The public menu is ordered by `sort_order, id` and the dashboard list by `sort_order, name`, so
+  hand-made items (sort_order 0) come first. `import_source` (not editable, not serialized) records
+  which fixture last wrote an item. The student menu shows a heading at each new category and the
+  description under the item name. The dashboard UI doesn't edit the new fields yet (API only).
+- **Command:** `python manage.py import_menus [--restaurant <slug>] [--dry-run]`. Every file is
+  validated first (`apps/restaurants/menu_fixtures.py`), then everything runs in one transaction.
+  Restaurants are upserted by slug, items by (restaurant, name). A new restaurant goes through the
+  normal `Restaurant.objects.create` save path (slug from the name, which must equal the file's
+  slug, plus token hash). It has no onboarding row, so it is listed, but it is created **closed**
+  (`is_active=False`) so no one orders before the restaurant has its link. Send the link with
+  `issue_login_link --restaurant <slug>`; the importer never prints tokens. On re-runs it updates
+  price/category/description/sort_order and never changes availability, `is_active`, the name, or a
+  non-blank description. An item it imported that has left the file is marked unavailable, never
+  deleted. Hand-made items are only touched when the file has an item with the same name (it then
+  adopts that item). Re-running unchanged files is a no-op.
+- **Transcription rules:** prices were checked against the source; items without a printed price
+  are left out. One item per size/variant ("Margherita (27 cm)", "Smash Cheese (Menü)",
+  "Chicken Wings (6 Stk.)"). Names are kept as printed, including the menus' own typos. Allergen and
+  additive codes are dropped from descriptions because the legends weren't transcribed. Section
+  notes that matter for ordering ("Alle Salate mit Dip", "Spaghetti oder Rigatoni") are appended to
+  each item's description. **Add-ons** (pizza toppings by size, Mafio's "Extras", "+ Käse 2,50 €")
+  are not orderable items: per-size topping lists are skipped (listed in `not_imported`), and
+  single surcharges are written into the descriptions. Dips and sauces sold on their own *are*
+  items. **Alcohol is skipped** (Mafio's and Ogalo): the app has no age verification (JuSchG).
+- **Tests:** `apps/restaurants/tests_real_menus.py` covers every bundled fixture (prices > 0 with
+  2 decimals, non-empty unique names, all 5 present), the validator, the command (create,
+  re-run no-op, price change, removed → unavailable, hand-made untouched, dry run writes nothing,
+  invalid file writes nothing, name clash, bundled import), and the serializer fields.
+- **Open questions (founder / restaurants to confirm):**
+  - Delano prints pizzas 11–18 under ø 28/32/40 cm and 19–40 under ø 26/32/36 cm. Imported as
+    printed; probably one size row is wrong.
+  - Mafio's page says "All prices already with student discount −20%" (the discount doesn't apply
+    to drinks/menus/milkshakes). Imported as listed. Confirm these are the prices students pay
+    through the app. Its English text also mixes in German words (as printed).
+  - Ogalo: "Doppel Teller"/"Mega Döner" prices look swapped between the Kalb (13,50/10,00) and
+    Hähnchen (11,50/13,50) sections. Imported as printed. Its burger descriptions and the Shrimps
+    Salat description are copies of salad descriptions (a burger "mit Thunfisch", a shrimp salad
+    "mit Hähnchen"), so those descriptions were left blank. Duplicate names were made unique:
+    Türkische Pizza 130–132, Konya Mevlana 140/141, Rollo Falafel 54 vs 127, and
+    Doppel Teller/Mega Döner/Dönerpfanne "(Kalb)"/"(Hähnchen)". Schnitzel 145 (one price, five
+    variants) became five items. Printed typos kept: "Koya Doppelt Fleisch", "Union Rings",
+    "Pizza Döner Rindlfeisch", category "Pizza Bötchen".
+  - Hafen Kebab: fritz-kola/fritz-limo and water have no price ("—"), so they are not imported.
+  - Mr. Happy Burger: drinks only appear inside menus/buckets, with no standalone drink prices.
+  - Mafio's Pizza Rolls and three salads were prefixed ("Pizza Roll Cheese", "Athena Salad")
+    because bare names like "Cheese" or "Tuna" are ambiguous on an order ticket.
+  - Each restaurant should review its imported menu in the dashboard before going live.
+
