@@ -1,0 +1,1039 @@
+{
+  "slug": "delano",
+  "name": "Delano",
+  "description": "Steinofenpizza, Pasta, Salate, indische Gerichte, Aufläufe, Schnitzel, Burger, Baguettes und Rollos. Halal.",
+  "source": "Delano_Speisetafel_187x64_2026_print.pdf",
+  "not_imported": [
+    "Pizza extra toppings ('EXTRA ZUTATEN'): + 2,50 € / + 3,00 € / + 4,00 € by size",
+    "Pasta: extra cheese gratin, Aufpreis 2,50 € (noted in each pasta description)",
+    "Schnitzel: mit Käse überbacken +2,50 € (noted in each schnitzel description)"
+  ],
+  "items": [
+    {
+      "category": "Vorspeise/Antipasti",
+      "name": "Bruschetta classico",
+      "price": "4.50",
+      "description": "Tomatenwürfel, Knoblauch, gewürfelte Zwiebel und Basilikum auf gerösteten Brotscheiben"
+    },
+    {
+      "category": "Vorspeise/Antipasti",
+      "name": "Bruschetta mit Käse überbacken",
+      "price": "5.50",
+      "description": "Tomatenwürfel, Käse, Knoblauch, gewürfelte Zwiebel und Basilikum auf gerösteten Brotscheiben"
+    },
+    {
+      "category": "Vorspeise/Antipasti",
+      "name": "Knobibrot",
+      "price": "5.00",
+      "description": "hausgemachtes Brot mit frischem Knoblauch und würziger Aioli"
+    },
+    {
+      "category": "Vorspeise/Antipasti",
+      "name": "Rosmarinbrot",
+      "price": "5.00",
+      "description": "hausgemachtes Brot mit frischem Rosmarin und würziger Aioli"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Magherita (ø 28 cm)",
+      "price": "11.00",
+      "description": "mit Tomatensauce und Käse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Magherita (ø 32 cm)",
+      "price": "13.00",
+      "description": "mit Tomatensauce und Käse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Magherita (ø 40 cm)",
+      "price": "18.00",
+      "description": "mit Tomatensauce und Käse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Salami (ø 28 cm)",
+      "price": "12.00",
+      "description": "mit Rindersalami"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Salami (ø 32 cm)",
+      "price": "14.00",
+      "description": "mit Rindersalami"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Salami (ø 40 cm)",
+      "price": "19.50",
+      "description": "mit Rindersalami"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Prosciutto (ø 28 cm)",
+      "price": "12.00",
+      "description": "mit Putenschinken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Prosciutto (ø 32 cm)",
+      "price": "14.00",
+      "description": "mit Putenschinken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Prosciutto (ø 40 cm)",
+      "price": "19.50",
+      "description": "mit Putenschinken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Prosciutto Funghi (ø 28 cm)",
+      "price": "12.50",
+      "description": ""
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Prosciutto Funghi (ø 32 cm)",
+      "price": "14.50",
+      "description": ""
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Prosciutto Funghi (ø 40 cm)",
+      "price": "20.00",
+      "description": ""
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Mista (ø 28 cm)",
+      "price": "13.50",
+      "description": "mit Putenschinken, Rindersalami und Champignons"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Mista (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Putenschinken, Rindersalami und Champignons"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Mista (ø 40 cm)",
+      "price": "22.00",
+      "description": "mit Putenschinken, Rindersalami und Champignons"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Sucuk (ø 28 cm)",
+      "price": "13.50",
+      "description": "mit Peperoni und Knoblauchwurst"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Sucuk (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Peperoni und Knoblauchwurst"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Sucuk (ø 40 cm)",
+      "price": "23.50",
+      "description": "mit Peperoni und Knoblauchwurst"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Sucuk Spezial (ø 28 cm)",
+      "price": "14.50",
+      "description": "mit Knoblauchwurst, Zwiebeln, Jalapenos und Weißkäse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Sucuk Spezial (ø 32 cm)",
+      "price": "16.50",
+      "description": "mit Knoblauchwurst, Zwiebeln, Jalapenos und Weißkäse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Sucuk Spezial (ø 40 cm)",
+      "price": "24.50",
+      "description": "mit Knoblauchwurst, Zwiebeln, Jalapenos und Weißkäse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Tonno e Chipolla (ø 28 cm)",
+      "price": "12.50",
+      "description": "mit Thunfisch und roten Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Tonno e Chipolla (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Thunfisch und roten Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Tonno e Chipolla (ø 40 cm)",
+      "price": "20.00",
+      "description": "mit Thunfisch und roten Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hawaii (ø 26 cm)",
+      "price": "12.50",
+      "description": "mit Putenschinken und Ananas"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hawaii (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Putenschinken und Ananas"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hawaii (ø 36 cm)",
+      "price": "21.00",
+      "description": "mit Putenschinken und Ananas"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Salami Funghi (ø 26 cm)",
+      "price": "12.50",
+      "description": "mit Rindersalami und Funghi"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Salami Funghi (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Rindersalami und Funghi"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Salami Funghi (ø 36 cm)",
+      "price": "20.00",
+      "description": "mit Rindersalami und Funghi"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Juliette (ø 26 cm)",
+      "price": "12.50",
+      "description": "mit Tomatensauce, Mozzarella, Tomaten und unser hausgemachtes Basilikumpesto"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Juliette (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Tomatensauce, Mozzarella, Tomaten und unser hausgemachtes Basilikumpesto"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Juliette (ø 36 cm)",
+      "price": "21.00",
+      "description": "mit Tomatensauce, Mozzarella, Tomaten und unser hausgemachtes Basilikumpesto"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Rucola (ø 26 cm)",
+      "price": "12.50",
+      "description": "mit Rucola und Parmesan"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Rucola (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Rucola und Parmesan"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Rucola (ø 36 cm)",
+      "price": "19.50",
+      "description": "mit Rucola und Parmesan"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Quattro Stagioni (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Rindersalami, Putenschinken, Champignons und Artischocken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Quattro Stagioni (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Rindersalami, Putenschinken, Champignons und Artischocken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Quattro Stagioni (ø 36 cm)",
+      "price": "23.50",
+      "description": "mit Rindersalami, Putenschinken, Champignons und Artischocken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Arrabiatta (ø 26 cm)",
+      "price": "12.50",
+      "description": "(scharf) mit Weißkäse, Oliven, Tomaten, Paprika und Chiliöl"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Arrabiatta (ø 32 cm)",
+      "price": "14.50",
+      "description": "(scharf) mit Weißkäse, Oliven, Tomaten, Paprika und Chiliöl"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Arrabiatta (ø 36 cm)",
+      "price": "20.50",
+      "description": "(scharf) mit Weißkäse, Oliven, Tomaten, Paprika und Chiliöl"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Quattro Formaggi (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Gorgonzola, Parmesan, Mozzarella und Weißkäse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Quattro Formaggi (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Gorgonzola, Parmesan, Mozzarella und Weißkäse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Quattro Formaggi (ø 36 cm)",
+      "price": "20.00",
+      "description": "mit Gorgonzola, Parmesan, Mozzarella und Weißkäse"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Gorgonzola e Spinaci (ø 26 cm)",
+      "price": "12.50",
+      "description": "mit Gorgonzola, Spinat und Tomaten"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Gorgonzola e Spinaci (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Gorgonzola, Spinat und Tomaten"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Gorgonzola e Spinaci (ø 36 cm)",
+      "price": "19.50",
+      "description": "mit Gorgonzola, Spinat und Tomaten"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Angelini (ø 26 cm)",
+      "price": "13.50",
+      "description": "frischer Lachs, Lauch und Crème fraîche"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Angelini (ø 32 cm)",
+      "price": "16.50",
+      "description": "frischer Lachs, Lauch und Crème fraîche"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Angelini (ø 36 cm)",
+      "price": "24.00",
+      "description": "frischer Lachs, Lauch und Crème fraîche"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Diabolo (ø 26 cm)",
+      "price": "13.50",
+      "description": "scharfe Salami, Paprika, Tomaten und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Diabolo (ø 32 cm)",
+      "price": "15.50",
+      "description": "scharfe Salami, Paprika, Tomaten und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Diabolo (ø 36 cm)",
+      "price": "22.00",
+      "description": "scharfe Salami, Paprika, Tomaten und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Miss Italia (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Tomatensauce, Rucola, Trüffelöl, Parmesan und Putenschinken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Miss Italia (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Tomatensauce, Rucola, Trüffelöl, Parmesan und Putenschinken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Miss Italia (ø 36 cm)",
+      "price": "22.50",
+      "description": "mit Tomatensauce, Rucola, Trüffelöl, Parmesan und Putenschinken"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Gyros (ø 26 cm)",
+      "price": "13.50",
+      "description": "Hähnchengyros und rote Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Gyros (ø 32 cm)",
+      "price": "15.50",
+      "description": "Hähnchengyros und rote Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Gyros (ø 36 cm)",
+      "price": "22.50",
+      "description": "Hähnchengyros und rote Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Amore (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Broccoli, Champignons, Zwiebeln, Paprika und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Amore (ø 32 cm)",
+      "price": "16.00",
+      "description": "mit Broccoli, Champignons, Zwiebeln, Paprika und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Amore (ø 36 cm)",
+      "price": "20.50",
+      "description": "mit Broccoli, Champignons, Zwiebeln, Paprika und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hollandaise (ø 26 cm)",
+      "price": "12.50",
+      "description": "mit Hollandaise-Sauce, Hähnchen, Broccoli und Tomaten"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hollandaise (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Hollandaise-Sauce, Hähnchen, Broccoli und Tomaten"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hollandaise (ø 36 cm)",
+      "price": "20.00",
+      "description": "mit Hollandaise-Sauce, Hähnchen, Broccoli und Tomaten"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chicken-Curry (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Currysauce, Hähnchenbrust und schwarzen Oliven"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chicken-Curry (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Currysauce, Hähnchenbrust und schwarzen Oliven"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chicken-Curry (ø 36 cm)",
+      "price": "22.00",
+      "description": "mit Currysauce, Hähnchenbrust und schwarzen Oliven"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chicken-BBQ (ø 26 cm)",
+      "price": "12.50",
+      "description": "mit Hähnchenbrust, Zwiebel, Kirschtomaten und Barbecuesauce als Basis"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chicken-BBQ (ø 32 cm)",
+      "price": "15.00",
+      "description": "mit Hähnchenbrust, Zwiebel, Kirschtomaten und Barbecuesauce als Basis"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chicken-BBQ (ø 36 cm)",
+      "price": "22.00",
+      "description": "mit Hähnchenbrust, Zwiebel, Kirschtomaten und Barbecuesauce als Basis"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Toscana (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Rindersalami, Peperoni, Parmesan, schwarze Oliven und Oregano"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Toscana (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Rindersalami, Peperoni, Parmesan, schwarze Oliven und Oregano"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Toscana (ø 36 cm)",
+      "price": "21.50",
+      "description": "mit Rindersalami, Peperoni, Parmesan, schwarze Oliven und Oregano"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Rochester (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Champignons, Hähnchenbrustfilet und Sauce Hollandaise"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Rochester (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Champignons, Hähnchenbrustfilet und Sauce Hollandaise"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Rochester (ø 36 cm)",
+      "price": "21.50",
+      "description": "mit Champignons, Hähnchenbrustfilet und Sauce Hollandaise"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Delano (ø 26 cm)",
+      "price": "15.00",
+      "description": "kross gebratenes Rindfleisch, Kirschtomaten, Zwiebeln und Chili-Öl"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Delano (ø 32 cm)",
+      "price": "17.00",
+      "description": "kross gebratenes Rindfleisch, Kirschtomaten, Zwiebeln und Chili-Öl"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Delano (ø 36 cm)",
+      "price": "24.00",
+      "description": "kross gebratenes Rindfleisch, Kirschtomaten, Zwiebeln und Chili-Öl"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chinatown (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Hähnchenbrust, süß-saurer Sauce, Jalapeños und Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chinatown (ø 32 cm)",
+      "price": "14.50",
+      "description": "mit Hähnchenbrust, süß-saurer Sauce, Jalapeños und Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Chinatown (ø 36 cm)",
+      "price": "20.50",
+      "description": "mit Hähnchenbrust, süß-saurer Sauce, Jalapeños und Zwiebeln"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Mafia (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Salami, Putenschinken, Champignons und scharfe Peperoni"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Mafia (ø 32 cm)",
+      "price": "15.50",
+      "description": "mit Salami, Putenschinken, Champignons und scharfe Peperoni"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Mafia (ø 36 cm)",
+      "price": "20.50",
+      "description": "mit Salami, Putenschinken, Champignons und scharfe Peperoni"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hollandaise Spezial (ø 26 cm)",
+      "price": "13.50",
+      "description": "mit Sauce Hollandaise als Basis, Putenschinken, Broccoli, Tomaten, Hirtenkäse und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hollandaise Spezial (ø 32 cm)",
+      "price": "16.50",
+      "description": "mit Sauce Hollandaise als Basis, Putenschinken, Broccoli, Tomaten, Hirtenkäse und Mais"
+    },
+    {
+      "category": "Steinofenpizza",
+      "name": "Pizza Hollandaise Spezial (ø 36 cm)",
+      "price": "21.50",
+      "description": "mit Sauce Hollandaise als Basis, Putenschinken, Broccoli, Tomaten, Hirtenkäse und Mais"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pesto verde",
+      "price": "11.50",
+      "description": "Basilikum Pesto, Walnuss, Tomaten, Rucola und gehobelter Parmesan. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Carbonara",
+      "price": "11.50",
+      "description": "mit Sahnesauce, Putenschinken, Ei und Parmesan. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Ragü alla Bolognese",
+      "price": "13.00",
+      "description": "würzige Hackfleischsauce und reinstes Rinderhack. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Arrabiata",
+      "price": "12.00",
+      "description": "(vegetarisch) Tomatensauce, Knoblauch, Oliven und Chili. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Gorgonzola",
+      "price": "13.50",
+      "description": "Gorgonzola-Sahnesauce und Broccoli mit Putenschinken. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Gambas con aglio",
+      "price": "16.50",
+      "description": "(pikant) 6 große Gambas, Olivenöl, Knoblauch und Gemüse. Ein Hauch von Luxus. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Manzo con Rucola",
+      "price": "13.00",
+      "description": "Rindersteakstreifen, Braten-Rahmsauce, Rucola und gebratene Champignons. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta di Salmone",
+      "price": "14.50",
+      "description": "Lachs, Sahnesauce und fein gehackte Tomatenwürfel. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Chicken Curry",
+      "price": "13.50",
+      "description": "Hähnchenbrust, Broccoli, Champignons und Curry-Sahnesauce. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Hollandaise",
+      "price": "10.90",
+      "description": "mit Broccoli, Putenschinken in Hollandaise-Sahnesauce. Wählen Sie zwischen Spaghetti oder Rigatoni. Auf Wunsch auch mit Käse überbacken, Aufpreis 2,50 €."
+    },
+    {
+      "category": "Salate",
+      "name": "Caesar's Salad",
+      "price": "11.50",
+      "description": "Salat, Hähnchenbruststreifen, geröstete Brotwürfel, geriebener Parmesan und hausgemachtes Caesar Dressing. Alle Salate werden mit Brot serviert."
+    },
+    {
+      "category": "Salate",
+      "name": "Insalata Athena",
+      "price": "8.50",
+      "description": "gemischter Salat, Weißkäse, Tomaten, Gurken, schwarzen Oliven, schwarzen Sesam und Aceto Balsamicodressing. Alle Salate werden mit Brot serviert."
+    },
+    {
+      "category": "Salate",
+      "name": "Rucola con Formaggi",
+      "price": "8.50",
+      "description": "Rucola, ofengegarte Tomaten, geriebener Grana Padano, geröstete Walnuss und Aceto Balsamico-Dressing. Alle Salate werden mit Brot serviert."
+    },
+    {
+      "category": "Salate",
+      "name": "Insalata Mista",
+      "price": "7.50",
+      "description": "gemischter Salat und Aceto Balsamico-Dressing. Alle Salate werden mit Brot serviert."
+    },
+    {
+      "category": "Salate",
+      "name": "Döner Salat",
+      "price": "10.50",
+      "description": "gemischter Salat mit Hähnchenfleisch und Tzatziki. Alle Salate werden mit Brot serviert."
+    },
+    {
+      "category": "Salate",
+      "name": "Caprese",
+      "price": "8.90",
+      "description": "Mozerella, Tomatenscheiben, frisches Basilikum und hausgemachtes Pesto. Alle Salate werden mit Brot serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Chicken Masala",
+      "price": "16.50",
+      "description": "Hähnchenbrust in Stücken mit frischen Tomaten, in milder Spezial-Masalasauce mit verschiedenen Gewürzen. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Chicken Biryani",
+      "price": "16.50",
+      "description": "Basmatireis mit Hähnchen, Zwiebeln, Cashewnüssen, Rosinen und indischen Gewürzen, dazu Joghurtsauce nach indischer Art. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Vegetarische Biryani",
+      "price": "14.50",
+      "description": "Basmatireis mit verschiedenem Gemüse und Cashewnüssen, dazu Joghurtsauce nach indischer Art. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Chicken Jalfrezi",
+      "price": "15.50",
+      "description": "mit Hähnchenbrust, frischen Tomaten, Paprika, Zwiebel, grünem Chili, Ingwer & Knoblauch gebraten. In Currysauce. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Shai Korma",
+      "price": "16.50",
+      "description": "mit Hähnchenbrust in einer Sauce aus Sahne, Mandeln, Kokosnuss & Cashewnüssen zubereitet. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Chicken Saag",
+      "price": "16.50",
+      "description": "Hähnchenbrust mit Spinat, Zwiebeln und Tomaten in einer aromatischen Gewürzmischung gegart. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Chicken Curry",
+      "price": "15.50",
+      "description": "Hähnchenbrust in einer feinen Currysauce. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Butter Chicken",
+      "price": "16.50",
+      "description": "der indische Klassiker. gewürfelte Hähnchenbrust in einer nostalgischen Curry-Buttersauce. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Palak Paneer",
+      "price": "15.50",
+      "description": "vegetarisch, gewürfelter Paneer (Rohmilchkäse) in einer aromatischen, cremigen Spinat-Currysauce. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Butter Paneer",
+      "price": "15.50",
+      "description": "vegetarisch, saftiger Paneer (Rohmilchkäse) in einer sehr cremigen Butter-Currysauce. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Indische Gerichte",
+      "name": "Mattar Paneer",
+      "price": "15.50",
+      "description": "vegetarisch, zarter Paneer (Rohmilchkäse) und grüne Erbsen in einer würzigen aromatischen Currysauce. Zu allen Gerichten wird feiner Basmatireis serviert."
+    },
+    {
+      "category": "Aufläufe",
+      "name": "Spinat Auflauf",
+      "price": "13.00",
+      "description": "Spinat, Kartoffeln, Hähnchenbrust und Sahnesauce. Alle Aufläufe mit Käse und Rigatoni überbacken."
+    },
+    {
+      "category": "Aufläufe",
+      "name": "Hähnchen Auflauf",
+      "price": "13.00",
+      "description": "Hähnchenbrust, Champignons, Broccoli, Blumenkohl und Curry-Sahnesauce. Alle Aufläufe mit Käse und Rigatoni überbacken."
+    },
+    {
+      "category": "Aufläufe",
+      "name": "Gyros Auflauf",
+      "price": "13.00",
+      "description": "Hähnchen Gyros, Pilze und Tomaten-Sahnesauce mit Penne. Alle Aufläufe mit Käse und Rigatoni überbacken."
+    },
+    {
+      "category": "Aufläufe",
+      "name": "Hollandaise Auflauf",
+      "price": "13.00",
+      "description": "mit Broccoli, Kartoffeln, Putenschinken und Hollandaise-Sahnesauce. Alle Aufläufe mit Käse und Rigatoni überbacken."
+    },
+    {
+      "category": "Aufläufe",
+      "name": "Tomaten-Broccoli Auflauf",
+      "price": "13.00",
+      "description": "mit Broccoli, Kartoffeln, Putenschinken, Blumenkohl in Tomaten-Sahnesauce. Alle Aufläufe mit Käse und Rigatoni überbacken."
+    },
+    {
+      "category": "Aufläufe",
+      "name": "Broccoli Auflauf",
+      "price": "13.00",
+      "description": "mit Broccoli, Knoblauch, Paprika, Champignons, Zwiebeln in Tomaten-Sahnesauce. Alle Aufläufe mit Käse und Rigatoni überbacken."
+    },
+    {
+      "category": "Schnitzel (Hähnchen) & Fleischgerichte",
+      "name": "Wiener Schnitzel (ca. 200 g)",
+      "price": "13.50",
+      "description": "Alle Schnitzel werden mit Pommes frites oder Wedges und Salat serviert. Auf Wunsch mit Käse überbacken (+2,50 €)."
+    },
+    {
+      "category": "Schnitzel (Hähnchen) & Fleischgerichte",
+      "name": "Schnitzel Gorgonzola (ca. 200 g)",
+      "price": "15.50",
+      "description": "mit Sahnesauce. Alle Schnitzel werden mit Pommes frites oder Wedges und Salat serviert. Auf Wunsch mit Käse überbacken (+2,50 €)."
+    },
+    {
+      "category": "Schnitzel (Hähnchen) & Fleischgerichte",
+      "name": "Schnitzel Hollandaise (ca. 200 g)",
+      "price": "15.50",
+      "description": "mit Sauce Hollandaise und Champignons. Alle Schnitzel werden mit Pommes frites oder Wedges und Salat serviert. Auf Wunsch mit Käse überbacken (+2,50 €)."
+    },
+    {
+      "category": "Schnitzel (Hähnchen) & Fleischgerichte",
+      "name": "Schnitzel Champignons-Zwiebel",
+      "price": "15.50",
+      "description": "mit gebratenen Champignons und Zwiebeln. Alle Schnitzel werden mit Pommes frites oder Wedges und Salat serviert. Auf Wunsch mit Käse überbacken (+2,50 €)."
+    },
+    {
+      "category": "Schnitzel (Hähnchen) & Fleischgerichte",
+      "name": "Gyros Teller",
+      "price": "12.50",
+      "description": "Tzatziki, Krautsalat und einer Beilage nach Wahl mit Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Hamburger (single)",
+      "price": "8.50",
+      "description": "(100g) Rindfleisch, mit Salat, Tomaten, Gurken und Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Hamburger (double)",
+      "price": "11.50",
+      "description": "(100g) Rindfleisch, mit Salat, Tomaten, Gurken und Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Cheeseburger (single)",
+      "price": "9.50",
+      "description": "(100g) Rindfleisch, Salat, Tomaten, Gurken, Käse und Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Cheeseburger (double)",
+      "price": "12.50",
+      "description": "(100g) Rindfleisch, Salat, Tomaten, Gurken, Käse und Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "BBQ Burger (single)",
+      "price": "9.50",
+      "description": "(100g) Rindfleisch mit Tomaten, Gurken, Salat, Zwiebel, BBQ-Sauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "BBQ Burger (double)",
+      "price": "12.50",
+      "description": "(100g) Rindfleisch mit Tomaten, Gurken, Salat, Zwiebel, BBQ-Sauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Veggie Burger (single)",
+      "price": "8.50",
+      "description": "mit Veggiepatty, Tomaten, Gurken, Salat, Zwiebel, Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Veggie Burger (double)",
+      "price": "10.90",
+      "description": "mit Veggiepatty, Tomaten, Gurken, Salat, Zwiebel, Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Crispy Chickenburger (single)",
+      "price": "9.50",
+      "description": "(135g) mit Chickenpatty, Tomaten, Gurken, Salat, Zwiebel, Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Burger",
+      "name": "Crispy Chickenburger (double)",
+      "price": "13.90",
+      "description": "(135g) mit Chickenpatty, Tomaten, Gurken, Salat, Zwiebel, Burgersauce. Dazu Pommes frites"
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Salami",
+      "price": "10.00",
+      "description": "mit Rindersalami. Alle Baguettes mit Käse, Salat und Knoblauchsauce."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Hawaii",
+      "price": "10.00",
+      "description": "mit Putenschinken und Ananas. Alle Baguettes mit Käse, Salat und Knoblauchsauce."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Tonno",
+      "price": "10.00",
+      "description": "mit Thunfisch und Zwiebeln. Alle Baguettes mit Käse, Salat und Knoblauchsauce."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Sucuk",
+      "price": "10.00",
+      "description": "mit Sucuk, Zwiebeln und Peperoni. Alle Baguettes mit Käse, Salat und Knoblauchsauce."
+    },
+    {
+      "category": "Rollo",
+      "name": "Rollo Pollo",
+      "price": "10.00",
+      "description": "mit Hähnchen, Zwiebeln und Käse. Alle Rollos mit Krautsalat und Tzatziki."
+    },
+    {
+      "category": "Rollo",
+      "name": "Rollo Thunfisch",
+      "price": "10.00",
+      "description": "mit Thunfisch, Zwiebel und Käse. Alle Rollos mit Krautsalat und Tzatziki."
+    },
+    {
+      "category": "Rollo",
+      "name": "Rollo Gyros Hähnchen",
+      "price": "10.00",
+      "description": "mit Gyros, Zwiebel und Käse. Alle Rollos mit Krautsalat und Tzatziki."
+    },
+    {
+      "category": "Rollo",
+      "name": "Rollo Sucuk",
+      "price": "10.00",
+      "description": "mit Sucuk, Zwiebeln, Peperoni und Käse. Alle Rollos mit Krautsalat und Tzatziki."
+    },
+    {
+      "category": "American Snacks",
+      "name": "Chicken Nuggets (12 Stück)",
+      "price": "9.50",
+      "description": "mit Pommes frites und Chilisauce. Alle Gerichte mit Salat."
+    },
+    {
+      "category": "American Snacks",
+      "name": "Frühlingsrollen (12 Stück)",
+      "price": "7.50",
+      "description": "mit Krautsalat und Chilisauce. Alle Gerichte mit Salat."
+    },
+    {
+      "category": "American Snacks",
+      "name": "Chicken Wings (10 Stück)",
+      "price": "11.90",
+      "description": "mit Pommes frites, Chili- oder BBQ-Sauce. Alle Gerichte mit Salat."
+    },
+    {
+      "category": "American Snacks",
+      "name": "Mozzarella Sticks (8 Stück)",
+      "price": "8.00",
+      "description": "mit Chilisauce. Alle Gerichte mit Salat."
+    },
+    {
+      "category": "American Snacks",
+      "name": "Chili-Cheese-Nuggets (8 Stück)",
+      "price": "8.00",
+      "description": "mit Chilisauce. Alle Gerichte mit Salat."
+    },
+    {
+      "category": "American Snacks",
+      "name": "Broccoli-Cheese-Nuggets (8 Stück)",
+      "price": "8.00",
+      "description": "mit Chilisauce. Alle Gerichte mit Salat."
+    },
+    {
+      "category": "Beilagen",
+      "name": "Pommes frites",
+      "price": "4.50",
+      "description": ""
+    },
+    {
+      "category": "Beilagen",
+      "name": "Wedges",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Beilagen",
+      "name": "Süßkartoffeln",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Beilagen",
+      "name": "Basmatireis",
+      "price": "4.50",
+      "description": ""
+    },
+    {
+      "category": "Dipp hausgemacht",
+      "name": "Knoblauchsauce",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Dipp hausgemacht",
+      "name": "Currysauce",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Dipp hausgemacht",
+      "name": "Tzatziki",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Dipp hausgemacht",
+      "name": "Cocktailsauce",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Dipp hausgemacht",
+      "name": "Trüffelmayonnaise",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Dipp hausgemacht",
+      "name": "Aioli",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Dipp hausgemacht",
+      "name": "Raita",
+      "price": "3.00",
+      "description": ""
+    },
+    {
+      "category": "Dessert",
+      "name": "Lauwarmes Schokoladen Soufflee",
+      "price": "5.50",
+      "description": "mit Schokosauce"
+    },
+    {
+      "category": "Dessert",
+      "name": "Hausgemachte Panna Cotta",
+      "price": "5.00",
+      "description": "gekochte Vanillensahne mit Fruchtmark"
+    },
+    {
+      "category": "Dessert",
+      "name": "Hausgemachtes Tiramisu",
+      "price": "7.00",
+      "description": "Mascarpone Creme auf Löffelbiscuit"
+    },
+    {
+      "category": "Dessert",
+      "name": "Schoko Calzone",
+      "price": "9.90",
+      "description": "2 Stück Mini-Calzone mit Mascarpone und Nutella"
+    }
+  ]
+}

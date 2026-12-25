@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import type { ActiveDeal, Bundle, MenuItem, RestaurantMenu } from "../lib/types";
@@ -214,11 +214,18 @@ export function RestaurantMenuScreen() {
           {menu.menu_items.length === 0 && <p className="text-sm text-navy/50">No items available right now.</p>}
 
           <div className="space-y-sm">
-            {menu.menu_items.map((item) => {
+            {menu.menu_items.map((item, index) => {
               const quantity = quantityFor(item.id);
+              // Items arrive in menu order (sort_order); a heading starts
+              // each run of a new category. No categories -> no headings.
+              const category = item.category ?? "";
+              const startsCategory = category !== "" && category !== (menu.menu_items[index - 1]?.category ?? "");
               return (
+                <Fragment key={item.id}>
+                {startsCategory && (
+                  <h3 className="text-label text-navy/60 pt-sm first:pt-0">{category}</h3>
+                )}
                 <SwipeableRow
-                  key={item.id}
                   direction="right"
                   actionColor="var(--color-mobility-blue)"
                   actionLabel="+ Add"
@@ -234,6 +241,7 @@ export function RestaurantMenuScreen() {
                     )}
                     <div className="flex-1">
                       <p className="text-base font-medium text-navy">{item.name}</p>
+                      {item.description && <p className="text-sm text-navy/60">{item.description}</p>}
                       <p className="text-price text-navy/70">&euro;{item.price}</p>
                     </div>
 
@@ -262,6 +270,7 @@ export function RestaurantMenuScreen() {
                     )}
                   </Card>
                 </SwipeableRow>
+                </Fragment>
               );
             })}
           </div>

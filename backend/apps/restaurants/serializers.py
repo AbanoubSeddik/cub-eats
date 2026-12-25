@@ -9,7 +9,17 @@ from rest_framework import serializers
 from apps.core.images import sanitize_image_upload
 from apps.students.phones import InvalidPhoneNumber, normalize_alert_phone
 
-from .models import Bundle, BundleItem, Deal, DeliverySlot, DiscountType, Driver, MenuItem, Restaurant
+from .models import (
+    MENU_DESCRIPTION_MAX_LENGTH,
+    Bundle,
+    BundleItem,
+    Deal,
+    DeliverySlot,
+    DiscountType,
+    Driver,
+    MenuItem,
+    Restaurant,
+)
 
 
 MIN_PRICE = Decimal("0.01")
@@ -51,12 +61,20 @@ class DashboardMenuItemWriteSerializer(serializers.ModelSerializer):
     needed. Accepts either JSON (fields-only) or multipart (image
     included) bodies — DRF's default parsers already support both, so the
     same endpoint/serializer handles a plain availability toggle and a
-    full edit-with-new-photo without any special-casing."""
+    full edit-with-new-photo without any special-casing.
+
+    `category`, `description` and `sort_order` (menu structure, see
+    CLAUDE.md "Real menus") are optional on create and update; the two
+    text fields are trimmed by DRF and the description is length-capped
+    here since the model field is a TextField."""
 
     class Meta:
         model = MenuItem
-        fields = ["name", "price", "is_available", "image"]
-        extra_kwargs = {"price": {"min_value": MIN_PRICE}}
+        fields = ["name", "price", "is_available", "image", "category", "description", "sort_order"]
+        extra_kwargs = {
+            "price": {"min_value": MIN_PRICE},
+            "description": {"max_length": MENU_DESCRIPTION_MAX_LENGTH},
+        }
 
     def validate_image(self, value):
         return _sanitized_image(value)
@@ -67,7 +85,7 @@ class MenuItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MenuItem
-        fields = ["id", "name", "price", "is_available", "image_url"]
+        fields = ["id", "name", "price", "is_available", "image_url", "category", "description", "sort_order"]
 
     def get_image_url(self, menu_item):
         return resolve_image_url(self.context.get("request"), menu_item.image, menu_item.image_url)
@@ -139,7 +157,9 @@ class RestaurantMenuSerializer(serializers.ModelSerializer):
         return resolve_image_url(self.context.get("request"), restaurant.image, restaurant.image_url)
 
     def get_menu_items(self, restaurant):
-        available = restaurant.menu_items.filter(is_available=True)
+        # Menu order as printed (sort_order), then creation order for items
+        # that share a position (every hand-made item has sort_order 0).
+        available = restaurant.menu_items.filter(is_available=True).order_by("sort_order", "id")
         # context passed through so nested MenuItemSerializer.get_image_url
         # also sees `request` — otherwise every menu item's uploaded image
         # would silently fall back to a relative (broken, cross-origin) URL.

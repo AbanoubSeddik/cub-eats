@@ -128,7 +128,7 @@ class DashboardMenuItemsView(APIView):
     permission_classes = [IsDashboardRestaurant]
 
     def get(self, request):
-        items = request.user.menu_items.all().order_by("name")
+        items = request.user.menu_items.all().order_by("sort_order", "name")
         return Response(MenuItemSerializer(items, many=True, context={"request": request}).data)
 
     def post(self, request):
