@@ -799,7 +799,7 @@ this work.
   today, with the known iOS Safari PWA-install/16.4+ quirk) until this is revisited. The $99/yr is
   not avoidable long-term for real iOS push or Live Activities — this defers *when* it's paid, not
   *whether*.
-- **Stage 3 — blocked on Stage 2, which is on hold.** Live Activities has no free-tier path at all,
+- **Stage 3 — code BUILT, remote push still blocked on Stage 2 (see "iOS Live Activity & widget").** Original note: Live Activities has no free-tier path at all,
   since it needs the Push Notifications entitlement as a prerequisite regardless of implementation
   approach. Scope reminder for whenever this resumes: needs a Widget Extension target added
   directly in Xcode (ActivityKit + WidgetKit, native Swift — not addable through Capacitor config
@@ -2719,3 +2719,154 @@ items). See "Group orders (shared cart)" above.
 Run in parallel with existing WhatsApp groups initially (zero risk to restaurants, strictly
 additive). Recruit through the existing group chats. Onboard the busiest, most WhatsApp-fatigued
 restaurant(s) first to prove volume before expanding.
+## iOS Live Activity & widget
+
+**BUILT (code complete; local Live Activity + widget need only the simulator; remote
+push-to-update is built but OFF and blocked on the paid Apple Developer Program + one missing
+Python dependency).** Un-blocks "Stage 3" of "Mobile app packaging" for everything that doesn't
+need APNs.
+
+- **What the student sees.** While an order is active: a Live Activity on the Lock Screen and in
+  the Dynamic Island — restaurant name, order number, the step (placed → confirmed → on the way →
+  delivered, drawn as the route-fill motif), "Ready around 19:40" / "Arriving ~19:55" (with a
+  system-ticking countdown in the Dynamic Island) and the drop-off ("Krupp — Block A"). It ends on
+  delivered (stays 30 min), refused / cancelled / expired (15 min). Tapping it opens the order.
+  **Home Screen widget** (small + medium): the active order's status + ETA, otherwise
+  "Order again from <last restaurant>" → that menu. Colours follow the design system
+  (Navy surface, yellow pending, green confirmed/moving/delivered, red failed, Mobility Blue only
+  on the "Open menu" CTA).
+- **One definition of the content.** `apps/liveactivities/content.py` builds the attributes
+  (`orderId`, `orderNumber`, `restaurantName`, `dropOff`) and content-state (`status`, `step`
+  0–3 / −1 failed, `readyAt`, `etaAt`, `updatedAt`) from `apps/orders/eta.py`. The app gets them
+  from `GET /api/live-activities/orders/<id>/` and hands them to ActivityKit unchanged; the APNs
+  sender pushes the same JSON. Keys = Swift property names of `OrderActivityAttributes` /
+  `OrderActivityContentState` (`ios/App/Shared/OrderActivityAttributes.swift`). **Times are Int
+  Unix seconds, never `Date`**: Apple decodes `content-state` with a default `JSONDecoder`
+  ("don't use custom encoding strategies"), which reads a `Date` as seconds since **2001** — a
+  silent 31-year error. `ios/App/Checks/main.swift` pins that contract.
+- **Local updates (work today, no paid account).** `useLiveActivity(order)` (one line in
+  `OrderStatusScreen`) → `lib/liveActivity.ts` → `lib/liveActivityCore.ts`: on mount and on every
+  status/ETA change from the existing WebSocket, re-fetch the snapshot and
+  `startOrUpdateActivity` / `endActivity` + `updateWidget`. Calls are serialized; failures are
+  logged, never thrown. No-op on web/Android (`Capacitor.getPlatform() === "ios"` and the plugin
+  present). Activities started while the app is open keep the last state when it is closed —
+  only remote push updates them then.
+- **Native bridge** (`ios/App/App/LiveActivityPlugin.swift`, jsName `CUBLiveActivity`, a local
+  app-target plugin registered in `CUBBridgeViewController.capacitorDidLoad()`; no SPM deps):
+  `startOrUpdateActivity`, `endActivity`, `updateWidget`, `getPushToken`, event `pushToken`.
+  Requests the activity with `pushType: .token` and silently falls back to a local-only activity
+  when that fails (no Push Notifications entitlement). iOS < 16.2 / activities disabled → resolves
+  `{supported|enabled: false}`.
+- **Widget data** goes through the App Group `group.com.cubeats.student` (UserDefaults key
+  `cubeats.widget.snapshot.v1`, `ios/App/Shared/WidgetShared.swift`): only what the widget shows,
+  **never a token**; the widget has no network access to the API. An "active" order the app
+  hasn't refreshed for 3 h is treated as gone (the widget can't refresh itself), and the timeline
+  re-renders at that moment.
+- **Deep links** `cubeats://open?path=/orders/12` (URL scheme in the app `Info.plist`): only
+  `/restaurants`, `/restaurants/<id>`, `/orders/<id>`, `/history` are accepted
+  (`DeepLink.path`); routed in-app by `DeepLinkRouter` (`history.pushState` + `popstate`, so React
+  Router navigates without a reload; on cold start it waits for the web view). Other URLs still
+  go to Capacitor's proxy.
+- **Remote push-to-update (backend `apps/liveactivities/`).**
+  - `POST /api/live-activities/orders/<id>/token/ {"token": "<hex>"}` (204) / `DELETE` — student
+    token; same visibility as order detail (`orders.access`: own order or group member, else 404;
+    401 without a token); 400 for a malformed token or an order that already ended; throttle
+    `live_activity_token` 30/min per student. A new token replaces that student's previous one for
+    the order (ActivityKit rotates them); ≤ `LIVE_ACTIVITY_MAX_TOKENS_PER_ORDER` (5) per order.
+    The app only registers when the snapshot says `push_updates: true`.
+  - **Storage:** `LiveActivityToken` — Fernet-encrypted token (the sender needs it back, so a hash
+    alone can't work) + an HMAC-SHA256 digest for unique lookup. Keys from
+    `LIVE_ACTIVITY_TOKEN_KEY` or HKDF(`SECRET_KEY`). Rows are deleted when the end event is sent
+    (or would have been, even with sending disabled), on APNs 410 / `BadDeviceToken` /
+    `Unregistered` / `DeviceTokenNotForTopic`, and when older than 12 h (purged on registration).
+    Admin view is read-only and never shows the token.
+  - **Sender:** `live_activities.schedule_order_update(order)` — one line next to each WS notify in
+    `apps/orders/services.py` (`_apply_transition`: every status change, incl. dispatch, delivered,
+    refusal, cancellation, sweep expiry; `adjust_ready_time`: "+10 min" / "Ready now"). Runs
+    `on_commit` (a rolled-back transition sends nothing), best-effort (any exception logged, never
+    raised). Payload `{"aps": {timestamp, event: "update"|"end", content-state, stale-date
+    (ETA/now + 30 min) | dismissal-date, alert?}}`; alert only on out_for_delivery ("Out for
+    delivery — head to Krupp — Block A"). Headers `apns-push-type: liveactivity`,
+    `apns-topic: com.cubeats.student.push-type.liveactivity`, `apns-priority` 10 for status
+    changes / end, **5 for ETA-only changes** (doesn't count against Apple's hourly budget),
+    `apns-expiration` +1 h, `authorization: bearer <JWT>`. JWT = ES256 over
+    `{"alg":"ES256","kid"}.{"iss": team, "iat"}` signed with the `.p8` key via `cryptography`
+    (raw r‖s signature), cached 30 min (Apple: refresh between 20 and 60 min); a 403
+    `ExpiredProviderToken`/`InvalidProviderToken` invalidates it and retries once. Payload capped
+    at 4 KB. Driver GPS ticks deliberately don't push (budget); the device-side countdown covers
+    it, and the open app updates from the WebSocket.
+  - **HTTP/2:** APNs requires it. Nothing installed can do it: `httpx2` is in the lock only as a
+    transitive dependency of `anthropic`, and without `h2` it speaks HTTP/1.1 only. So the network
+    part sits behind `apns.ApnsTransport`; `Http2Transport` (httpx `http2=True`) is written but
+    `get_transport()` returns None (WARNING log) until **`httpx[http2]`** (brings `h2`, `hpack`,
+    `hyperframe`) is added to `requirements.txt` and the lock regenerated. A test
+    (`test_this_environment_has_no_http2_stack`) flags when that changes.
+  - **Off by default:** nothing is sent unless `LIVE_ACTIVITY_PUSH_ENABLED=true` and
+    `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_AUTH_KEY` | `APNS_AUTH_KEY_PATH` are set (and the HTTP/2
+    client exists); otherwise one INFO log line per change ("Live Activity push disabled: …"). A
+    bad key logs at ERROR. `APNS_USE_SANDBOX` (default true) picks `api.sandbox.push.apple.com`
+    vs `api.push.apple.com`. Settings block at the end of `config/settings.py`; `.env.example`.
+- **Xcode project.** New target `CUBEatsWidgetExtension` (bundle id
+  `com.cubeats.student.CUBEatsWidget`, iOS 16.2, `CUBEatsWidget/Info.plist` with
+  `com.apple.widgetkit-extension`) embedded in the app ("Embed Foundation Extensions"), App Group
+  entitlement on both targets (`App/App.entitlements`, `CUBEatsWidget/CUBEatsWidget.entitlements`),
+  `NSSupportsLiveActivities = YES` + the `cubeats` URL scheme in the app `Info.plist`. The app's
+  deployment target stays 15.0 (all ActivityKit code is `#available`-guarded). The pbxproj was
+  edited by hand (IDs prefixed `CB…`) and **builds with `xcodebuild`** (Debug + Release,
+  simulator, zero warnings). **Fallback** if Xcode ever refuses the target: delete the
+  `CUBEatsWidgetExtension` target, File → New → Target → Widget Extension (name
+  `CUBEatsWidget`, "Include Live Activity" on, embed in App), delete the generated Swift files,
+  add `CUBEatsWidget/*.swift` + `Shared/*.swift` to it (and `Shared/*.swift` to App), set the
+  deployment target to 16.2, and add the App Groups capability with `group.com.cubeats.student`
+  to both targets. `Package.resolved` now pins capacitor-swift-pm 8.7.2 (it was stale at 8.5.0
+  while `Package.swift` already said exact 8.7.2).
+- **Account limits.** Local Live Activities and the widget work in the **simulator with no paid
+  account** (Xcode signs simulator builds locally; App Groups are honoured there). **Push-to-update
+  (and installing on a real iPhone with push) needs the paid Apple Developer Program** ($99/yr,
+  on hold): the Push Notifications capability, an APNs auth key, and a real device or a
+  simulator on Apple silicon/T2 for push testing. Whether a free personal team may sign the App
+  Group capability for a real device was not verifiable here — if Xcode refuses, the widget then
+  only ever shows its empty state on device (the Live Activity is unaffected).
+- **Simulator demo (DEBUG builds only):** `xcrun simctl launch booted com.cubeats.student
+  -CUBDemoLiveActivity` starts a demo activity + widget snapshot and walks placed → confirmed →
+  on the way (8 s apart); `-CUBDemoEnd` ends it as delivered (widget → "Order again").
+- **Tests.**
+  - Backend `apps/liveactivities/tests/test_live_activities.py` (47): registration (encrypted
+    at rest, digest, normalisation, idempotent, rotation, 401 anonymous/garbage/restaurant
+    token, 404 other student/unknown order, group member allowed, invalid tokens, ended order
+    400, delete, per-order cap, purge, throttle 429); snapshot (fields, ETA in Unix seconds from
+    `eta.py`, scoping, failed step, long custom address); JWT (header/claims, raw 64-byte
+    signature verified with the public key and with PyJWT independently, 30-min cache + refresh,
+    non-P-256/garbage keys rejected, escaped-newline PEM); headers/hosts; payload vs Apple's
+    fields (update + stale-date, end + dismissal-date for all 4 terminal states, alert, 4 KB
+    cap); sending (after commit only, nothing on rollback, priority 10 vs 5, alert on dispatch,
+    end deletes tokens, 410/BadDeviceToken cleanup, 500 kept + logged, expired provider token
+    retried once, network error / bug never breaks the transition, undecryptable token dropped,
+    production host); disabled by default (log line, no requests, missing/invalid key, cleanup
+    still happens, no HTTP/2 client).
+  - JS `frontend/student-app/tests/liveActivity.test.ts` (14, `npm test` = `node --test`, Node 24
+    strips types — no test dependency): mocked plugin; start/update args + stale date, widget
+    payloads, token registration paths (start result, `getPushToken`, rotation event, not when
+    push is off, not after end), end for each terminal status with the right dismissal,
+    serialization, errors swallowed, listener disposal.
+  - Swift `ios/App/Checks/run_checks.sh`: `swiftc -parse` on every file; type-check of the widget
+    extension against the iOS 16.2 simulator SDK and of the app sources against a Capacitor API
+    stub; a macOS-run harness for the JSON contract (APNs body, JS-bridged doubles → Int, nulls),
+    the App Group store, the 3-hour rule and the deep-link allowlist (incl. traversal /
+    `javascript:` / quote-injection attempts); `plutil -lint` on all plists; a pbxproj
+    consistency script (no dangling or duplicate IDs, every file exists, every Swift file
+    compiled by the right target(s), extension embedded + depended on, deployment target ≥ 16.2).
+- **Sources relied on (read-only):** Apple — "Starting and updating Live Activities with
+  ActivityKit push notifications" (headers, topic suffix, `timestamp`/`event`/`content-state`/
+  `stale-date`/`dismissal-date`/`alert`, default-decoder rule, priority 5 vs 10 budget),
+  "Displaying live data with Live Activities" (8 h limit, 4 KB, `NSSupportsLiveActivities`, UI in
+  the widget extension), "Establishing a token-based connection to APNs" (ES256 JWT, `kid`/`iss`/
+  `iat`, 20–60 min refresh), "Sending notification requests to APNs" (HTTP/2, hosts,
+  `apns-expiration`, `apns-id`), "Handling notification responses from APNs" (410, reasons);
+  Capacitor "Custom Native iOS Code" (`CAPBridgedPlugin`, `registerPluginInstance` in
+  `capacitorDidLoad`, `registerPlugin`).
+- **Open decisions:** alert only on dispatch (not on accept/delivered, to avoid noise next to the
+  existing pushes); dismissal 30/15 min; no push-to-start (iOS 17.2+, would need a push-to-start
+  token per device); the widget can be stale while the app is closed (no token by design);
+  stale-date = ETA + 30 min; APNs calls are synchronous in the request thread like web push
+  (≤ 5 tokens × 10 s timeout) — move to the sweeper/a queue if it ever matters.

@@ -550,10 +550,11 @@ reject. Nothing is refunded automatically. Routine:
 
 ## 10. Paused / future roadmap
 
-- **Capacitor native push (Stage 2)** and **iOS Live Activities (Stage 3):** blocked on the paid
-  Apple Developer account (free "personal team" accounts cannot use Push Notifications at all). Live
-  Activities additionally needs a Swift Widget Extension + custom Capacitor plugin + APNs
-  Live-Activity payloads — treat as its own multi-session effort.
+- **Capacitor native push (Stage 2):** blocked on the paid Apple Developer account (free
+  "personal team" accounts cannot use Push Notifications at all).
+- **iOS Live Activities + Home Screen widget (Stage 3): built** — local updates work in the
+  simulator today; remote push-to-update is built but off (needs the paid account + `httpx[http2]`).
+  See "iOS Live Activity & widget — founder checklist" below and `CLAUDE.md`.
 - **Group ordering / shared cart** (scoped design in `CLAUDE.md`).
 - Contact/support channel. (Ratings + "Problem with my order": **built** — see §9 "Support & disputes" and `CLAUDE.md` → "Ratings & problem reports".) (Founder metrics view: **built** — see `CLAUDE.md` → "Founder metrics dashboard".)
 - **Custom location Stage 2:** richer downstream display. Custom pins work end-to-end today, but the
@@ -626,3 +627,55 @@ Everything is in `deploy/`. Follow `deploy/README.md`: buy the server and domain
   - no datastore ports on the host
   - `check --deploy`
   - backup + `pg_restore --list`
+
+## iOS Live Activity & widget — founder checklist
+
+Details: `CLAUDE.md` → "iOS Live Activity & widget".
+
+**1. Xcode (free, simulator only).**
+- `cd frontend/student-app && npm run build && npx cap copy ios`, then open `ios/App/App.xcodeproj`.
+  (`npx cap copy`, not `cap sync`: sync rewrites `CapApp-SPM/Package.swift`, harmless but noisy.)
+- The `CUBEatsWidgetExtension` target is already in the project. Signing & Capabilities: pick your
+  team (or none for the simulator) on **both** targets. Both already carry the App Group
+  `group.com.cubeats.student`; if Xcode shows it red, click "+" next to it so Xcode registers it.
+- Build/run the **App** scheme on an iPhone 15 Pro (or newer) simulator — Dynamic Island.
+- If the target ever fails to load: see the fallback steps in `CLAUDE.md` (recreate with
+  File → New → Target → Widget Extension, drop in `CUBEatsWidget/*.swift` + `Shared/*.swift`).
+- No-Xcode checks: `ios/App/Checks/run_checks.sh`.
+
+**2. Test plan in the simulator (no paid account needed).**
+- Point the app at a local backend: build with `VITE_API_BASE_URL=http://localhost:8000`
+  (`VITE_WS_BASE_URL=ws://localhost:8000`) and run the backend.
+- Place an order, open its tracking screen → a Live Activity appears (swipe down for the Lock
+  Screen / press Home to see the Dynamic Island). Accept it on the dashboard with "20 min" →
+  "Being prepared · Ready around …"; "+10 min" → time moves; dispatch → "Out for delivery" +
+  countdown; mark delivered → "Delivered", gone after 30 min. Refuse / cancel / let one expire →
+  ends with the red state.
+- Long-press the Home Screen → "+" → CUB Eats → add small and medium: active order while one is
+  running; after delivery "Order again from <restaurant>" → tap opens that menu. Tap the Live
+  Activity → opens the order.
+- No backend: `xcrun simctl launch booted com.cubeats.student -CUBDemoLiveActivity` (DEBUG
+  builds), later `-CUBDemoEnd`.
+- Settings → CUB Eats → Live Activities off → the app keeps working, nothing starts.
+- Expected limitation: with the app fully closed, the activity/widget freeze at the last state
+  until push-to-update is live (step 3).
+
+**3. Push-to-update (needs the paid Apple Developer Program, $99/yr — on hold).**
+- App target → Signing & Capabilities → + **Push Notifications** (adds `aps-environment`). Nothing
+  else in the app changes: the plugin already requests `pushType: .token` and falls back today.
+- developer.apple.com → Certificates, IDs & Profiles → **Keys** → + → enable **Apple Push
+  Notifications service (APNs)** → download the `.p8` (once!), note the **Key ID** and your
+  **Team ID**. Store the `.p8` like the other production secrets (never in git).
+- **Add the missing dependency:** `httpx[http2]` (pulls `h2`, `hpack`, `hyperframe`; APNs only
+  speaks HTTP/2) to `backend/requirements.txt`, regenerate `requirements.lock` (HANDOFF §6),
+  rebuild the image. Today `apps/liveactivities/apns.get_transport()` logs "no HTTP/2 client" and
+  skips; the test `test_this_environment_has_no_http2_stack` will start failing once it is
+  installed — then delete that test.
+- Env: `LIVE_ACTIVITY_PUSH_ENABLED=true`, `APNS_KEY_ID`, `APNS_TEAM_ID`,
+  `APNS_AUTH_KEY_PATH` (or `APNS_AUTH_KEY`), `APNS_USE_SANDBOX=true` for Xcode/debug builds,
+  `false` for TestFlight/App Store.
+- Verify: run on a device (or an Apple-silicon simulator), start a tracking screen, check a
+  `LiveActivityToken` row appears in admin, then close the app and accept/dispatch from the
+  dashboard — the Lock Screen must update. Apple's sample `curl --http2` against
+  `api.sandbox.push.apple.com` (in their ActivityKit push article) is a quick manual check;
+  Console.app processes `liveactivitiesd` / `apsd` / `chronod` show device-side errors.
