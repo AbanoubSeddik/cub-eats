@@ -7,12 +7,15 @@ import "./i18n";
 import "./i18n/onboarding"; // join-wizard strings (after ./i18n: it adds to the initialised instance)
 import App from "./App.tsx";
 import { AuthProvider } from "./context/AuthContext.tsx";
+import { FeaturesProvider } from "./lib/FeaturesProvider.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        <FeaturesProvider>
+          <App />
+        </FeaturesProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

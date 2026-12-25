@@ -14,8 +14,16 @@ declare const self: ServiceWorkerGlobalScope & {
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
-self.skipWaiting();
-self.clients.claim();
+// A new version waits (instead of silently taking over on the next visit)
+// until the page asks — AppUpdatePrompt's "Refresh" button sends
+// SKIP_WAITING via vite-plugin-pwa's updateSW(true). The very first install
+// has nothing to wait for and activates right away.
+self.addEventListener("message", (event) => {
+  if ((event.data as { type?: string } | null)?.type === "SKIP_WAITING") void self.skipWaiting();
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
 
 interface PushPayload {
   title: string;

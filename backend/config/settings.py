@@ -656,3 +656,16 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["onboarding_invite_ip"] = env("ONBOARDI
 # ===========================================================================
 # END restaurant self-service onboarding
 # ===========================================================================
+
+# ===========================================================================
+# BEGIN feature flags (apps/features). See CLAUDE.md "Live updates & feature
+# flags". One appended block so it merges cleanly.
+# ===========================================================================
+INSTALLED_APPS += ["apps.features"]
+# Server-side cache of the flag table (dropped on every admin save/delete).
+FEATURE_FLAG_CACHE_SECONDS = env.int("FEATURE_FLAG_CACHE_SECONDS", default=30)
+# How often the frontends re-fetch GET /api/features/ (sent to them).
+FEATURE_FLAG_CLIENT_TTL_SECONDS = env.int("FEATURE_FLAG_CLIENT_TTL_SECONDS", default=300)
+# ===========================================================================
+# END feature flags
+# ===========================================================================

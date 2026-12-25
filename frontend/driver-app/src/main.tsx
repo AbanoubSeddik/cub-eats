@@ -5,12 +5,15 @@ import "@fontsource-variable/inter";
 import "./index.css";
 import App from "./App.tsx";
 import { AuthProvider } from "./context/AuthContext.tsx";
+import { FeaturesProvider } from "./lib/FeaturesProvider.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        <FeaturesProvider>
+          <App />
+        </FeaturesProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
