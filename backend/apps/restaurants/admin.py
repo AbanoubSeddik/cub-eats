@@ -88,9 +88,10 @@ class RestaurantAdmin(admin.ModelAdmin):
 
 @admin.register(MenuItem)
 class MenuItemAdmin(admin.ModelAdmin):
-    list_display = ("name", "restaurant", "price", "is_available", image_preview)
-    list_filter = ("restaurant", "is_available")
-    readonly_fields = (image_preview,)
+    list_display = ("name", "restaurant", "category", "price", "is_available", image_preview)
+    list_filter = ("restaurant", "is_available", "category")
+    search_fields = ("name", "category")
+    readonly_fields = (image_preview, "import_source")
 
 
 @admin.register(Deal)

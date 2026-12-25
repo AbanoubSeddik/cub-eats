@@ -1,0 +1,1584 @@
+{
+  "slug": "ogalo",
+  "name": "Ogalo",
+  "description": "Savran Döner & Ogalo: pizza, pasta, burger, döner, rollos, Turkish pizza and more.",
+  "source": "Ogalo Bremen Flyer DIN A3 Lang 6 Seitig (24).pdf",
+  "not_imported": [
+    "Pizza extra toppings Preisstufe 1/2/3 (1,10-4,00 € by size)",
+    "Alcoholic drinks 220-232: no age verification in the app"
+  ],
+  "items": [
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Margherita (26 cm)",
+      "price": "8.00",
+      "description": "Tomatensoße, Käse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Margherita (32 cm)",
+      "price": "10.00",
+      "description": "Tomatensoße, Käse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Margherita (40 cm)",
+      "price": "13.00",
+      "description": "Tomatensoße, Käse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Funghi (26 cm)",
+      "price": "8.00",
+      "description": "Champignons. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Funghi (32 cm)",
+      "price": "11.00",
+      "description": "Champignons. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Funghi (40 cm)",
+      "price": "15.00",
+      "description": "Champignons. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Salami (26 cm)",
+      "price": "9.50",
+      "description": "Salami (Rind), Käse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Salami (32 cm)",
+      "price": "12.50",
+      "description": "Salami (Rind), Käse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Salami (40 cm)",
+      "price": "16.50",
+      "description": "Salami (Rind), Käse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sucuk (26 cm)",
+      "price": "9.50",
+      "description": "Sucuk und Peperoni. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sucuk (32 cm)",
+      "price": "12.50",
+      "description": "Sucuk und Peperoni. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sucuk (40 cm)",
+      "price": "16.50",
+      "description": "Sucuk und Peperoni. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Mozzarella (26 cm)",
+      "price": "9.50",
+      "description": "Mozzarella, frischem Basilikum & frischen Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Mozzarella (32 cm)",
+      "price": "13.00",
+      "description": "Mozzarella, frischem Basilikum & frischen Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Mozzarella (40 cm)",
+      "price": "17.00",
+      "description": "Mozzarella, frischem Basilikum & frischen Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Tonno (26 cm)",
+      "price": "9.50",
+      "description": "Thunfisch und rote Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Tonno (32 cm)",
+      "price": "12.50",
+      "description": "Thunfisch und rote Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Tonno (40 cm)",
+      "price": "16.50",
+      "description": "Thunfisch und rote Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Hawaii (26 cm)",
+      "price": "9.50",
+      "description": "Schinken (Truthahn) und Ananas. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Hawaii (32 cm)",
+      "price": "12.50",
+      "description": "Schinken (Truthahn) und Ananas. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Hawaii (40 cm)",
+      "price": "16.50",
+      "description": "Schinken (Truthahn) und Ananas. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Quattro (26 cm)",
+      "price": "9.50",
+      "description": "Schinken (Truthahn), Salami (Rind), Champignons und Artischocken. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Quattro (32 cm)",
+      "price": "13.00",
+      "description": "Schinken (Truthahn), Salami (Rind), Champignons und Artischocken. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Quattro (40 cm)",
+      "price": "16.50",
+      "description": "Schinken (Truthahn), Salami (Rind), Champignons und Artischocken. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Prosciutto & Funghi (26 cm)",
+      "price": "9.50",
+      "description": "Schinken (Truthahn) und Champignons. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Prosciutto & Funghi (32 cm)",
+      "price": "12.50",
+      "description": "Schinken (Truthahn) und Champignons. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Prosciutto & Funghi (40 cm)",
+      "price": "17.00",
+      "description": "Schinken (Truthahn) und Champignons. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Oriental (26 cm)",
+      "price": "9.50",
+      "description": "Sucuk, Oliven, Paprika, Peperoni und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Oriental (32 cm)",
+      "price": "12.50",
+      "description": "Sucuk, Oliven, Paprika, Peperoni und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Oriental (40 cm)",
+      "price": "17.00",
+      "description": "Sucuk, Oliven, Paprika, Peperoni und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Mista (26 cm)",
+      "price": "10.00",
+      "description": "Schinken (Truthahn), Salami (Rind), Champignons und Peperoni. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Mista (32 cm)",
+      "price": "13.00",
+      "description": "Schinken (Truthahn), Salami (Rind), Champignons und Peperoni. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Mista (40 cm)",
+      "price": "16.50",
+      "description": "Schinken (Truthahn), Salami (Rind), Champignons und Peperoni. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Americana (26 cm)",
+      "price": "9.90",
+      "description": "BBQ Sauce, rote Zwiebeln, Mais, Paprika und Hähnchenbrust. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Americana (32 cm)",
+      "price": "13.00",
+      "description": "BBQ Sauce, rote Zwiebeln, Mais, Paprika und Hähnchenbrust. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Americana (40 cm)",
+      "price": "17.00",
+      "description": "BBQ Sauce, rote Zwiebeln, Mais, Paprika und Hähnchenbrust. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Chicken (26 cm)",
+      "price": "9.90",
+      "description": "Hähnchenbrust, Mais, Champignons, Creme Fraiche und Mais. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Chicken (32 cm)",
+      "price": "13.00",
+      "description": "Hähnchenbrust, Mais, Champignons, Creme Fraiche und Mais. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Chicken (40 cm)",
+      "price": "17.00",
+      "description": "Hähnchenbrust, Mais, Champignons, Creme Fraiche und Mais. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Italia (26 cm)",
+      "price": "9.50",
+      "description": "Broccoli, Spinat, Champignons, Creme Fraiche und Mais. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Italia (32 cm)",
+      "price": "12.50",
+      "description": "Broccoli, Spinat, Champignons, Creme Fraiche und Mais. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Italia (40 cm)",
+      "price": "16.50",
+      "description": "Broccoli, Spinat, Champignons, Creme Fraiche und Mais. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Veggie (26 cm)",
+      "price": "9.50",
+      "description": "Champignons, Paprika, schwarze Oliven und frischen Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Veggie (32 cm)",
+      "price": "12.50",
+      "description": "Champignons, Paprika, schwarze Oliven und frischen Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Veggie (40 cm)",
+      "price": "16.50",
+      "description": "Champignons, Paprika, schwarze Oliven und frischen Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sosis (26 cm)",
+      "price": "9.90",
+      "description": "Rinderwurst, Paprika, Oliven, Fetakäse und rote Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sosis (32 cm)",
+      "price": "13.50",
+      "description": "Rinderwurst, Paprika, Oliven, Fetakäse und rote Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sosis (40 cm)",
+      "price": "17.00",
+      "description": "Rinderwurst, Paprika, Oliven, Fetakäse und rote Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Amsterdam (26 cm)",
+      "price": "9.50",
+      "description": "Schinken (Truthahn), Broccoli, Champignons & Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Amsterdam (32 cm)",
+      "price": "13.50",
+      "description": "Schinken (Truthahn), Broccoli, Champignons & Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Amsterdam (40 cm)",
+      "price": "17.50",
+      "description": "Schinken (Truthahn), Broccoli, Champignons & Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Shrimps (26 cm)",
+      "price": "10.50",
+      "description": "Shrimps, Cherry Tomaten, Basilikum und Knoblauch. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Shrimps (32 cm)",
+      "price": "14.50",
+      "description": "Shrimps, Cherry Tomaten, Basilikum und Knoblauch. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Shrimps (40 cm)",
+      "price": "18.00",
+      "description": "Shrimps, Cherry Tomaten, Basilikum und Knoblauch. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Cheesy (26 cm)",
+      "price": "9.50",
+      "description": "Mozzarella, Gorgonzola, Fetakäse und Goudakäse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Cheesy (32 cm)",
+      "price": "13.00",
+      "description": "Mozzarella, Gorgonzola, Fetakäse und Goudakäse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Cheesy (40 cm)",
+      "price": "16.50",
+      "description": "Mozzarella, Gorgonzola, Fetakäse und Goudakäse. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Curry Huhn (26 cm)",
+      "price": "10.00",
+      "description": "Currysoße, Hähnchenbrust, Ananas und Jalapenos. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Curry Huhn (32 cm)",
+      "price": "13.50",
+      "description": "Currysoße, Hähnchenbrust, Ananas und Jalapenos. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Curry Huhn (40 cm)",
+      "price": "17.50",
+      "description": "Currysoße, Hähnchenbrust, Ananas und Jalapenos. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Hot Beef (26 cm)",
+      "price": "9.50",
+      "description": "Sauce Hollandaise, Hackfleisch (100% Rind), Jalapenos, Peperoni, scharf. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Hot Beef (32 cm)",
+      "price": "13.00",
+      "description": "Sauce Hollandaise, Hackfleisch (100% Rind), Jalapenos, Peperoni, scharf. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Hot Beef (40 cm)",
+      "price": "17.50",
+      "description": "Sauce Hollandaise, Hackfleisch (100% Rind), Jalapenos, Peperoni, scharf. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Lachs (26 cm)",
+      "price": "10.00",
+      "description": "Lachs (in Würfel), Spinat, Sauce Hollandaise, Knoblauch und Cherry Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Lachs (32 cm)",
+      "price": "14.50",
+      "description": "Lachs (in Würfel), Spinat, Sauce Hollandaise, Knoblauch und Cherry Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Lachs (40 cm)",
+      "price": "18.50",
+      "description": "Lachs (in Würfel), Spinat, Sauce Hollandaise, Knoblauch und Cherry Tomaten. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Meat Eat (26 cm)",
+      "price": "10.00",
+      "description": "Hackfleisch (100% Rind), Sucuk, Salami (Rind) und Peperoni mild. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Meat Eat (32 cm)",
+      "price": "14.00",
+      "description": "Hackfleisch (100% Rind), Sucuk, Salami (Rind) und Peperoni mild. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Meat Eat (40 cm)",
+      "price": "17.50",
+      "description": "Hackfleisch (100% Rind), Sucuk, Salami (Rind) und Peperoni mild. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza OGALO (26 cm)",
+      "price": "11.00",
+      "description": "Hähnchenbrust, Champignons, Zwiebeln, Sauce Hollandaise, Mais, Paprika, Cherry Tomaten und Oliven. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza OGALO (32 cm)",
+      "price": "15.50",
+      "description": "Hähnchenbrust, Champignons, Zwiebeln, Sauce Hollandaise, Mais, Paprika, Cherry Tomaten und Oliven. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza OGALO (40 cm)",
+      "price": "19.00",
+      "description": "Hähnchenbrust, Champignons, Zwiebeln, Sauce Hollandaise, Mais, Paprika, Cherry Tomaten und Oliven. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sucuk Hollandaise (26 cm)",
+      "price": "10.50",
+      "description": "Sucuk, Champignons, Zwiebeln, Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sucuk Hollandaise (32 cm)",
+      "price": "14.00",
+      "description": "Sucuk, Champignons, Zwiebeln, Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Sucuk Hollandaise (40 cm)",
+      "price": "17.50",
+      "description": "Sucuk, Champignons, Zwiebeln, Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Chicken Hollandaise (26 cm)",
+      "price": "10.00",
+      "description": "Hähnchenbrust und Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Chicken Hollandaise (32 cm)",
+      "price": "13.50",
+      "description": "Hähnchenbrust und Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Chicken Hollandaise (40 cm)",
+      "price": "17.00",
+      "description": "Hähnchenbrust und Sauce Hollandaise. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Schinken (26 cm)",
+      "price": "9.50",
+      "description": "Mit Schinken (Truthahn). Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Schinken (32 cm)",
+      "price": "12.00",
+      "description": "Mit Schinken (Truthahn). Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Schinken (40 cm)",
+      "price": "16.50",
+      "description": "Mit Schinken (Truthahn). Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Döner Hähnchen (26 cm)",
+      "price": "11.00",
+      "description": "Mit Hähnchen Dönerfleisch und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Döner Hähnchen (32 cm)",
+      "price": "14.50",
+      "description": "Mit Hähnchen Dönerfleisch und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Döner Hähnchen (40 cm)",
+      "price": "18.00",
+      "description": "Mit Hähnchen Dönerfleisch und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Döner Rindlfeisch (26 cm)",
+      "price": "11.00",
+      "description": "Mit Rinder Dönerfleisch und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Döner Rindlfeisch (32 cm)",
+      "price": "14.50",
+      "description": "Mit Rinder Dönerfleisch und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Ofenfrische Pizzen",
+      "name": "Pizza Döner Rindlfeisch (40 cm)",
+      "price": "18.00",
+      "description": "Mit Rinder Dönerfleisch und Zwiebeln. Alle mit Tomatensoße, Oregano und Käse."
+    },
+    {
+      "category": "Salate",
+      "name": "Chef Salat",
+      "price": "8.00",
+      "description": "Mit Eisberg, Tomaten, Gurken, Peperoni und schwarze Oliven. Alle Salate mit Dip."
+    },
+    {
+      "category": "Salate",
+      "name": "Käse Salat",
+      "price": "8.00",
+      "description": "Mit Eisberg, Tomaten, Gurken, schwarze Oliven, Hirtenkäse, Mozzarella, Gouda. Alle Salate mit Dip."
+    },
+    {
+      "category": "Salate",
+      "name": "Thunfisch Salat",
+      "price": "8.00",
+      "description": "Mit Eisberg, Tomaten, Gurken, rote Zwiebeln, Peperoni, Mais, Thunfisch. Alle Salate mit Dip."
+    },
+    {
+      "category": "Salate",
+      "name": "Hähnchen Salat",
+      "price": "8.00",
+      "description": "Mit Eisberg, Tomaten, Gurken, rote Zwiebeln, Paprika, Mais und Hähnchen. Alle Salate mit Dip."
+    },
+    {
+      "category": "Salate",
+      "name": "Shrimps Salat",
+      "price": "8.00",
+      "description": "Alle Salate mit Dip."
+    },
+    {
+      "category": "Burger",
+      "name": "Chicken Burger (Single)",
+      "price": "8.50",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Chicken Burger (Double)",
+      "price": "10.50",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "BBQ Burger (Single)",
+      "price": "8.00",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "BBQ Burger (Double)",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Cheese Burger (Single)",
+      "price": "8.00",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Cheese Burger (Double)",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Crunchy Burger (Single)",
+      "price": "8.20",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Crunchy Burger (Double)",
+      "price": "10.20",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Hot Chili Burger (Single)",
+      "price": "8.00",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Hot Chili Burger (Double)",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Pide",
+      "name": "Pide Sucuk",
+      "price": "9.00",
+      "description": ""
+    },
+    {
+      "category": "Pide",
+      "name": "Pide Kalb",
+      "price": "9.00",
+      "description": ""
+    },
+    {
+      "category": "Pide",
+      "name": "Pide Thunfisch",
+      "price": "9.00",
+      "description": ""
+    },
+    {
+      "category": "Pide",
+      "name": "Pide Spinat & Käse",
+      "price": "9.00",
+      "description": ""
+    },
+    {
+      "category": "Falafel",
+      "name": "Döner Pita Falafel",
+      "price": "7.00",
+      "description": "Mit Salat und Sauce nach Wahl"
+    },
+    {
+      "category": "Falafel",
+      "name": "Rollo Falafel (Salat & Sauce nach Wahl)",
+      "price": "9.00",
+      "description": "Mit Salat und Sauce nach Wahl"
+    },
+    {
+      "category": "Falafel",
+      "name": "Teller Falafel",
+      "price": "11.00",
+      "description": "Mit Salat und Sauce nach Wahl"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Schinken",
+      "price": "8.00",
+      "description": "Mit frischen Champignons, Schinken (Truthahn) und Sahnesauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Gemüse",
+      "price": "8.00",
+      "description": "Mit verschiedenem Gemüse und Sahnesauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Spaghetti Carbonara",
+      "price": "8.00",
+      "description": "Mit Schinken (Truthahn), Ei und Sahnesauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Royal Chicken",
+      "price": "8.50",
+      "description": "Mit Hähnchenbrust, Paprika, Champignons und Sahnesauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Spaghetti Chili",
+      "price": "8.00",
+      "description": "Mit Salami (Rind), Peperoni, Tomaten, scharfe Sauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Shrimps",
+      "price": "9.50",
+      "description": "Mit Shrimps, Tomaten und Sahnesauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Bolognese",
+      "price": "8.00",
+      "description": "Mit Fleischsauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Lachs",
+      "price": "9.50",
+      "description": "Mit Lachs (in Würfel), Spinat, Cherry-Tomaten und Sahnesauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Ogalo",
+      "price": "8.50",
+      "description": "Mit Broccoli, Hähnchen, Champignons und Tomaten-Sahnesauce"
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Curry",
+      "price": "8.50",
+      "description": "Mit Hähnchen, Champignons und Currysauce"
+    },
+    {
+      "category": "Wraps",
+      "name": "Chicken Wrap",
+      "price": "7.00",
+      "description": "Weizentortilla, Salatmix, Kräuter, Crispy Chicken & Chesterkäse"
+    },
+    {
+      "category": "Wraps",
+      "name": "Caeser Wrap",
+      "price": "7.00",
+      "description": "Weizentortilla, Salatmix, Joghurt Dressing, Crispy Chicken, Tomaten und Rucola"
+    },
+    {
+      "category": "Wraps",
+      "name": "Hot Chicken Wrap",
+      "price": "7.00",
+      "description": "Weizentortilla, Salatmix, Jalapenos, Hot Chili Soße, Crispy Chicken & Chesterkäse"
+    },
+    {
+      "category": "Wraps",
+      "name": "BBQ Wrap",
+      "price": "7.00",
+      "description": "Weizentortilla, Salat, BBQ Soße, Crispy Chicken & Zwiebeln"
+    },
+    {
+      "category": "Wraps",
+      "name": "Falafel Wrap",
+      "price": "7.00",
+      "description": "Weizentortilla, Salatmix, Joghurt, Falafel & Hirtenkäse"
+    },
+    {
+      "category": "Wraps",
+      "name": "Kebap Wrap",
+      "price": "7.00",
+      "description": "Weizentortilla, Salatmix, Joghurt, Kebap & Chesterkäse"
+    },
+    {
+      "category": "Lasagne",
+      "name": "Lasagne Bolognese",
+      "price": "10.50",
+      "description": "Mit Fleischsauce"
+    },
+    {
+      "category": "Lasagne",
+      "name": "Lasagne Vegetaria",
+      "price": "10.50",
+      "description": "Mit Gemüse und Tomaten-Sahnesauce"
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Schinken",
+      "price": "9.00",
+      "description": "Mit Tomatensauce, Schinken (Truthahn), Champignons und Käse"
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Hawaii",
+      "price": "9.00",
+      "description": "Mit Schinken (Truthahn), Ananas, Zwiebeln und Käse"
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Oriental",
+      "price": "9.50",
+      "description": "Mit Tomatensauce, Sucuk, Schwarze Oliven, Paprika und Käse"
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Chicken",
+      "price": "9.50",
+      "description": "Mit Tomatensauce, Hähnchenbrust, Champignons, Sauce Hollandaise und Käse"
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Royal",
+      "price": "9.50",
+      "description": "Mit Tomatensauce, Schinken (Truthahn), Zwiebeln, Paprika, Schwarze Oliven und Käse"
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Salami",
+      "price": "9.00",
+      "description": "Mit Tomatensauce, Salami (Rind), Zwiebeln, Paprika, Schwarze Oliven und Käse"
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Veggie",
+      "price": "9.00",
+      "description": "Mit Tomatensauce, Schwarze Oliven, Paprika, Peperoni mild, Zwiebeln, Mais, Champignons und Käse"
+    },
+    {
+      "category": "Baguettes",
+      "name": "Baguette Schinken",
+      "price": "9.00",
+      "description": "Mit Schinken (Truthahn), Ananas"
+    },
+    {
+      "category": "Baguettes",
+      "name": "Baguette Sucuk",
+      "price": "9.00",
+      "description": "Mit Sucuk, Schwarze Oliven, Paprika"
+    },
+    {
+      "category": "Baguettes",
+      "name": "Baguette Vegetaria",
+      "price": "9.00",
+      "description": "Mit schwarze Oliven, Champignons, Peperoni mild, Mais"
+    },
+    {
+      "category": "Baguettes",
+      "name": "Baguette Hähnchen",
+      "price": "9.00",
+      "description": "Mit Hähnchenbrust, rote Zwiebeln"
+    },
+    {
+      "category": "Baguettes",
+      "name": "Baguette Salami",
+      "price": "9.00",
+      "description": "Mit Salami (Rind), Jalapenos"
+    },
+    {
+      "category": "Baguettes",
+      "name": "Baguette Thunfisch",
+      "price": "9.00",
+      "description": "Mit Thunfisch und Zwiebeln"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Döner Pita",
+      "price": "7.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Döner Pita mit Weichkäse",
+      "price": "7.50",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Döner Pita Mini",
+      "price": "6.50",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Döner Teller mit Reis",
+      "price": "11.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Döner Teller mit Pommes",
+      "price": "11.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Döner Teller Spezial",
+      "price": "11.50",
+      "description": "Döner- und Hähnchenfleisch, Reis oder Pommes. Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Doppel Teller (Kalb)",
+      "price": "13.50",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Mega Döner (Kalb)",
+      "price": "10.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Dönerpfanne (Kalb)",
+      "price": "10.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Kinderteller",
+      "price": "10.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Pita Sucuk",
+      "price": "7.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Pita Vegetarisch",
+      "price": "5.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Kalb",
+      "name": "Pomm Döner",
+      "price": "7.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Hähnchen Pita",
+      "price": "7.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Hähnchen Pita mit Weichkäse",
+      "price": "7.50",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Hähnchen Pita Mini",
+      "price": "6.50",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Hähnchen Teller mit Salat & Reis",
+      "price": "11.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Hähnchen Teller mit Salat & Pommes",
+      "price": "11.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Doppel Teller (Hähnchen)",
+      "price": "11.50",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Mega Döner (Hähnchen)",
+      "price": "13.50",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Dönerpfanne (Hähnchen)",
+      "price": "10.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Döner Hähnchen",
+      "name": "Hähnchen Kinderteller",
+      "price": "10.00",
+      "description": "Alles auf Wunsch mit Salat, Zwiebeln und Tzatziki. Drehspieß als Döner"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Sucuk",
+      "price": "9.00",
+      "description": "Mit Sucuk, Krautsalat, Fetakäse, Schwarze Oliven und Käse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Salami",
+      "price": "9.00",
+      "description": "Mit Salami (Rind), Krautsalat, Paprika, Tomaten und Käse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Vegetarier",
+      "price": "9.00",
+      "description": "Mit Broccoli, Spinat, Champignons, Mais, Krautsalat, Tomaten und Käse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Thunfisch",
+      "price": "9.00",
+      "description": "Mit Thunfisch, rote Zwiebeln, Krautsalat, Tomaten und Käse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Beef",
+      "price": "9.00",
+      "description": "Mit Hackfleisch (100% Rind), Peperoni mild, Krautsalat, Tomaten und Käse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Chicken",
+      "price": "9.00",
+      "description": "Mit Hähnchenbrust, Zwiebeln, Jalapenos, Sauce Hollandaise, Krautsalat, Tomaten und Käse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Schinken",
+      "price": "9.00",
+      "description": "Mit Schinken (Truthahn), Krautsalat, Tomaten, Paprika und Käse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Falafel",
+      "price": "9.00",
+      "description": "Mit Falafel, Krautsalat, Tomaten, Gurken und Fetakäse"
+    },
+    {
+      "category": "Rollos",
+      "name": "Rollo Chicken Curry",
+      "price": "9.00",
+      "description": "Mit Hähnchen, Krautsalat, Tomaten, Gurken und Fetakäse"
+    },
+    {
+      "category": "Türkische Pizza",
+      "name": "Türkische Pizza",
+      "price": "3.00",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza",
+      "name": "Türkische Pizza mit Salat",
+      "price": "7.50",
+      "description": "Mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Türkische Pizza",
+      "name": "Türkische Pizza mit Döner oder Hähnchen",
+      "price": "9.00",
+      "description": "Döner oder Hähnchenfleisch mit Salat, Zwiebeln, Tzatziki und Drehspieß nach Wahl"
+    },
+    {
+      "category": "Türkische Pizza",
+      "name": "Türkische Pizza mit Goudakäse",
+      "price": "9.50",
+      "description": "Mit Salat, Zwiebeln und Tzatziki"
+    },
+    {
+      "category": "Türkische Pizza",
+      "name": "Türkische Pizza mit Falafel",
+      "price": "9.00",
+      "description": "Mit Salat und Sauce nach Wahl"
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Konya ohne alles",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Konya mit Salat",
+      "price": "7.50",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Konya Döner mit Salat",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Konya Hähnchen",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Konya Savran Spezial",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Konya Mevlana mit Goudakäse",
+      "price": "9.50",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Konya Mevlana Döner- o. Hähnchen mit Hackfleisch & Goudakäse",
+      "price": "12.00",
+      "description": ""
+    },
+    {
+      "category": "Türkische Pizza aus Konya",
+      "name": "Koya Doppelt Fleisch",
+      "price": "13.00",
+      "description": ""
+    },
+    {
+      "category": "Schnitzel",
+      "name": "Hähnchenschnitzel 200 g Funghi",
+      "price": "12.00",
+      "description": "Mit Champignons und Sahnesoße"
+    },
+    {
+      "category": "Schnitzel",
+      "name": "Hähnchenschnitzel 200 g Gorgonzola",
+      "price": "12.00",
+      "description": "Mit Spinat und Sahnesoße"
+    },
+    {
+      "category": "Schnitzel",
+      "name": "Hähnchenschnitzel 200 g Hawaii",
+      "price": "12.00",
+      "description": "Mit Schinken, Ananas und Curry-Sahnesoße"
+    },
+    {
+      "category": "Schnitzel",
+      "name": "Hähnchenschnitzel 200 g Bolognese",
+      "price": "12.00",
+      "description": "Mit Hackfleisch und Tomaten-Sahnesoße"
+    },
+    {
+      "category": "Schnitzel",
+      "name": "Hähnchenschnitzel 200 g Zinger",
+      "price": "12.00",
+      "description": "Mit Zwiebel, Paprika, Champignons und scharfe Tomaten-Sahnesoße"
+    },
+    {
+      "category": "Currywurst",
+      "name": "Currywurst Menü",
+      "price": "8.00",
+      "description": "Mit Pommes und Getränk 0,33l"
+    },
+    {
+      "category": "Beilagen & mehr",
+      "name": "Iskender",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Beilagen & mehr",
+      "name": "Tzatziki",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Beilagen & mehr",
+      "name": "Spezialsauce",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Beilagen & mehr",
+      "name": "Portion Peperoni",
+      "price": "3.00",
+      "description": ""
+    },
+    {
+      "category": "Beilagen & mehr",
+      "name": "Portion Weichkäse",
+      "price": "3.00",
+      "description": ""
+    },
+    {
+      "category": "Beilagen & mehr",
+      "name": "Portion Reis",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Pizza Bötchen",
+      "name": "Pizza Brötchen (4 Stück)",
+      "price": "4.50",
+      "description": ""
+    },
+    {
+      "category": "Pizza Bötchen",
+      "name": "Pizza Brötchen mit Käse (4 Stück)",
+      "price": "6.00",
+      "description": ""
+    },
+    {
+      "category": "Pizza Bötchen",
+      "name": "Pizza Brötchen mit Mozzarella (4 Stück)",
+      "price": "7.00",
+      "description": ""
+    },
+    {
+      "category": "Pizza Bötchen",
+      "name": "Pizza Brötchen mit Feta (4 Stück)",
+      "price": "7.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Nuggets (3 Stk.)",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Nuggets (6 Stk.)",
+      "price": "6.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Nuggets (12 Stk.)",
+      "price": "8.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Nuggets (15 Stk.)",
+      "price": "13.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Wings (3 Stk.)",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Wings (6 Stk.)",
+      "price": "7.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Wings (12 Stk.)",
+      "price": "10.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Chicken Wings (15 Stk.)",
+      "price": "15.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Mozzarella Sticks (3 Stk.)",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Mozzarella Sticks (6 Stk.)",
+      "price": "7.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Mozzarella Sticks (12 Stk.)",
+      "price": "11.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Mozzarella Sticks (15 Stk.)",
+      "price": "15.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Nuggets Cheese (3 Stk.)",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Nuggets Cheese (6 Stk.)",
+      "price": "7.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Nuggets Cheese (12 Stk.)",
+      "price": "11.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Nuggets Cheese (15 Stk.)",
+      "price": "15.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Falafel (3 Stk.)",
+      "price": "3.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Falafel (6 Stk.)",
+      "price": "4.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Falafel (12 Stk.)",
+      "price": "7.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Falafel (15 Stk.)",
+      "price": "12.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Union Rings (3 Stk.)",
+      "price": "3.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Union Rings (6 Stk.)",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Union Rings (12 Stk.)",
+      "price": "7.00",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Union Rings (15 Stk.)",
+      "price": "12.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Pommes Frites",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Finger Food",
+      "name": "Potato Wedges",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Desserts",
+      "name": "Tiramisu",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Desserts",
+      "name": "Strawberry Cheesecake",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Desserts",
+      "name": "Milchreis",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Desserts",
+      "name": "Schoko Rollo",
+      "price": "7.00",
+      "description": "Teiglinge mit Nutella-Füllung"
+    },
+    {
+      "category": "Buckets & Menu",
+      "name": "Finger Food Bucket",
+      "price": "30.00",
+      "description": "15 Mozzarella Sticks, 15 Chilicheese Nuggets, 6 Dips"
+    },
+    {
+      "category": "Buckets & Menu",
+      "name": "Chicken Bucket",
+      "price": "24.00",
+      "description": "9 Chicken Wings, 9 Chicken Nuggets, 2 Pommes Portion, 6 Dips"
+    },
+    {
+      "category": "Buckets & Menu",
+      "name": "Ogalo Bucket",
+      "price": "42.00",
+      "description": "9 Nuggets, 9 Chili Cheese Nuggets, 9 Chicken Wings, 9 Onion Ring, 9 Mozzarella Sticks, 10 Dips"
+    },
+    {
+      "category": "Buckets & Menu",
+      "name": "Burger Menü",
+      "price": "13.00",
+      "description": "1 Burger, Pommes, 1x 0,33l Getränk nach Wahl"
+    },
+    {
+      "category": "Buckets & Menu",
+      "name": "Pizza Menü",
+      "price": "32.00",
+      "description": "3x 32cm Pizza nach Wahl"
+    },
+    {
+      "category": "Getränke",
+      "name": "Wasser 1,0l",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Coca Cola 1,0l",
+      "price": "3.20",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Fanta 1,0l",
+      "price": "3.20",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Sprite 1,0l",
+      "price": "3.20",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Coca Cola Zero 1,0l",
+      "price": "3.20",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Coca Cola Light 1,0l",
+      "price": "3.20",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Mezzo Mix 1,0l",
+      "price": "3.20",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Coca Cola 0,33l",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Fanta 0,33l",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Sprite 0,33l",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Coca Cola Light 0,33l",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Coca Cola Zero 0,33l",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Red Bull",
+      "price": "3.25",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Monster 0,5l",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Rockstar 0,5l",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Ice Tea 1,0l",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Ice Tea 0,5l",
+      "price": "2.70",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Capri Sonne 0,2l",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Getränke",
+      "name": "Energy 1l",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Knoblauch",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Curry Dip",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Cocktail Dip",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Kräuter Dip",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Chili Hot Dip",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Ketchup",
+      "price": "0.50",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Mayo",
+      "price": "0.50",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "BBQ / Sweet Sour Sauce",
+      "price": "0.75",
+      "description": ""
+    }
+  ]
+}

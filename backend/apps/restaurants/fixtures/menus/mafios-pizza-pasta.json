@@ -1,0 +1,1628 @@
+{
+  "slug": "mafios-pizza-pasta",
+  "name": "Mafio's Pizza & Pasta",
+  "description": "Pizza, pasta, burgers, wraps, calzone, baguettes, salads, fingerfood and milkshakes.",
+  "source": "Mafios_Menu_Offline.html",
+  "not_imported": [
+    "Pizza Extras 35-38 (Classic/Premium/Golden Extras, Cheese Crust), priced per pizza size",
+    "Extras 126-128 (Classic/Premium/Gold Extras)",
+    "Pasta extra cheese gratin surcharge €1.60 (noted in each pasta description)",
+    "Alcoholic drinks 152-160 (wine, beer, vodka): no age verification in the app"
+  ],
+  "items": [
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Quattro Formaggi (26 cm)",
+      "price": "9.20",
+      "description": "Homemade cream sauce, Mozzarella, Cheddar, Gorgonzola, Gouda."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Quattro Formaggi (32 cm)",
+      "price": "11.20",
+      "description": "Homemade cream sauce, Mozzarella, Cheddar, Gorgonzola, Gouda."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Quattro Formaggi (40 cm)",
+      "price": "15.60",
+      "description": "Homemade cream sauce, Mozzarella, Cheddar, Gorgonzola, Gouda."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Italia (26 cm)",
+      "price": "8.80",
+      "description": "Tomato sauce, Mozzarella, tomatoes, fresh basil, garlic oil, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Italia (32 cm)",
+      "price": "10.80",
+      "description": "Tomato sauce, Mozzarella, tomatoes, fresh basil, garlic oil, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Italia (40 cm)",
+      "price": "14.80",
+      "description": "Tomato sauce, Mozzarella, tomatoes, fresh basil, garlic oil, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Margherita (26 cm)",
+      "price": "7.60",
+      "description": "Tomato sauce, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Margherita (32 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Margherita (40 cm)",
+      "price": "12.80",
+      "description": "Tomato sauce, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Il Capo Prosciutto (26 cm)",
+      "price": "8.40",
+      "description": "Tomato sauce, turkey ham, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Il Capo Prosciutto (32 cm)",
+      "price": "10.80",
+      "description": "Tomato sauce, turkey ham, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Il Capo Prosciutto (40 cm)",
+      "price": "14.00",
+      "description": "Tomato sauce, turkey ham, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Funghi (26 cm)",
+      "price": "8.40",
+      "description": "Tomato sauce, mushrooms, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Funghi (32 cm)",
+      "price": "10.80",
+      "description": "Tomato sauce, mushrooms, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Funghi (40 cm)",
+      "price": "14.00",
+      "description": "Tomato sauce, mushrooms, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Prosciutto e Funghi (26 cm)",
+      "price": "8.80",
+      "description": "Tomato sauce, turkey ham, mushrooms, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Prosciutto e Funghi (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, turkey ham, mushrooms, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Prosciutto e Funghi (40 cm)",
+      "price": "15.20",
+      "description": "Tomato sauce, turkey ham, mushrooms, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza La Romana (26 cm)",
+      "price": "9.20",
+      "description": "Tomato sauce, turkey ham, beef salami, mushrooms, pepperoni, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza La Romana (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, turkey ham, beef salami, mushrooms, pepperoni, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza La Romana (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, turkey ham, beef salami, mushrooms, pepperoni, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Quattro Stagioni (26 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce, turkey ham, beef salami, mushrooms, Artischocken, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Quattro Stagioni (32 cm)",
+      "price": "11.60",
+      "description": "Tomato sauce, turkey ham, beef salami, mushrooms, Artischocken, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Quattro Stagioni (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, turkey ham, beef salami, mushrooms, Artischocken, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Sucuk (26 cm)",
+      "price": "9.20",
+      "description": "Tomato sauce, sucuk, pepperoni, shepherd's cheese, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Sucuk (32 cm)",
+      "price": "10.80",
+      "description": "Tomato sauce, sucuk, pepperoni, shepherd's cheese, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Sucuk (40 cm)",
+      "price": "15.60",
+      "description": "Tomato sauce, sucuk, pepperoni, shepherd's cheese, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Salami (26 cm)",
+      "price": "9.20",
+      "description": "Tomato sauce, beef salami, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Salami (32 cm)",
+      "price": "10.80",
+      "description": "Tomato sauce, beef salami, cheese."
+    },
+    {
+      "category": "Classic Pizzas",
+      "name": "Pizza Salami (40 cm)",
+      "price": "15.60",
+      "description": "Tomato sauce, beef salami, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Padrino Deluxe (26 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce, ground beef, beef salami, sucuk, pepperoni, onions, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Padrino Deluxe (32 cm)",
+      "price": "11.60",
+      "description": "Tomato sauce, ground beef, beef salami, sucuk, pepperoni, onions, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Padrino Deluxe (40 cm)",
+      "price": "17.60",
+      "description": "Tomato sauce, ground beef, beef salami, sucuk, pepperoni, onions, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Mafia Heat (26 cm)",
+      "price": "9.60",
+      "description": "Tomato sauce, ground beef, jalapeños, onions, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Mafia Heat (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, ground beef, jalapeños, onions, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Mafia Heat (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, ground beef, jalapeños, onions, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza La Diavolo (26 cm)",
+      "price": "9.60",
+      "description": "Tomato sauce, beef salami, onions, bell peppers, pepperoni, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza La Diavolo (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, beef salami, onions, bell peppers, pepperoni, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza La Diavolo (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, beef salami, onions, bell peppers, pepperoni, cheese."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Taco (26 cm)",
+      "price": "9.60",
+      "description": "Tomato sauce, ground beef, bell peppers, onions, hot sauce, lemon juice, cheese. Spicy."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Taco (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, ground beef, bell peppers, onions, hot sauce, lemon juice, cheese. Spicy."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Taco (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, ground beef, bell peppers, onions, hot sauce, lemon juice, cheese. Spicy."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Bolognese (26 cm)",
+      "price": "9.20",
+      "description": "Bolognese sauce, jalapeños, cheese. Spicy."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Bolognese (32 cm)",
+      "price": "11.20",
+      "description": "Bolognese sauce, jalapeños, cheese. Spicy."
+    },
+    {
+      "category": "Fleisch Pizzas",
+      "name": "Pizza Bolognese (40 cm)",
+      "price": "15.60",
+      "description": "Bolognese sauce, jalapeños, cheese. Spicy."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Crunchy Pollo (26 cm)",
+      "price": "9.60",
+      "description": "Tomato sauce, crunchy chicken, pickles, tomatoes, onions, cheddar cheese, burger sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Crunchy Pollo (32 cm)",
+      "price": "11.60",
+      "description": "Tomato sauce, crunchy chicken, pickles, tomatoes, onions, cheddar cheese, burger sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Crunchy Pollo (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, crunchy chicken, pickles, tomatoes, onions, cheddar cheese, burger sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Hollandaise Pollo (26 cm)",
+      "price": "9.20",
+      "description": "Hollandaise sauce, chicken breast fillet, broccoli, tomatoes, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Hollandaise Pollo (32 cm)",
+      "price": "11.20",
+      "description": "Hollandaise sauce, chicken breast fillet, broccoli, tomatoes, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Hollandaise Pollo (40 cm)",
+      "price": "16.40",
+      "description": "Hollandaise sauce, chicken breast fillet, broccoli, tomatoes, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Kebab (26 cm)",
+      "price": "9.20",
+      "description": "Tomato sauce, chicken kebab, onions, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Kebab (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, chicken kebab, onions, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Kebab (40 cm)",
+      "price": "16.40",
+      "description": "Tomato sauce, chicken kebab, onions, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Curry Capo (26 cm)",
+      "price": "9.20",
+      "description": "Curry sauce, chicken breast fillet, pineapple, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Curry Capo (32 cm)",
+      "price": "11.20",
+      "description": "Curry sauce, chicken breast fillet, pineapple, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Curry Capo (40 cm)",
+      "price": "16.40",
+      "description": "Curry sauce, chicken breast fillet, pineapple, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Don Mafio's Special (26 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce, chicken breast fillet, bell peppers, cherry tomatoes, onions, olives, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Don Mafio's Special (32 cm)",
+      "price": "12.40",
+      "description": "Tomato sauce, chicken breast fillet, bell peppers, cherry tomatoes, onions, olives, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Don Mafio's Special (40 cm)",
+      "price": "17.60",
+      "description": "Tomato sauce, chicken breast fillet, bell peppers, cherry tomatoes, onions, olives, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Pollo Spinaci (26 cm)",
+      "price": "9.60",
+      "description": "Tomato sauce, chicken breast fillet, spinach, shepherd's cheese, tomatoes, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Pollo Spinaci (32 cm)",
+      "price": "11.60",
+      "description": "Tomato sauce, chicken breast fillet, spinach, shepherd's cheese, tomatoes, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Pollo Spinaci (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, chicken breast fillet, spinach, shepherd's cheese, tomatoes, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Banda (26 cm)",
+      "price": "9.20",
+      "description": "Tomato sauce, Hähnchenbrust, bell peppers, mushrooms, onions, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Banda (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, Hähnchenbrust, bell peppers, mushrooms, onions, cheese."
+    },
+    {
+      "category": "Chicken Pizzas",
+      "name": "Pizza Banda (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, Hähnchenbrust, bell peppers, mushrooms, onions, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza La Norvegese (26 cm)",
+      "price": "10.00",
+      "description": "Homemade cream sauce, salmon, cherry tomatoes, spinach, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza La Norvegese (32 cm)",
+      "price": "13.60",
+      "description": "Homemade cream sauce, salmon, cherry tomatoes, spinach, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza La Norvegese (40 cm)",
+      "price": "18.40",
+      "description": "Homemade cream sauce, salmon, cherry tomatoes, spinach, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza Tunno Classico (26 cm)",
+      "price": "9.60",
+      "description": "Tomato sauce, tuna, onions, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza Tunno Classico (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, tuna, onions, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza Tunno Classico (40 cm)",
+      "price": "15.60",
+      "description": "Tomato sauce, tuna, onions, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza Frutti di Mare Special (26 cm)",
+      "price": "10.00",
+      "description": "Tomato sauce, mixed seafood, garlic, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza Frutti di Mare Special (32 cm)",
+      "price": "11.60",
+      "description": "Tomato sauce, mixed seafood, garlic, cheese."
+    },
+    {
+      "category": "Seafood Pizzas",
+      "name": "Pizza Frutti di Mare Special (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, mixed seafood, garlic, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Verdura Paradise (26 cm)",
+      "price": "9.20",
+      "description": "Tomato sauce, tomatoes, mushrooms, olives, peppers, arugula, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Verdura Paradise (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, tomatoes, mushrooms, olives, peppers, arugula, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Verdura Paradise (40 cm)",
+      "price": "15.60",
+      "description": "Tomato sauce, tomatoes, mushrooms, olives, peppers, arugula, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Capo Verde (26 cm)",
+      "price": "9.20",
+      "description": "Hollandaise sauce, broccoli, tomatoes, bell peppers, mushrooms, corn, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Capo Verde (32 cm)",
+      "price": "11.20",
+      "description": "Hollandaise sauce, broccoli, tomatoes, bell peppers, mushrooms, corn, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Capo Verde (40 cm)",
+      "price": "15.60",
+      "description": "Hollandaise sauce, broccoli, tomatoes, bell peppers, mushrooms, corn, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Spinaci Classico (26 cm)",
+      "price": "9.20",
+      "description": "Tomato sauce, spinach, garlic, Gorgonzola, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Spinaci Classico (32 cm)",
+      "price": "11.20",
+      "description": "Tomato sauce, spinach, garlic, Gorgonzola, cheese."
+    },
+    {
+      "category": "Vegetarian Pizzas",
+      "name": "Pizza Spinaci Classico (40 cm)",
+      "price": "15.60",
+      "description": "Tomato sauce, spinach, garlic, Gorgonzola, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Caesare Pollo (26 cm)",
+      "price": "9.60",
+      "description": "Homemade cream sauce, Caesar sauce, chicken breast fillet, cherry tomatoes, Parmesan, iceberg lettuce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Caesare Pollo (32 cm)",
+      "price": "12.40",
+      "description": "Homemade cream sauce, Caesar sauce, chicken breast fillet, cherry tomatoes, Parmesan, iceberg lettuce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Caesare Pollo (40 cm)",
+      "price": "17.20",
+      "description": "Homemade cream sauce, Caesar sauce, chicken breast fillet, cherry tomatoes, Parmesan, iceberg lettuce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Miami (26 cm)",
+      "price": "9.60",
+      "description": "Tomato sauce, sucuk, mushrooms, olives, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Miami (32 cm)",
+      "price": "12.00",
+      "description": "Tomato sauce, sucuk, mushrooms, olives, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Miami (40 cm)",
+      "price": "16.80",
+      "description": "Tomato sauce, sucuk, mushrooms, olives, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Tropico Hawaii (26 cm)",
+      "price": "8.80",
+      "description": "Tomato sauce, turkey ham, pineapple, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Tropico Hawaii (32 cm)",
+      "price": "10.80",
+      "description": "Tomato sauce, turkey ham, pineapple, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Tropico Hawaii (40 cm)",
+      "price": "15.20",
+      "description": "Tomato sauce, turkey ham, pineapple, Hollandaise sauce, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Sucuk Hollandaise (26 cm)",
+      "price": "9.60",
+      "description": "Hollandaise sauce, sucuk, broccoli, mushrooms, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Sucuk Hollandaise (32 cm)",
+      "price": "11.60",
+      "description": "Hollandaise sauce, sucuk, broccoli, mushrooms, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Sucuk Hollandaise (40 cm)",
+      "price": "16.80",
+      "description": "Hollandaise sauce, sucuk, broccoli, mushrooms, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Texas BBQ (26 cm)",
+      "price": "9.60",
+      "description": "BBQ sauce, chicken breast fillet, pepperoni, bell peppers, corn, onions, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Texas BBQ (32 cm)",
+      "price": "11.60",
+      "description": "BBQ sauce, chicken breast fillet, pepperoni, bell peppers, corn, onions, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza Texas BBQ (40 cm)",
+      "price": "17.20",
+      "description": "BBQ sauce, chicken breast fillet, pepperoni, bell peppers, corn, onions, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza alla Carbonara (26 cm)",
+      "price": "9.60",
+      "description": "Homemade cream sauce, turkey ham, mushrooms, Parmesan, egg, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza alla Carbonara (32 cm)",
+      "price": "11.20",
+      "description": "Homemade cream sauce, turkey ham, mushrooms, Parmesan, egg, cheese."
+    },
+    {
+      "category": "Specialty Pizzas",
+      "name": "Pizza alla Carbonara (40 cm)",
+      "price": "16.80",
+      "description": "Homemade cream sauce, turkey ham, mushrooms, Parmesan, egg, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Napoli",
+      "price": "4.80",
+      "description": "With tomatoes, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Miami",
+      "price": "6.40",
+      "description": "With ground beef, onions, Basilikum, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Cheese",
+      "price": "5.60",
+      "description": "With shepherd's cheese, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Kebab & Cheese",
+      "price": "6.00",
+      "description": "With chicken kebab, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Natura",
+      "price": "3.00",
+      "description": "Pizza bread."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Knoblauch-Brot",
+      "price": "4.80",
+      "description": "With garlic paste and cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Beef",
+      "price": "6.00",
+      "description": "With ground beef, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Tonno",
+      "price": "6.00",
+      "description": "With tuna, corn, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Bacon & Cheese",
+      "price": "6.00",
+      "description": "With beef bacon and cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Salami",
+      "price": "6.00",
+      "description": "With beef salami, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Istanbul",
+      "price": "6.00",
+      "description": "With sucuk, cheese."
+    },
+    {
+      "category": "Pizza Rolls",
+      "name": "Pizza Roll Lyon",
+      "price": "6.00",
+      "description": "With turkey ham, cheese."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Chili Cheese Burger (Single)",
+      "price": "7.20",
+      "description": "Beef, Cheddar, jalapeños, cheese."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Chili Cheese Burger (Double)",
+      "price": "8.80",
+      "description": "Beef, Cheddar, jalapeños, cheese."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "BBQ Burger (Single)",
+      "price": "7.20",
+      "description": "Beef, onions, tomatoes, pickles, lettuce, BBQ sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "BBQ Burger (Double)",
+      "price": "8.80",
+      "description": "Beef, onions, tomatoes, pickles, lettuce, BBQ sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Hot Chili Burger (Single)",
+      "price": "7.20",
+      "description": "Beef, onions, jalapeños, lettuce, ketchup, mayonnaise, hot chili sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Hot Chili Burger (Double)",
+      "price": "8.80",
+      "description": "Beef, onions, jalapeños, lettuce, ketchup, mayonnaise, hot chili sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Al Pacino Burger (Single)",
+      "price": "7.40",
+      "description": "Beef, Cheddar, gebratene mushrooms, onions, tomatoes, lettuce, burger sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Al Pacino Burger (Double)",
+      "price": "9.20",
+      "description": "Beef, Cheddar, gebratene mushrooms, onions, tomatoes, lettuce, burger sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Bacon Burger (Single)",
+      "price": "7.60",
+      "description": "Beef, Cheddar, tomatoes, fried onions, lettuce, beef bacon, BBQ sauce, burger sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Bacon Burger (Double)",
+      "price": "10.00",
+      "description": "Beef, Cheddar, tomatoes, fried onions, lettuce, beef bacon, BBQ sauce, burger sauce."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Cheese Burger (Single)",
+      "price": "7.40",
+      "description": "Beef, Cheddar, onions, tomatoes, pickles, lettuce, ketchup."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Cheese Burger (Double)",
+      "price": "9.20",
+      "description": "Beef, Cheddar, onions, tomatoes, pickles, lettuce, ketchup."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Beef Burgers Menu (Single)",
+      "price": "11.00",
+      "description": "1 burger of your choice, 1 fries, one 0,33 l drink of your choice and 1 ketchup or mayo."
+    },
+    {
+      "category": "Beef Burgers",
+      "name": "Beef Burgers Menu (Double)",
+      "price": "14.00",
+      "description": "1 burger of your choice, 1 fries, one 0,33 l drink of your choice and 1 ketchup or mayo."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Crunchy Burger Classic (Single)",
+      "price": "7.20",
+      "description": "Crunchy chicken, Cheddar, tomatoes, lettuce, mayonnaise."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Crunchy Burger Classic (Double)",
+      "price": "8.80",
+      "description": "Crunchy chicken, Cheddar, tomatoes, lettuce, mayonnaise."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Hippi Burger (Single)",
+      "price": "7.60",
+      "description": "Crunchy chicken, Cheddar, Gouda, fried mushrooms, Joppie sauce."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Hippi Burger (Double)",
+      "price": "9.20",
+      "description": "Crunchy chicken, Cheddar, Gouda, fried mushrooms, Joppie sauce."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Hot Chicken Burger (Single)",
+      "price": "7.20",
+      "description": "Crunchy chicken, Cheddar, cheese sauce, jalapeños."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Hot Chicken Burger (Double)",
+      "price": "8.80",
+      "description": "Crunchy chicken, Cheddar, cheese sauce, jalapeños."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Roma Burger (Single)",
+      "price": "7.20",
+      "description": "Crunchy chicken, shepherd's cheese, tomatoes, rocket, garlic paste, mayonnaise."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Roma Burger (Double)",
+      "price": "8.80",
+      "description": "Crunchy chicken, shepherd's cheese, tomatoes, rocket, garlic paste, mayonnaise."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Mafio's Burger (Single)",
+      "price": "7.60",
+      "description": "Crunchy chicken, cheese Joppie sauce, lettuce, egg, pickles, onions, Cheddar."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Mafio's Burger (Double)",
+      "price": "9.20",
+      "description": "Crunchy chicken, cheese Joppie sauce, lettuce, egg, pickles, onions, Cheddar."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Chicken Burgers Menu (Single)",
+      "price": "11.00",
+      "description": "One burger of your choice, fries, 0.33 L drink of your choice, and 1 ketchup or mayo."
+    },
+    {
+      "category": "Chicken Burgers",
+      "name": "Chicken Burgers Menu (Double)",
+      "price": "14.00",
+      "description": "One burger of your choice, fries, 0.33 L drink of your choice, and 1 ketchup or mayo."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Carbonara",
+      "price": "8.00",
+      "description": "With turkey ham, egg, cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Bolognese",
+      "price": "8.00",
+      "description": "With Bolognese sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Curry Huhn",
+      "price": "8.00",
+      "description": "With chicken breast, onion, mushrooms, curry cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Chicken",
+      "price": "8.00",
+      "description": "With chicken breast, mushrooms, bell pepper, cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Vegetariana",
+      "price": "8.00",
+      "description": "With onion, mushrooms, broccoli, corn, bell pepper, tomato cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Pesto",
+      "price": "8.00",
+      "description": "With pesto sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Mac & Cheese",
+      "price": "8.00",
+      "description": "With shepherd's cheese, Parmesan, Gorgonzola, cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Sizilia",
+      "price": "8.00",
+      "description": "With tuna, onion, olives, corn, tomato cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Shrimps",
+      "price": "8.80",
+      "description": "With shrimp, onion, garlic, tomato cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Mafios",
+      "price": "9.60",
+      "description": "With salmon, cherry tomatoes, garlic, spinach, cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta Deluxe",
+      "price": "8.80",
+      "description": "With chicken breast, broccoli, mushrooms, onion, tomato cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Pasta",
+      "name": "Pasta La Bianca",
+      "price": "8.00",
+      "description": "With turkey ham, green peas, cream sauce. Extra cheese gratin: surcharge of €1.60."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Hawaii",
+      "price": "8.00",
+      "description": "Turkey ham, pineapple, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Salami",
+      "price": "8.00",
+      "description": "Beef salami, tomatoes, cucumbers, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Orient",
+      "price": "8.40",
+      "description": "Sucuk, beef salami, mushrooms, olives, tomatoes, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Sucuk",
+      "price": "8.00",
+      "description": "Sucuk, pepperoni, tomatoes, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Hawaii Huhn",
+      "price": "8.00",
+      "description": "Chicken breast fillet, pineapple, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Chilli Huhn",
+      "price": "8.00",
+      "description": "Chicken breast fillet, jalapeños, tomatoes, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Chicken Deluxe",
+      "price": "8.40",
+      "description": "Chicken breast, Mozzarella, tomatoes, garlic paste, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Tonno",
+      "price": "8.00",
+      "description": "Tuna, tomatoes, onions, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Veggie",
+      "price": "8.00",
+      "description": "Tomatoes, onions, bell peppers, olives, mushrooms, lettuce, feta cheese, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Baguette",
+      "name": "Baguette Mafios",
+      "price": "8.40",
+      "description": "Beef salami, turkey ham, pepperoni, cucumbers, tomatoes, lettuce, cheese. Served with one dip of your choice."
+    },
+    {
+      "category": "Wraps",
+      "name": "Falafel Wrap",
+      "price": "6.40",
+      "description": "With falafel, tomatoes, cucumbers, lettuce, falafel sauce."
+    },
+    {
+      "category": "Wraps",
+      "name": "Hot Chicken Wrap",
+      "price": "7.20",
+      "description": "With chicken, onions, lettuce, tomatoes, jalapeños, garlic paste, cheese."
+    },
+    {
+      "category": "Wraps",
+      "name": "Currywurst Wrap",
+      "price": "7.20",
+      "description": "With sausage, fries, curry ketchup, Joppie sauce, fried onions, pickles, Gouda."
+    },
+    {
+      "category": "Wraps",
+      "name": "Kebab Wrap",
+      "price": "7.50",
+      "description": "With chicken kebab, tzatziki, grilled onions, grilled mushrooms, grilled bell peppers, fries, lettuce, burger sauce, Gouda."
+    },
+    {
+      "category": "Wraps",
+      "name": "BBQ Wrap",
+      "price": "7.20",
+      "description": "With chicken, lettuce, onions, cheese, pepperoni, tomatoes, fries, BBQ sauce."
+    },
+    {
+      "category": "Hot Dog",
+      "name": "Hot Dog French",
+      "price": "5.60",
+      "description": "Hot dog sausage, mayonnaise, ketchup, hot dog sauce."
+    },
+    {
+      "category": "Hot Dog",
+      "name": "Hot Dog French with Cheese",
+      "price": "6.40",
+      "description": "Hot dog sausage, cheese, mayonnaise, ketchup, hot dog sauce."
+    },
+    {
+      "category": "Hot Dog",
+      "name": "Sausage in Dough",
+      "price": "4.80",
+      "description": "With hot dog sausage, cheese."
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Chicken Hollandaise",
+      "price": "8.80",
+      "description": "With tomato sauce, chicken breast fillet, bell peppers, mushrooms, Sauce Hollandaise, cheese."
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Mafioso",
+      "price": "8.80",
+      "description": "With garlic sauce, beef salami, sucuk, pepperoni, onions, cheese."
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Peperoni",
+      "price": "8.80",
+      "description": "With tomato sauce, beef salami, pepperoni, olives, cheese."
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Tonno",
+      "price": "8.80",
+      "description": "With tomato sauce, tuna, onions, feta cheese, pepperoni, cheese."
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Veggie",
+      "price": "8.80",
+      "description": "With tomato sauce, mushrooms, Brokkoli, onions, Mais, pepperoni, cheese."
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Curry-Hähnchen",
+      "price": "8.80",
+      "description": "With curry sauce, chicken breast fillet, pineapple, cheese."
+    },
+    {
+      "category": "Calzone",
+      "name": "Calzone Cheese",
+      "price": "8.80",
+      "description": "With homemade cream sauce, Mozzarella, feta cheese, Cheddar, Gouda."
+    },
+    {
+      "category": "Salad",
+      "name": "Athena Salad",
+      "price": "8.00",
+      "description": "Iceberg lettuce, feta cheese, onions, olives, cherry tomatoes, cucumbers. Served with one dip of your choice."
+    },
+    {
+      "category": "Salad",
+      "name": "Tuna Salad",
+      "price": "8.00",
+      "description": "Iceberg lettuce, tuna, cucumbers, corn, olives, cherry tomatoes, onions. Served with one dip of your choice."
+    },
+    {
+      "category": "Salad",
+      "name": "Caesar Salad",
+      "price": "8.00",
+      "description": "Iceberg lettuce, croutons, egg, cherry tomatoes, Parmesan, chicken fillet. Served with one dip of your choice."
+    },
+    {
+      "category": "Salad",
+      "name": "Mafios Salad",
+      "price": "8.80",
+      "description": "Iceberg lettuce, chicken fillet, pineapple, cucumbers, Gouda, egg. Served with one dip of your choice."
+    },
+    {
+      "category": "Salad",
+      "name": "Mix Your Salad",
+      "price": "8.00",
+      "description": "Iceberg lettuce + 5 ingredients of your choice. Served with one dip of your choice."
+    },
+    {
+      "category": "Salad",
+      "name": "Pasta Salad",
+      "price": "9.60",
+      "description": "Pasta, Mozzarella, arugula, cherry tomatoes. Served with one dip of your choice."
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Nuggets (6 pcs)",
+      "price": "4.40",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Nuggets (9 pcs)",
+      "price": "6.00",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Nuggets (12 pcs)",
+      "price": "7.60",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Nuggets (15 pcs)",
+      "price": "9.20",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Wings (6 pcs)",
+      "price": "5.20",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Wings (9 pcs)",
+      "price": "6.80",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Wings (12 pcs)",
+      "price": "8.80",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Wings (15 pcs)",
+      "price": "10.40",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Fingers (6 pcs)",
+      "price": "6.00",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Fingers (9 pcs)",
+      "price": "8.80",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Fingers (12 pcs)",
+      "price": "11.20",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chicken Fingers (15 pcs)",
+      "price": "13.60",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Mozzarella Sticks (6 pcs)",
+      "price": "6.00",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Mozzarella Sticks (9 pcs)",
+      "price": "8.80",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Mozzarella Sticks (12 pcs)",
+      "price": "11.20",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Mozzarella Sticks (15 pcs)",
+      "price": "13.60",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chili Cheese Nuggets (6 pcs)",
+      "price": "5.60",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chili Cheese Nuggets (9 pcs)",
+      "price": "7.90",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chili Cheese Nuggets (12 pcs)",
+      "price": "10.30",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Chili Cheese Nuggets (15 pcs)",
+      "price": "12.70",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Onion Rings (6 pcs)",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Onion Rings (9 pcs)",
+      "price": "5.50",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Onion Rings (12 pcs)",
+      "price": "7.20",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Onion Rings (15 pcs)",
+      "price": "8.80",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Falafel (6 pcs)",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Falafel (9 pcs)",
+      "price": "5.50",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Falafel (12 pcs)",
+      "price": "7.20",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Falafel (15 pcs)",
+      "price": "8.80",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Spring Rolls (6 pcs)",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Spring Rolls (9 pcs)",
+      "price": "5.50",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Spring Rolls (12 pcs)",
+      "price": "7.20",
+      "description": ""
+    },
+    {
+      "category": "Fingerfood",
+      "name": "Spring Rolls (15 pcs)",
+      "price": "8.80",
+      "description": ""
+    },
+    {
+      "category": "Fries & Sides",
+      "name": "Fries",
+      "price": "3.00",
+      "description": ""
+    },
+    {
+      "category": "Fries & Sides",
+      "name": "Potato Wedges",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Fries & Sides",
+      "name": "Steakhouse Fries",
+      "price": "3.90",
+      "description": ""
+    },
+    {
+      "category": "Fries & Sides",
+      "name": "Curly Fries",
+      "price": "3.90",
+      "description": ""
+    },
+    {
+      "category": "Fries & Sides",
+      "name": "Sweet Potato Fries",
+      "price": "4.20",
+      "description": ""
+    },
+    {
+      "category": "Buckets",
+      "name": "Cheese Bucket",
+      "price": "27.50",
+      "description": "15 Mozzarella sticks, 15 Chili cheese nuggets. Includes 6 dips."
+    },
+    {
+      "category": "Buckets",
+      "name": "Chicken Bucket",
+      "price": "28.50",
+      "description": "10 Chicken wings, 10 chicken nuggets, 10 chicken fingers. Includes 6 dips."
+    },
+    {
+      "category": "Buckets",
+      "name": "Nuggets Bucket",
+      "price": "22.50",
+      "description": "30 Chicken nuggets. Includes 4 dips."
+    },
+    {
+      "category": "Buckets",
+      "name": "Potato Bucket",
+      "price": "14.50",
+      "description": "1 Wedges, 1 curly fries, 1 steakhouse fries. Includes 3 dips."
+    },
+    {
+      "category": "Buckets",
+      "name": "Veggie Bucket",
+      "price": "21.50",
+      "description": "15 Spring rolls, 15 falafel. Includes 4 dips."
+    },
+    {
+      "category": "Buckets",
+      "name": "Fries Bucket",
+      "price": "11.50",
+      "description": "3 x Large fries. Includes 3 dips."
+    },
+    {
+      "category": "Dips",
+      "name": "Curry Dip",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Garlic Dip",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Yogurt-Herb Dip",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Aioli Dip",
+      "price": "1.60",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "BBQ Dip",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Tzatziki",
+      "price": "1.60",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Caesar Dip",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Cocktail Dip",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Hot Chili Dip",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Ketchup",
+      "price": "0.60",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Mayo",
+      "price": "0.60",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Sweet & Sour Sauce",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Dips",
+      "name": "Hollandaise Sauce",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Sweets",
+      "name": "Chocolate Pizza (32 cm)",
+      "price": "12.00",
+      "description": "With banana, Nutella, almonds."
+    },
+    {
+      "category": "Sweets",
+      "name": "Crêpes with Nutella",
+      "price": "5.50",
+      "description": ""
+    },
+    {
+      "category": "Sweets",
+      "name": "Crêpes with Nutella and Banana",
+      "price": "6.50",
+      "description": ""
+    },
+    {
+      "category": "Sweets",
+      "name": "Crêpes with Nutella and Strawberries",
+      "price": "7.50",
+      "description": ""
+    },
+    {
+      "category": "Sweets",
+      "name": "Nutella Calzone",
+      "price": "8.80",
+      "description": "With Nutella and banana."
+    },
+    {
+      "category": "Sweets",
+      "name": "Tiramisu",
+      "price": "2.00",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Water 1,0 L",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Coca-Cola 1,0 L",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Fanta 1,0 L",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Sprite 1,0 L",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Coca-Cola Zero 1,0 L",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Mezzo Mix 1,0 L",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Coca-Cola 0,33 L",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Fanta 0,33 L",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Sprite 0,33 L",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Coca-Cola Zero 0,33 L",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Red Bull",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Monster 0,5 L",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Rockstar 0,5 L",
+      "price": "3.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Iced Tea 1,0 L",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Iced Tea 0,5 L",
+      "price": "2.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Capri-Sun Fruit 0,2 L",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Drinks",
+      "name": "Energy Drink 1 L",
+      "price": "4.00",
+      "description": ""
+    },
+    {
+      "category": "Milkshakes",
+      "name": "Chocolate-Banana Milkshake",
+      "price": "5.50",
+      "description": ""
+    },
+    {
+      "category": "Milkshakes",
+      "name": "Vanilla Milkshake",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Milkshakes",
+      "name": "Chocolate Milkshake",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Milkshakes",
+      "name": "Strawberry Milkshake",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Milkshakes",
+      "name": "Oreo Milkshake",
+      "price": "5.50",
+      "description": ""
+    },
+    {
+      "category": "Milkshakes",
+      "name": "Banana Milkshake",
+      "price": "5.00",
+      "description": ""
+    },
+    {
+      "category": "Milkshakes",
+      "name": "Coffee Milkshake",
+      "price": "5.00",
+      "description": ""
+    }
+  ]
+}

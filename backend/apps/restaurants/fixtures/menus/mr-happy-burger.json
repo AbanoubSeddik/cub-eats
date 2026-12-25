@@ -1,0 +1,233 @@
+{
+  "slug": "mr-happy-burger",
+  "name": "Mr. Happy Burger",
+  "description": "Smash burgers, Nashville chicken, wings, strips and buckets. Halal.",
+  "source": "Mr.Happy Burger.pdf",
+  "not_imported": [
+    "Menü upgrade to Chilli Cheese or Garlic Parmesan Pommes +2 € (noted in each Menü description)"
+  ],
+  "items": [
+    {
+      "category": "Buckets",
+      "name": "Single Mix Bucket",
+      "price": "15.40",
+      "description": "2x Filet Strips · 5x Wings · 1x Pommes · 1x Getränk · 1x Sauce"
+    },
+    {
+      "category": "Buckets",
+      "name": "Twice Mix Bucket",
+      "price": "26.90",
+      "description": "4x Filet Strips · 10x Wings · 2x Pommes · 2x Getränke · 2x Saucen"
+    },
+    {
+      "category": "Buckets",
+      "name": "Filet Bucket",
+      "price": "16.90",
+      "description": "4x Filet Strips · 1x Pommes · 1x Getränk · 1x Sauce"
+    },
+    {
+      "category": "Kids",
+      "name": "Kids Menü",
+      "price": "11.90",
+      "description": "5x Nuggets · 1x Pommes · 1x Capri Sonne · 1x Sauce"
+    },
+    {
+      "category": "Burger",
+      "name": "Smash Cheese (Single)",
+      "price": "9.90",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Smash Cheese (Menü)",
+      "price": "17.90",
+      "description": "Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Burger",
+      "name": "Smash Chilli Cheese (Single)",
+      "price": "10.20",
+      "description": "„Double Cheese“"
+    },
+    {
+      "category": "Burger",
+      "name": "Smash Chilli Cheese (Menü)",
+      "price": "18.20",
+      "description": "„Double Cheese“. Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Burger",
+      "name": "Nashville Honey Crispy Chicken (Single)",
+      "price": "9.90",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Nashville Honey Crispy Chicken (Menü)",
+      "price": "17.90",
+      "description": "Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Burger",
+      "name": "Nashville Hot Buffalo Chicken (Single)",
+      "price": "10.20",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Nashville Hot Buffalo Chicken (Menü)",
+      "price": "18.20",
+      "description": "Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Burger",
+      "name": "BBQ Beef Bacon Burger (Single)",
+      "price": "9.90",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "BBQ Beef Bacon Burger (Menü)",
+      "price": "17.90",
+      "description": "Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Burger",
+      "name": "Cheeseburger (Single)",
+      "price": "7.60",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Cheeseburger (Menü)",
+      "price": "15.40",
+      "description": "Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Burger",
+      "name": "Crispy Chicken Burger (Single)",
+      "price": "7.40",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Crispy Chicken Burger (Menü)",
+      "price": "14.90",
+      "description": "Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Burger",
+      "name": "Hamburger (Single)",
+      "price": "6.90",
+      "description": ""
+    },
+    {
+      "category": "Burger",
+      "name": "Hamburger (Menü)",
+      "price": "13.90",
+      "description": "Menü: Burger + 1x Getränk nach Wahl + 1x Pommes + 1x Soße nach Wahl (Ranch, Chilli Cheese, Chipotle Honey oder Burgersauce). Upgrade auf Chilli Cheese oder Garlic Parmesan Pommes +2 €."
+    },
+    {
+      "category": "Happy Chicken Wings",
+      "name": "Happy Chicken Wings (6 Stk.)",
+      "price": "8.90",
+      "description": "1x Flavour nach Wahl: Crispy, BBQ, Garlic Parmesan oder Buffalo"
+    },
+    {
+      "category": "Happy Chicken Wings",
+      "name": "Happy Chicken Wings (12 Stk.)",
+      "price": "15.90",
+      "description": "2x Flavour nach Wahl: Crispy, BBQ, Garlic Parmesan oder Buffalo"
+    },
+    {
+      "category": "Happy Chicken Strips",
+      "name": "Happy Chicken Strips (4 Stk.)",
+      "price": "9.90",
+      "description": "1x Flavour nach Wahl: Crispy, BBQ, Garlic Parmesan oder Buffalo"
+    },
+    {
+      "category": "Happy Chicken Strips",
+      "name": "Happy Chicken Strips (8 Stk.)",
+      "price": "16.90",
+      "description": "2x Flavour nach Wahl: Crispy, BBQ, Garlic Parmesan oder Buffalo"
+    },
+    {
+      "category": "Snacks & Pommes",
+      "name": "Chicken Nuggets (6 Stk.)",
+      "price": "6.90",
+      "description": ""
+    },
+    {
+      "category": "Snacks & Pommes",
+      "name": "Chicken Nuggets (20 Stk.)",
+      "price": "15.90",
+      "description": ""
+    },
+    {
+      "category": "Snacks & Pommes",
+      "name": "Skinny Fries „Pommes“",
+      "price": "4.90",
+      "description": ""
+    },
+    {
+      "category": "Snacks & Pommes",
+      "name": "Garlic Parmesan Fries",
+      "price": "6.90",
+      "description": ""
+    },
+    {
+      "category": "Snacks & Pommes",
+      "name": "Chilli Cheese Fries",
+      "price": "6.90",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "Ketchup",
+      "price": "0.50",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "Mayonnaise",
+      "price": "0.50",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "Süß-Sauer",
+      "price": "1.00",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "BBQ",
+      "price": "1.00",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "Ranch",
+      "price": "1.20",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "Chipotle Honey",
+      "price": "1.40",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "Chilli Cheese",
+      "price": "1.50",
+      "description": ""
+    },
+    {
+      "category": "Saucen",
+      "name": "Burgersauce",
+      "price": "1.30",
+      "description": ""
+    }
+  ]
+}
